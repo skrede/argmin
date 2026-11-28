@@ -2,6 +2,7 @@
 #define HPP_GUARD_ARGMIN_DETAIL_BEST_POINT_H
 
 #include "argmin/detail/iterate_rank.h"
+#include "argmin/detail/extreme_barrier.h"
 
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
@@ -32,7 +33,7 @@ public:
     bool offer(solver_status status, const step_result<Scalar>& step, const X& x, Scalar feas_tol)
     {
         const iterate_rank<Scalar> candidate{status, step.objective_value, step.constraint_violation, step.bound_violation};
-        if(status == solver_status::non_finite_evaluation || !is_better(candidate, m_rank, feas_tol))
+        if(!offerable(status, step) || !is_better(candidate, m_rank, feas_tol))
             return false;
         m_x = x;
         m_gradient_norm = step.gradient_norm;
@@ -52,6 +53,16 @@ private:
     Vector m_x;
     Scalar m_gradient_norm;
     iterate_rank<Scalar> m_rank;
+
+    // A policy holding a non-finite evaluation stores it as exactly the barrier value, and its incumbent is offered
+    // whatever the step's status unless it sits at that value: it is then taken for the stand-in, so a genuine
+    // evaluation landing on the barrier exactly is forgone.
+    static bool offerable(solver_status status, const step_result<Scalar>& step)
+    {
+        if(step.holds_non_finite)
+            return step.objective_value != extreme_barrier<Scalar>();
+        return status != solver_status::non_finite_evaluation;
+    }
 };
 
 }

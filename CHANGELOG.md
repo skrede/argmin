@@ -295,18 +295,20 @@ Policies available at HEAD, grouped by problem class:
   1.3e30 in double precision and 2^64 in single), so the trial ranks worst and
   the trust region shrinks. `cobyla` never lets such a point become the
   incumbent. `bobyqa` can rank one first only on an objective whose finite
-  values exceed the barrier; it may then return that point with the barrier as
-  its objective value, and the run makes no claim about it. Neither claims a
-  solution while such a value can still shape its model: while either holds a
-  non-finite flag, a status that would certify the iterate (`converged`,
-  `ftol_reached`, `xtol_reached` or `stalled`) is reported as
+  values exceed the barrier; such a point is never returned as the best point,
+  and an incumbent valued exactly at the barrier is taken for one. Neither
+  claims a solution while such a value can still shape its model: while either
+  holds a non-finite flag, a status that would certify the iterate
+  (`converged`, `ftol_reached`, `xtol_reached` or `stalled`) is reported as
   `non_finite_evaluation`, whichever stopping test accepted the iterate, the
   solver's own or a convergence criterion such as a caller-set tolerance; a
-  budget limit such as `max_iterations` is reported as is. `bobyqa` sets its
-  flag on any non-finite evaluation, its initial interpolation points' included,
-  and holds it until it rebuilds the interpolation model from finite values (a
-  rescue or a restart), so a run that recovers from a single non-finite value
-  without such a rebuild ends `non_finite_evaluation` even at a good point.
+  budget limit such as `max_iterations` is reported as is. Either way the run
+  returns the best finite incumbent it reached, its last step's included.
+  `bobyqa` sets its flag on any non-finite evaluation, its initial
+  interpolation points' included, and holds it until it rebuilds the
+  interpolation model from finite values (a rescue or a restart), so a run that
+  recovers from a single non-finite value without such a rebuild ends
+  `non_finite_evaluation` even at a good point.
   `cobyla` flags each simplex vertex that evaluated non-finite and holds a flag
   while a trial at its current radius was non-finite, while its simplex keeps a
   flagged vertex, or while the linear models of its current step were built on
