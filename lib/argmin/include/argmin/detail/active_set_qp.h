@@ -843,12 +843,12 @@ private:
         const auto tol = static_cast<Scalar>(opts.tolerance);
         const Scalar verify_tol = terminal_verification_tolerance(tol);
 
-        compute_initial_working_set(x0, m_total, n, m_eq, tol);
+        compute_initial_working_set(x0, m_total, n, m_eq, tol, false);
 
         x_.head(n) = x0;
         auto x = x_.head(n);
 
-        if(!restore_equality_rows(n, m_eq, tol) || !restore_inequality_rows(n, m_eq, m_total, tol, verify_tol))
+        if(!restore_equality_rows(n, m_eq, tol, verify_tol) || !restore_inequality_rows(n, m_eq, m_total, tol, verify_tol))
         {
             lambda_full_.head(m_total).setZero();
             status_ = qp_status::infeasible;
@@ -997,7 +997,7 @@ private:
     // The admission rule of the free initial_working_set, on member scratch.
     void compute_initial_working_set(
         const Eigen::Ref<const n_vector>& x,
-        int m_total, int n, int m_eq, Scalar tol)
+        int m_total, int n, int m_eq, Scalar tol, bool row_scaled)
     {
         W_.clear();
         iws_candidates_.clear();
@@ -1006,7 +1006,7 @@ private:
         for(int i = m_eq; i < m_total; ++i)
         {
             Scalar residual = A_full_.row(i).head(n).dot(x) - b_full_[i];
-            if(std::abs(residual) < tol)
+            if(std::abs(residual) < (row_scaled ? tol * A_full_.row(i).head(n).norm() : tol))
                 iws_candidates_.push_back(i);
         }
 
@@ -1036,9 +1036,9 @@ private:
     }
 
     // The active-set loop needs an iterate feasible for its working set (N&W 2e Section 16.1); an infeasible start is
-    // moved by the minimum-norm correction onto the equality rows (Lemma 16.5), escalated to the pivoted factor when
-    // the unpivoted one is unreliable.
-    bool restore_equality_rows(int n, int m_eq, Scalar tol)
+    // moved by the minimum-norm correction onto the equality rows (Lemma 16.5), escalated to the pivoted factor when the
+    // unpivoted one is unreliable. A landing that misses tol stands if it meets verify_tol, primal_feasible's own tolerance.
+    bool restore_equality_rows(int n, int m_eq, Scalar tol, Scalar verify_tol)
     {
         if(m_eq == 0)
             return true;
@@ -1047,7 +1047,8 @@ private:
         if(residual_.head(m_eq).cwiseAbs().maxCoeff() > tol)
         {
             const Scalar magnitude = equality_row_magnitude<Scalar>(A_full_.leftCols(n), x_.head(n), m_eq);
-            return project_equalities_unpivoted(n, m_eq, tol, magnitude) || project_equalities_pivoted(n, m_eq, tol, magnitude);
+            return project_equalities_unpivoted(n, m_eq, tol, magnitude) || project_equalities_pivoted(n, m_eq, tol, magnitude)
+                   || terminal_primal_within(A_full_.leftCols(n), b_full_, x_.head(n), m_eq, m_eq, verify_tol);
         }
         return true;
     }
@@ -1071,24 +1072,23 @@ private:
         return equality_residual_within(A_full_.leftCols(n), b_full_, x, residual_, m_eq, tol, magnitude);
     }
 
-    // The projection meets the rows it moves onto only to rounding, so the working set is rescanned at the verification
-    // floor rather than at the inner tolerance; a start the projection leaves in place enters the loop as it is.
+    // The projection meets the rows it moves onto only to rounding, so the working set is rescanned within the verification
+    // floor of distance to each row, which admits no row of small norm from far away; a start left in place enters as it is.
     bool restore_inequality_rows(int n, int m_eq, int m_total, Scalar tol, Scalar verify_tol)
     {
         auto x = x_.head(n);
         if(!violates_inequality_rows(A_full_.leftCols(n), b_full_, x, m_eq, m_total, tol))
             return true;
-        const feasibility_projection outcome = feasibility_.project(A_full_.leftCols(n), b_full_, x, m_eq, m_total, tol, verify_tol);
-        if(outcome == feasibility_projection::moved)
-            compute_initial_working_set(x, m_total, n, m_eq, verify_tol);
-        return outcome != feasibility_projection::inconsistent || terminal_primal_within(A_full_.leftCols(n), b_full_, x, m_eq, m_total, verify_tol);
+        const projection_outcome outcome = feasibility_.project(A_full_.leftCols(n), b_full_, x, m_eq, m_total, tol, verify_tol);
+        if(outcome == projection_outcome::moved)
+            compute_initial_working_set(x, m_total, n, m_eq, verify_tol, true);
+        return outcome != projection_outcome::inconsistent || terminal_primal_within(A_full_.leftCols(n), b_full_, x, m_eq, m_total, verify_tol);
     }
 
-    // Rank-truncated minimum-norm equality correction from the column-pivoted factor of A_eq^T
-    // padded to n x n (zero columns add no rank), so a dependent row is dropped instead of divided
-    // by. The padded diagonal size is n, so the unpadded epsilon * m_eq threshold is prescribed;
-    // qr_rr_ is shared with the multiplier solves, which rely on the default, so it is restored.
-    // Expects residual_.head(m_eq) to hold b_eq - A_eq x and returns the consistency test.
+    // Rank-truncated minimum-norm equality correction from the column-pivoted factor of A_eq^T padded to n x n (zero
+    // columns add no rank), so a dependent row is dropped instead of divided by. The padded diagonal size is n, so the
+    // unpadded epsilon * m_eq threshold is prescribed; qr_rr_ is shared with the multiplier solves, which rely on the
+    // default, so it is restored. Expects residual_.head(m_eq) to hold b_eq - A_eq x and returns the consistency test.
     bool project_equalities_pivoted(int n, int m_eq, Scalar tol, Scalar magnitude)
     {
         auto x = x_.head(n);

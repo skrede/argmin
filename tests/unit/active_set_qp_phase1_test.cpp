@@ -140,11 +140,11 @@ TEST_CASE("active_set_qp_solver restores a row left out of its projection for it
     CHECK(r.primal_feasible);
 }
 
-TEST_CASE("active_set_qp_solver does not report infeasible a sharp wedge whose rows meet far from the start", "[qp]")
+TEST_CASE("active_set_qp_solver reports unverified, not infeasible, a sharp wedge whose rows meet far from the start", "[qp]")
 {
     const qp p{Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), Eigen::MatrixXd{{1.0, 1e-8}, {-1.0, 1e-8}}, Eigen::VectorXd{{1.0, 1.0}},
                Eigen::VectorXd::Zero(2)};
-    CHECK(solve_from(p, Eigen::VectorXd::Zero(2)).status != qp_status::infeasible);
+    CHECK(solve_from(p, Eigen::VectorXd::Zero(2)).status == qp_status::unverified);
 }
 
 TEST_CASE("active_set_qp_solver does not report infeasible a row the equality rows fix within its allowance", "[qp]")
@@ -163,4 +163,34 @@ TEST_CASE("active_set_qp_solver returns the equality-projected start for inequal
     REQUIRE(r.status == qp_status::infeasible);
     CHECK((r.x - Eigen::Vector2d(0.0, 3.0)).cwiseAbs().maxCoeff() <= 1e-15);
     CHECK_FALSE(r.primal_feasible);
+}
+
+TEST_CASE("active_set_qp_solver does not report infeasible equality rows its projection meets at the verification tolerance", "[qp]")
+{
+    const qp p{Eigen::MatrixXd{{1.0, 0.0}, {1.0, 0.0}}, Eigen::VectorXd{{0.0, 1e-10}}, Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), Eigen::VectorXd::Zero(2)};
+    const auto r = solve_from(p, Eigen::VectorXd{{0.5, 0.0}});
+    REQUIRE(r.status == qp_status::optimal);
+    CHECK(r.primal_feasible);
+    CHECK(r.x.cwiseAbs().maxCoeff() <= 1e-9);
+}
+
+TEST_CASE("active_set_qp_solver reports infeasible equality rows its projection misses beyond the verification tolerance", "[qp]")
+{
+    const qp p{Eigen::MatrixXd{{1.0, 0.0}, {1.0, 0.0}}, Eigen::VectorXd{{0.0, 1e-3}}, Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), Eigen::VectorXd::Zero(2)};
+    const auto r = solve_from(p, Eigen::VectorXd{{0.5, 0.0}});
+    REQUIRE(r.status == qp_status::infeasible);
+    CHECK_FALSE(r.primal_feasible);
+}
+
+TEST_CASE("active_set_qp_solver solves in single precision from a start that violates near-parallel rows of small norm", "[qp]")
+{
+    const Eigen::MatrixXf A{{-3.98235061e-05f, 0.000137564726f, 0.00013109202f, -0.000115289266f, -3.4725821e-05f},
+                            {-3.98235788e-05f, 0.000137564828f, 0.000131091918f, -0.000115289266f, -3.47257737e-05f}};
+    const Eigen::VectorXf b{{0.000858031795f, 0.000935187971f}};
+    const Eigen::VectorXf d{{-2.61962271f, -0.888811648f, -9.69041443f, -0.15043582f, 5.08512115f}};
+    const Eigen::VectorXf x0{{-2.02274489f, 5.65226412f, -1.32352674f, -1.68792343f, 0.0982506275f}};
+    argmin::detail::active_set_qp_solver<float> solver(5, 2);
+    const auto r = solver.solve(Eigen::MatrixXf::Identity(5, 5).eval(), d, Eigen::MatrixXf(0, 5), Eigen::VectorXf(0), A, b, x0);
+    REQUIRE(r.status == qp_status::optimal);
+    CHECK(r.primal_feasible);
 }

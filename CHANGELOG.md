@@ -244,11 +244,16 @@ Policies available at HEAD, grouped by problem class:
   equality rows only, and its loop, which assumes a feasible iterate, could end
   at a point that still violated a row. The start now first moves to the
   nearest point that satisfies every row. The QP reports infeasible only on a
-  checked proof that no point meets every row within its verification
-  tolerance; when neither the move nor such a proof is found, the loop starts
-  where it did before. A start that satisfies every row takes the same path as
-  before. On HS071 both policies now converge in 6 iterations instead of 13, at
-  a constraint violation of about 3e-9 instead of 3e-7, and `nw_sqp` solves a
+  checked certificate that the rows have no common point within its
+  verification tolerance. The certificate bounds a backward error and is not an
+  exact proof: it shows that rows within rounding of the given ones have no
+  such point. When neither the move nor such a certificate is found, the loop
+  starts where it did before. Equality rows that the start's projection meets
+  only within the verification tolerance, such as a row stated twice with
+  right-hand sides a rounding error apart, no longer end the QP infeasible.
+  A start that satisfies every row takes the same path as before. On HS071
+  both policies now converge in 6 iterations instead of 13, at a constraint
+  violation of about 3e-9 instead of 3e-7, and `nw_sqp` solves a
   joint equality and inequality problem it did not finish within 20 iterations.
   `dense_active_set_qp_solver` still rejects an infeasible start; one within its
   entry tolerance is moved the rest of the way.

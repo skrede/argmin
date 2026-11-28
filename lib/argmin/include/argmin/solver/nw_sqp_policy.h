@@ -427,12 +427,12 @@ struct nw_sqp_policy
         // inequality-infeasible iterate the violated rows have
         // b_ineq = -c_ineq > 0, so the zero / equality-projected p0
         // violates them. The seed projection moves p0 onto them
-        // before the solve; a start that still violates a row after
-        // the solver's equality projection is moved by the solver's
-        // own projection, which also reports rows it proves
-        // inconsistent. At feasible iterates b_ineq <= 0, the
-        // pre-check inside the helper passes, and the projection is
-        // a no-op — the healthy path is untouched.
+        // before the solve. The solver's own projection moves a start
+        // that still violates a row when its solve succeeds, reports
+        // infeasible on a certificate that the rows are inconsistent,
+        // and otherwise leaves the start in place. At feasible iterates
+        // b_ineq <= 0, the pre-check inside the helper passes, and the
+        // projection is a no-op — the healthy path is untouched.
         //
         // Adopted from: argmin/detail/sqp_common.h soc_seed_projection.
         if(has_finite_bounds)

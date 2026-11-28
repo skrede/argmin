@@ -16,7 +16,7 @@
 namespace argmin::detail
 {
 
-enum class feasibility_projection { moved, unchanged, inconsistent };
+enum class projection_outcome { moved, unchanged, inconsistent };
 
 template <typename DerivedA, typename DerivedB, typename DerivedX, typename Scalar>
 bool violates_inequality_rows(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b,
@@ -29,10 +29,10 @@ bool violates_inequality_rows(const Eigen::MatrixBase<DerivedA>& A, const Eigen:
 }
 
 // Moves a point that satisfies the equality rows A_eq x = b_eq to the nearest point that also satisfies every finite
-// inequality row A_i x >= b_i: the least-distance program over the null space of the equality rows, solved through
-// its dual NNLS (Lawson and Hanson, Solving Least Squares Problems, 1974, chapter 23). The equality rows enter through
-// a rank-revealing factorization, so a dependent row is dropped rather than divided by. inconsistent needs a checked
-// proof that no point meets every row within verify_tol (1 + |a_i| |x| + |b_i|); a failed solve leaves x unchanged.
+// inequality row A_i x >= b_i: the least-distance program over the null space of the equality rows, solved through its
+// dual NNLS (Lawson and Hanson, Solving Least Squares Problems, 1974, chapter 23). The equality rows enter through a
+// rank-revealing factorization, so a dependent row is dropped rather than divided by. inconsistent needs a backward-error
+// certificate: rows within rounding of these have no common point within verify_tol (1 + |a_i| |x| + |b_i|).
 template <typename Scalar>
 class qp_feasibility_projection
 {
@@ -65,14 +65,14 @@ public:
 
     // A row left out for its slack can bind after the move, so a move that violates one is solved again over every row.
     template <typename DerivedA, typename DerivedB, typename DerivedX>
-    feasibility_projection project(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b, Eigen::MatrixBase<DerivedX>& x,
-                                   std::int32_t m_eq, std::int32_t m_total, Scalar tol, Scalar verify_tol)
+    projection_outcome project(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b, Eigen::MatrixBase<DerivedX>& x,
+                               std::int32_t m_eq, std::int32_t m_total, Scalar tol, Scalar verify_tol)
     {
         const Eigen::Index rank = factor_equalities(A, m_eq);
-        feasibility_projection outcome = attempt(A, b, x, m_eq, m_total, rank, verify_tol, far_slack);
-        if(outcome == feasibility_projection::moved && cut_row_violated(A, b, x, m_eq, tol))
+        projection_outcome outcome = attempt(A, b, x, m_eq, m_total, rank, verify_tol, far_slack);
+        if(outcome == projection_outcome::moved && cut_row_violated(A, b, x, m_eq, tol))
             outcome = attempt(A, b, x, m_eq, m_total, rank, verify_tol, std::numeric_limits<Scalar>::infinity());
-        if(outcome == feasibility_projection::moved)
+        if(outcome == projection_outcome::moved)
             x += move_;
         return outcome;
     }
@@ -110,22 +110,22 @@ private:
     }
 
     template <typename DerivedA, typename DerivedB, typename DerivedX>
-    feasibility_projection attempt(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b, const Eigen::MatrixBase<DerivedX>& x,
-                                   std::int32_t m_eq, std::int32_t m_total, Eigen::Index rank, Scalar verify_tol, Scalar cut)
+    projection_outcome attempt(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b, const Eigen::MatrixBase<DerivedX>& x,
+                               std::int32_t m_eq, std::int32_t m_total, Eigen::Index rank, Scalar verify_tol, Scalar cut)
     {
         if(!stack_rows(A, b, x, m_eq, m_total, rank, verify_tol))
-            return feasibility_projection::inconsistent;
+            return projection_outcome::inconsistent;
         const Scalar scale = h_.maxCoeff();
         if(!(scale > Scalar(0)))
-            return feasibility_projection::unchanged;
+            return projection_outcome::unchanged;
         scale_rows(scale, cut);
         if(ldp<Scalar, Eigen::Dynamic, Eigen::Dynamic>(G_, h_, move_, lambda_, nnls_A_, nnls_b_, nnls_x_, nnls_w_, nnls_ws_,
                                                          static_cast<std::int32_t>(G_.rows()), static_cast<std::int32_t>(G_.cols())) != 1)
-            return certifies_inconsistency() ? feasibility_projection::inconsistent : feasibility_projection::unchanged;
+            return certifies_inconsistency() ? projection_outcome::inconsistent : projection_outcome::unchanged;
         move_ *= scale;
         if(rank > 0)
             apply_householder_q_on_the_left(qr_, rank, false, move_, scaled_);
-        return feasibility_projection::moved;
+        return projection_outcome::moved;
     }
 
     // Every inequality slot keeps its row so the program has one shape; an absent or left-out row is a zero row, 0 >= 0.
