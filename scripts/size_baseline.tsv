@@ -2,7 +2,7 @@
 # Rows are kind<TAB>path<TAB>name<TAB>lines; kind is file or function, and a file row has - as name.
 # Rows sort by kind, then path, then name, then lines.
 # This file only shrinks: lower a count or delete a row as a unit is decomposed, never raise or add one.
-file	lib/argmin/include/argmin/detail/active_set_qp.h	-	1501
+file	lib/argmin/include/argmin/detail/active_set_qp.h	-	1479
 file	lib/argmin/include/argmin/detail/augmented_lagrangian.h	-	205
 file	lib/argmin/include/argmin/detail/byrd_omojokun.h	-	788
 file	lib/argmin/include/argmin/detail/cauchy_point.h	-	319

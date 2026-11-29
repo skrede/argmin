@@ -182,6 +182,30 @@ TEST_CASE("active_set_qp_solver reports infeasible equality rows its projection 
     CHECK_FALSE(r.primal_feasible);
 }
 
+TEST_CASE("active_set_qp_solver reports infeasible inconsistent equality rows from a start far from them", "[qp]")
+{
+    const qp p{Eigen::MatrixXd{{1.0, 1.0}, {1.0, 1.0}}, Eigen::VectorXd{{0.0, 1.0}}, Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), Eigen::VectorXd{{-1e8, 1e8}}};
+    const auto r = solve_from(p, Eigen::VectorXd{{1e8, -1e8}});
+    REQUIRE(r.status == qp_status::infeasible);
+    CHECK_FALSE(r.primal_feasible);
+}
+
+TEST_CASE("active_set_qp_solver judges dependent equality rows alike from a near and a far start", "[qp]")
+{
+    const Eigen::MatrixXd A{{1.0, 1.0}, {1.0, 1.0}};
+    for(const double s : {0.5, 1e4, 1e8})
+    {
+        CAPTURE(s);
+        const Eigen::VectorXd x0{{s, -s}};
+        const auto within = solve_from(qp{A, Eigen::VectorXd{{0.0, 1e-10}}, Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), -x0}, x0);
+        CHECK(within.status == qp_status::optimal);
+        CHECK(within.primal_feasible);
+        const auto beyond = solve_from(qp{A, Eigen::VectorXd{{0.0, 1e-3}}, Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), -x0}, x0);
+        CHECK(beyond.status == qp_status::infeasible);
+        CHECK_FALSE(beyond.primal_feasible);
+    }
+}
+
 TEST_CASE("active_set_qp_solver solves in single precision from a start that violates near-parallel rows of small norm", "[qp]")
 {
     const Eigen::MatrixXf A{{-3.98235061e-05f, 0.000137564726f, 0.00013109202f, -0.000115289266f, -3.4725821e-05f},

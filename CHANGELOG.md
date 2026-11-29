@@ -243,15 +243,21 @@ Policies available at HEAD, grouped by problem class:
   that violates an inequality or bound row. It moved such a start onto the
   equality rows only, and its loop, which assumes a feasible iterate, could end
   at a point that still violated a row. The start now first moves to the
-  nearest point that satisfies every row. The QP reports infeasible only on a
-  checked certificate that the rows have no common point within its
-  verification tolerance. The certificate bounds a backward error and is not an
-  exact proof: it shows that rows within rounding of the given ones have no
-  such point. When neither the move nor such a certificate is found, the loop
-  starts where it did before. Equality rows that the start's projection meets
-  only within the verification tolerance, such as a row stated twice with
-  right-hand sides a rounding error apart, no longer end the QP infeasible.
-  A start that satisfies every row takes the same path as before. On HS071
+  nearest point that satisfies every row. The QP reports its inequality and
+  bound rows infeasible only on a checked certificate that the rows have no
+  common point within its verification tolerance. The certificate bounds a
+  backward error and is not an exact proof: it shows that rows within rounding
+  of the given ones have no such point. When neither the move nor such a
+  certificate is found, the loop starts where it did before. After a move, a
+  row starts in the working set when the moved point's distance to it, not its
+  residual, is within the verification tolerance, so a row of small norm is not
+  taken as active from far away. The equality rows are reported infeasible only
+  when they are dependent and their minimum-norm solution misses them beyond
+  the verification tolerance, so the verdict does not depend on the start; the
+  QP then returns that solution, at which `primal_feasible` is false. A row
+  stated twice with right-hand sides within the verification tolerance no
+  longer ends the QP infeasible. A start that satisfies every row takes the
+  same path as before. On HS071
   both policies now converge in 6 iterations instead of 13, at a constraint
   violation of about 3e-9 instead of 3e-7, and `nw_sqp` solves a
   joint equality and inequality problem it did not finish within 20 iterations.

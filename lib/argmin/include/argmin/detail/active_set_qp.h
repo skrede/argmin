@@ -16,6 +16,7 @@
 
 #include "argmin/detail/givens_qr_update.h"
 #include "argmin/detail/householder_apply.h"
+#include "argmin/detail/qp_equality_projection.h"
 #include "argmin/detail/qp_feasibility_projection.h"
 #include "argmin/types.h"
 #include "argmin/options/qp_options.h"
@@ -411,47 +412,6 @@ void initial_working_set(
     }
 }
 
-// Rank screen on an unpivoted QR factor: the standard rank decision |R_kk| <= tol |R_11| with tol
-// proportional to dimension times machine epsilon (LAPACK xGEQP3 convention; Golub and Van Loan
-// section 5.4), the same epsilon-times-dimension form initial_working_set prescribes above.
-template <typename Scalar, typename Derived>
-bool equality_projection_is_reliable(const Eigen::MatrixBase<Derived>& r_diag,
-                                     std::int32_t m_eq,
-                                     Scalar eps)
-{
-    const Scalar smallest = r_diag.head(m_eq).cwiseAbs().minCoeff();
-    return smallest > eps * Scalar(m_eq) * r_diag.head(m_eq).cwiseAbs().maxCoeff();
-}
-
-// Componentwise backward-error scale max_i sum_j |a_ij||x_j| (Higham, Accuracy and Stability of
-// Numerical Algorithms, 2nd ed., section 7.1): the rounding a residual inherits from the iterate.
-template <typename Scalar, typename DerivedA, typename DerivedX>
-Scalar equality_row_magnitude(const Eigen::MatrixBase<DerivedA>& A,
-                              const Eigen::MatrixBase<DerivedX>& x,
-                              std::int32_t m_eq)
-{
-    Scalar magnitude{0};
-    for(std::int32_t i = 0; i < m_eq; ++i)
-        magnitude = std::max(magnitude, A.row(i).cwiseAbs().dot(x.cwiseAbs()));
-    return magnitude;
-}
-
-// The magnitude is taken at the iterate before projection, whose cancellation the landed
-// residual carries.
-template <typename Scalar, typename DerivedA, typename DerivedB, typename DerivedX, typename DerivedR>
-bool equality_residual_within(const Eigen::MatrixBase<DerivedA>& A,
-                              const Eigen::MatrixBase<DerivedB>& b,
-                              const Eigen::MatrixBase<DerivedX>& x,
-                              Eigen::MatrixBase<DerivedR>& residual,
-                              std::int32_t m_eq,
-                              Scalar tol,
-                              Scalar magnitude)
-{
-    residual.head(m_eq).noalias() = b.head(m_eq) - A.topRows(m_eq) * x;
-    const Scalar scale = std::max(b.head(m_eq).template lpNorm<Eigen::Infinity>(), magnitude);
-    return residual.head(m_eq).template lpNorm<Eigen::Infinity>() <= tol * (Scalar(1) + scale);
-}
-
 // The terminal verification floor is sqrt(epsilon): a backward-stable null-space step on a working set conditioned
 // beyond about 1e4 cannot meet the 1e-12 accurate-mode tolerance, while the floor admits conditioning to about 1e8 and
 // matches the order of the public adapter's entry feasibility tolerance, so this check is never stricter than that
@@ -598,6 +558,8 @@ class active_set_qp_solver
     // Periodic full refactorization interval to prevent accumulated
     // Givens rotation floating-point drift.
     static constexpr uint16_t refactorization_interval{20};
+
+    enum class admission { residual, distance };
 
 public:
     // Result type matching this solver's compile-time bounds. The lambda
@@ -843,7 +805,7 @@ private:
         const auto tol = static_cast<Scalar>(opts.tolerance);
         const Scalar verify_tol = terminal_verification_tolerance(tol);
 
-        compute_initial_working_set(x0, m_total, n, m_eq, tol, false);
+        compute_initial_working_set(x0, m_total, n, m_eq, tol, admission::residual);
 
         x_.head(n) = x0;
         auto x = x_.head(n);
@@ -994,10 +956,12 @@ private:
         givens_update_count_ = 0;
     }
 
-    // The admission rule of the free initial_working_set, on member scratch.
+    // A start the loop is handed is held to its residual, as the free initial_working_set does; a start the projection
+    // moved meets its rows only to rounding and is held to its distance, so no row of small norm is admitted from far.
+    // blueNorm scales against overflow without stableNorm's copy of a strided row into a stack block.
     void compute_initial_working_set(
         const Eigen::Ref<const n_vector>& x,
-        int m_total, int n, int m_eq, Scalar tol, bool row_scaled)
+        int m_total, int n, int m_eq, Scalar tol, admission rule)
     {
         W_.clear();
         iws_candidates_.clear();
@@ -1006,7 +970,7 @@ private:
         for(int i = m_eq; i < m_total; ++i)
         {
             Scalar residual = A_full_.row(i).head(n).dot(x) - b_full_[i];
-            if(std::abs(residual) < (row_scaled ? tol * A_full_.row(i).head(n).norm() : tol))
+            if(std::abs(residual) < (rule == admission::distance ? tol * A_full_.row(i).head(n).blueNorm() : tol))
                 iws_candidates_.push_back(i);
         }
 
@@ -1037,20 +1001,25 @@ private:
 
     // The active-set loop needs an iterate feasible for its working set (N&W 2e Section 16.1); an infeasible start is
     // moved by the minimum-norm correction onto the equality rows (Lemma 16.5), escalated to the pivoted factor when the
-    // unpivoted one is unreliable. A landing that misses tol stands if it meets verify_tol, primal_feasible's own tolerance.
+    // unpivoted one is unreliable or misses tol. Rows the unpivoted screen finds independent always have a common point,
+    // and dependent rows are judged on the minimum-norm solution rather than on the landing, whose rounding grows with
+    // the start, so the verdict does not depend on the start.
     bool restore_equality_rows(int n, int m_eq, Scalar tol, Scalar verify_tol)
     {
         if(m_eq == 0)
             return true;
         assert(m_eq <= n && "active_set_qp_solver: m_eq must be <= n for phase-1 feasibility projection");
         residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
-        if(residual_.head(m_eq).cwiseAbs().maxCoeff() > tol)
-        {
-            const Scalar magnitude = equality_row_magnitude<Scalar>(A_full_.leftCols(n), x_.head(n), m_eq);
-            return project_equalities_unpivoted(n, m_eq, tol, magnitude) || project_equalities_pivoted(n, m_eq, tol, magnitude)
-                   || terminal_primal_within(A_full_.leftCols(n), b_full_, x_.head(n), m_eq, m_eq, verify_tol);
-        }
-        return true;
+        if(!(residual_.head(m_eq).cwiseAbs().maxCoeff() > tol))
+            return true;
+        qr_lambda_.compute(A_full_.topRows(m_eq).leftCols(n).transpose());
+        const bool independent = equality_projection_is_reliable(qr_lambda_.matrixQR().diagonal(), m_eq, Eigen::NumTraits<Scalar>::epsilon());
+        if(independent && project_equalities_unpivoted(n, m_eq, tol, equality_row_magnitude<Scalar>(A_full_.leftCols(n), x_.head(n), m_eq)))
+            return true;
+        const int rank = factor_equalities_pivoted(n, m_eq);
+        solve_minimum_norm(n, m_eq, rank);
+        x_.head(n) += rhs_padded_.head(n);
+        return independent || equality_rows_consistent(n, m_eq, rank, verify_tol);
     }
 
     // An unpivoted diagonal can miss a near-singular factor (Kahan's matrix), so the landed residual is the second
@@ -1058,9 +1027,6 @@ private:
     bool project_equalities_unpivoted(int n, int m_eq, Scalar tol, Scalar magnitude)
     {
         auto x = x_.head(n);
-        qr_lambda_.compute(A_full_.topRows(m_eq).leftCols(n).transpose());
-        if(!equality_projection_is_reliable(qr_lambda_.matrixQR().diagonal(), m_eq, Eigen::NumTraits<Scalar>::epsilon()))
-            return false;
         rhs_.head(n).setZero();
         rhs_.head(m_eq) = qr_lambda_.matrixQR()
             .topLeftCorner(m_eq, m_eq)
@@ -1072,8 +1038,7 @@ private:
         return equality_residual_within(A_full_.leftCols(n), b_full_, x, residual_, m_eq, tol, magnitude);
     }
 
-    // The projection meets the rows it moves onto only to rounding, so the working set is rescanned within the verification
-    // floor of distance to each row, which admits no row of small norm from far away; a start left in place enters as it is.
+    // A start the projection leaves in place enters the loop with the working set it had.
     bool restore_inequality_rows(int n, int m_eq, int m_total, Scalar tol, Scalar verify_tol)
     {
         auto x = x_.head(n);
@@ -1081,31 +1046,44 @@ private:
             return true;
         const projection_outcome outcome = feasibility_.project(A_full_.leftCols(n), b_full_, x, m_eq, m_total, tol, verify_tol);
         if(outcome == projection_outcome::moved)
-            compute_initial_working_set(x, m_total, n, m_eq, verify_tol, true);
+            compute_initial_working_set(x, m_total, n, m_eq, verify_tol, admission::distance);
         return outcome != projection_outcome::inconsistent || terminal_primal_within(A_full_.leftCols(n), b_full_, x, m_eq, m_total, verify_tol);
     }
 
-    // Rank-truncated minimum-norm equality correction from the column-pivoted factor of A_eq^T padded to n x n (zero
-    // columns add no rank), so a dependent row is dropped instead of divided by. The padded diagonal size is n, so the
-    // unpadded epsilon * m_eq threshold is prescribed; qr_rr_ is shared with the multiplier solves, which rely on the
-    // default, so it is restored. Expects residual_.head(m_eq) to hold b_eq - A_eq x and returns the consistency test.
-    bool project_equalities_pivoted(int n, int m_eq, Scalar tol, Scalar magnitude)
+    // Column-pivoted factor of A_eq^T padded to n x n (zero columns add no rank), so a dependent row is dropped instead of
+    // divided by. The padded diagonal size is n, so the unpadded epsilon * m_eq threshold is prescribed; qr_rr_ is shared
+    // with the multiplier solves, which rely on the default, so it is restored.
+    int factor_equalities_pivoted(int n, int m_eq)
     {
-        auto x = x_.head(n);
         iws_pad_.setZero(n, n);
         iws_pad_.leftCols(m_eq) = A_full_.topRows(m_eq).leftCols(n).transpose();
         qr_rr_.setThreshold(Eigen::NumTraits<Scalar>::epsilon() * Scalar(m_eq));
         qr_rr_.compute(iws_pad_);
-        const int r = static_cast<int>(qr_rr_.rank());
+        const int rank = static_cast<int>(qr_rr_.rank());
+        qr_rr_.setThreshold(Eigen::Default);
+        return rank;
+    }
+
+    // Rank-truncated minimum-norm solution of A_eq y = residual_.head(m_eq) from the pivoted factor, into rhs_padded_.
+    void solve_minimum_norm(int n, int m_eq, int rank)
+    {
         residual_.segment(m_eq, n - m_eq).setZero();
         rhs_padded_.head(n).noalias() = qr_rr_.colsPermutation().transpose() * residual_.head(n);
-        qr_rr_.matrixQR().topLeftCorner(r, r).template triangularView<Eigen::Upper>().transpose()
-            .solveInPlace(rhs_padded_.head(r));
-        rhs_padded_.segment(r, n - r).setZero();
-        rhs_padded_.head(n).applyOnTheLeft(qr_rr_.householderQ());
-        qr_rr_.setThreshold(Eigen::Default);
-        x += rhs_padded_.head(n);
-        return equality_residual_within(A_full_.leftCols(n), b_full_, x, residual_, m_eq, tol, magnitude);
+        qr_rr_.matrixQR().topLeftCorner(rank, rank).template triangularView<Eigen::Upper>().transpose()
+            .solveInPlace(rhs_padded_.head(rank));
+        rhs_padded_.segment(rank, n - rank).setZero();
+        apply_householder_q_on_the_left(qr_rr_, n, false, rhs_padded_.head(n), residual_);
+    }
+
+    // An inconsistent verdict returns the minimum-norm solution, which then fails primal_feasible's check on the same rows.
+    bool equality_rows_consistent(int n, int m_eq, int rank, Scalar verify_tol)
+    {
+        residual_.head(m_eq) = b_full_.head(m_eq);
+        solve_minimum_norm(n, m_eq, rank);
+        if(terminal_primal_within(A_full_.leftCols(n), b_full_, rhs_padded_.head(n), m_eq, m_eq, verify_tol))
+            return true;
+        x_.head(n) = rhs_padded_.head(n);
+        return false;
     }
 
     // Blocking step length (N&W eq. 16.29) over the member constraint block.
