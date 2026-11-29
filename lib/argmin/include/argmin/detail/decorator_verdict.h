@@ -1,6 +1,7 @@
 #ifndef HPP_GUARD_ARGMIN_DETAIL_DECORATOR_VERDICT_H
 #define HPP_GUARD_ARGMIN_DETAIL_DECORATOR_VERDICT_H
 
+#include "argmin/detail/best_point.h"
 #include "argmin/detail/iterate_rank.h"
 #include "argmin/detail/status_claim.h"
 #include "argmin/detail/bound_measure.h"
@@ -178,9 +179,9 @@ step_result<Scalar> member_step(State& s, step_result<Scalar> result, Ends ends)
     const solver_status verdict = s.judge.judge(result);
     if(verdict == solver_status::running)
         return working_step(result);
-    // A member that ended non-finite reports no value, so neither the best member nor the solve's best point prefers it
-    // to a finite one.
-    if(verdict == solver_status::non_finite_evaluation)
+    // A member end the solve's best point would refuse reports no value, so neither the best member nor that best point
+    // prefers it to a finite one: a member holding a non-finite flag keeps its evaluated incumbent, never the stand-in.
+    if(!incumbent_offerable(verdict, result))
         result.objective_value = result.constraint_violation = std::numeric_limits<Scalar>::quiet_NaN();
     s.best.offer(verdict, result, s, s.judge.tolerance());
     if(ends(verdict))

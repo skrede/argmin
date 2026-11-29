@@ -300,15 +300,19 @@ Policies available at HEAD, grouped by problem class:
   1.3e30 in double precision and 2^64 in single), so the trial ranks worst and
   the trust region shrinks. `cobyla` never lets such a point become the
   incumbent. `bobyqa` can rank one first only on an objective whose finite
-  values exceed the barrier; such a point is never returned as the best point,
-  and an incumbent valued exactly at the barrier is taken for one. Neither
-  claims a solution while such a value can still shape its model: while either
-  holds a non-finite flag, a status that would certify the iterate
-  (`converged`, `ftol_reached`, `xtol_reached` or `stalled`) is reported as
-  `non_finite_evaluation`, whichever stopping test accepted the iterate, the
-  solver's own or a convergence criterion such as a caller-set tolerance; a
-  budget limit such as `max_iterations` is reported as is. Either way the run
-  returns the best finite incumbent it reached, its last step's included.
+  values exceed the barrier. An incumbent valued exactly at the barrier is
+  taken for such a point and never offered as the best point, so a run that
+  never reaches a finite incumbent returns its first one, such a point, with
+  the non-finite value it evaluated there. Neither claims a solution while
+  such a value can still shape its model: while either holds a non-finite
+  flag, a status that would certify the iterate (`converged`, `ftol_reached`,
+  `xtol_reached` or `stalled`) is reported as `non_finite_evaluation`,
+  whichever stopping test accepted the iterate, the solver's own or a
+  convergence criterion such as a caller-set tolerance; a budget limit such as
+  `max_iterations` is reported as is. Either way, a run that reaches a finite
+  incumbent returns the best one it reached, ranked as every returned point
+  is, its last step's included; under `restarting_policy` and
+  `multistart_policy` the last step of each run is included too.
   `bobyqa` sets its flag on any non-finite evaluation, its initial
   interpolation points' included, and holds it until it rebuilds the
   interpolation model from finite values (a rescue or a restart), so a run that
