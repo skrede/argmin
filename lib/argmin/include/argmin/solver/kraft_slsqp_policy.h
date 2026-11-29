@@ -50,6 +50,7 @@
 #include "argmin/detail/lagrangian.h"
 #include "argmin/detail/merit_function.h"
 #include "argmin/detail/sqp_common.h"
+#include "argmin/detail/inner_failure.h"
 #include "argmin/detail/problem_shape.h"
 #include "argmin/detail/bound_projection.h"
 #include "argmin/detail/sqp_stationarity.h"
@@ -410,11 +411,9 @@ struct kraft_slsqp_policy
         //            fallback);
         //            N&W 2e Section 3.3 (recovery from non-descent).
         //
-        // argmin variant: cap is options.bfgs_reset_max (default 5);
-        //                 status on exhaustion is is_null_step + the
-        //                 diagnostics.bfgs_reset_count counter; rationale:
-        //                 cascade-free design (no new solver_status
-        //                 enumerant required).
+        // argmin variant: cap is options.bfgs_reset_max (default 5); a QP the
+        //                 Kraft recovery leaves unsolved is retried only
+        //                 after a reset that changes it.
         std::size_t reset_count = 0;
         const std::size_t reset_max = options.bfgs_reset_max;
         // Armijo NaN/Inf recovery counter aggregated across the main line
@@ -473,6 +472,12 @@ struct kraft_slsqp_policy
                 s.bufs.p_lo_buf, s.bufs.p_hi_buf);
 
             s.bufs.p_buf = qp_res.x;
+            if(qp_res.status != detail::qp_status::optimal)
+            {
+                if(!detail::reset_for_retry(qp_res.status, s.hessian, reset_count, reset_max))
+                    return detail::inner_failure_step<Scalar>(s, {.bfgs_reset_count = reset_count, .nan_eval_count = nan_eval_count, .soc_retry_count = soc_retry_count});
+                continue;
+            }
 
             // Cold-start mu calibration. After the first QP solve, sigma must
             // dominate the multiplier scale to make the SQP direction a descent
@@ -786,11 +791,7 @@ struct kraft_slsqp_policy
             // step. Reset BFGS to identity (Shanno-rescale on next push;
             // dense_ldl_bfgs.h:104 zeroes updates_since_reset_) and retry
             // the QP with B = I. On exhaustion of the cap, return a
-            // null-step with diagnostics. This unifies what was
-            // previously two separate branches: a terminal augmented-
-            // path reset (Kraft 1988 §3.4) and a direct-path force-
-            // continue fallback (small-alpha forced step) that distorted
-            // the next BFGS curvature pair.
+            // null-step with diagnostics.
             //
             // Reference: NLopt slsqp.c:1890-1895 (ireset retry parity);
             //            Kraft 1988 DFVLR-FB 88-28 §3 (line-search recovery);
@@ -830,7 +831,6 @@ struct kraft_slsqp_policy
             ++reset_count;
         }
 
-        // Update iterate
         s.bufs.x_old_buf = s.x;
         Eigen::Vector<Scalar, N>& x_old = s.bufs.x_old_buf;
         Scalar old_f = s.objective_value;

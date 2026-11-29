@@ -22,6 +22,7 @@
 #include "argmin/detail/sqp_common.h"
 #include "argmin/detail/kkt_residual.h"
 #include "argmin/detail/active_set_qp.h"
+#include "argmin/detail/inner_failure.h"
 #include "argmin/detail/problem_shape.h"
 #include "argmin/detail/dense_ldl_bfgs.h"
 #include "argmin/detail/merit_function.h"
@@ -332,11 +333,9 @@ struct nw_sqp_policy
         //            fallback);
         //            N&W 2e Section 3.3 (recovery from non-descent).
         //
-        // argmin variant: cap is options.bfgs_reset_max (default 5);
-        //                 status on exhaustion is is_null_step + the
-        //                 diagnostics.bfgs_reset_count counter; rationale:
-        //                 cascade-free design (no new solver_status
-        //                 enumerant required).
+        // argmin variant: cap is options.bfgs_reset_max (default 5); line-search
+        //                 exhaustion at the cap is a null step with
+        //                 diagnostics.bfgs_reset_count set.
         std::size_t reset_count = 0;
         const std::size_t reset_max = options.bfgs_reset_max;
         // Fast-mode BFGS-update skip counter. Increments on the policy-level
@@ -394,10 +393,6 @@ struct nw_sqp_policy
         {
 
         // --- 1. Build and solve QP subproblem (N&W eq. 18.12) ---
-        // Pass s.J_eq / s.J_ineq directly into the QP solver — the
-        // state matrices already match the Matrix<Scalar, Meq, N> shape
-        // the templated solve() expects, so no local A_eq/A_ineq copy
-        // is needed.
         s.bufs.b_eq_workspace = -s.c_eq;
         s.bufs.b_ineq_workspace = -s.c_ineq;
 
@@ -415,10 +410,6 @@ struct nw_sqp_policy
                 s.AAt_workspace, s.ldlt_feasibility, s.w_workspace, p0);
         }
 
-        // Embedded QP options pass through directly: qp_options is plain-type
-        // and brace-initialized with the accurate-mode fallback literals at
-        // the struct level (200, 1e-12). Per-policy per-mode wiring happens
-        // at options_type instantiation time, no read-site indirection.
         const argmin::qp_options<scalar_type>& qp_opts = options.qp;
 
         bool has_finite_bounds = has_finite_box(s.lower, s.upper);
@@ -460,6 +451,12 @@ struct nw_sqp_policy
         }
 
         p = qp.x;
+        if(detail::active_set_qp_failed(qp))
+        {
+            if(!detail::reset_for_retry(qp.status, s.hessian, reset_count, reset_max))
+                return detail::inner_failure_step<Scalar>(s, {.bfgs_reset_count = reset_count, .bfgs_skip_count = bfgs_skip_count, .nan_eval_count = nan_eval_count, .soc_retry_count = soc_retry_count});
+            continue;
+        }
 
         // Cold-start mu calibration. After the first QP solve, sigma must
         // dominate the multiplier scale to make the SQP direction a descent

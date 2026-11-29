@@ -62,24 +62,24 @@ bool at_joint_solution(const solve_result<double>& r)
 
 }
 
-TEST_CASE("nw_sqp makes no BFGS-reset retry when its QP is infeasible", "[known-defect][!shouldfail]")
+TEST_CASE("nw_sqp makes no BFGS-reset retry when its QP is infeasible", "[sqp]")
 {
     CHECK(nw_sqp_first_step_on_inconsistent_rows().diagnostics.bfgs_reset_count == 0);
 }
 
-TEST_CASE("nw_sqp reports a failure status on a step whose QP is infeasible", "[known-defect][!shouldfail]")
+TEST_CASE("nw_sqp reports a failure status on a step whose QP is infeasible", "[sqp]")
 {
     const step_result<double> r = nw_sqp_first_step_on_inconsistent_rows();
-    CHECK((r.policy_status.has_value() && *r.policy_status != solver_status::running && *r.policy_status != solver_status::converged));
+    CHECK(r.policy_status == solver_status::inner_solve_failed);
 }
 
-TEST_CASE("filter_nw_sqp reports an infeasible linearization instead of running out of iterations", "[known-defect][!shouldfail]")
+TEST_CASE("filter_nw_sqp reports an infeasible linearization instead of running out of iterations", "[sqp]")
 {
     const defects::row_quadratic problem = inconsistent_rows();
     solver_options<> opts;
     opts.max_iterations = 50;
     step_budget_solver solver{filter_nw_sqp_policy<>{}, problem, Eigen::Vector2d(0.0, -1.0), opts};
-    CHECK(solver.solve(opts).status != solver_status::max_iterations);
+    CHECK(solver.solve(opts).status == solver_status::inner_solve_failed);
 }
 
 TEST_CASE("kraft_slsqp solves the joint equality and inequality problem", "[sqp]")

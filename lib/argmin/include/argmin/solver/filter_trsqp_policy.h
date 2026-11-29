@@ -1499,7 +1499,7 @@ struct filter_trsqp_policy
             s.restoration_exhausted = true;
         }
 
-        // Section M -- Trust-radius collapse path.
+        // Section M -- Trust-radius collapse; a restoration that failed at this iterate makes it an inner failure.
         if(collapsed)
         {
             auto r = argmin::detail::null_step_result<Scalar, N,
@@ -1508,7 +1508,7 @@ struct filter_trsqp_policy
                 s.objective_value, s.g, s.J_eq, s.J_ineq,
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                 s.c_eq, s.c_ineq, s.x.norm(), /*bfgs_reset_count=*/0,
-                solver_status::trust_region_step_rejected);
+                s.restoration_exhausted ? solver_status::inner_solve_failed : solver_status::trust_region_step_rejected);
             r.kkt_residual = bound_aware_kkt();
             r.diagnostics.bfgs_skip_count = bfgs_skip_count;
             r.diagnostics.soc_retry_count = soc_retry_count;

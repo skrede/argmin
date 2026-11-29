@@ -34,6 +34,7 @@
 #include "argmin/detail/kraft_lsq_qp_recovery.h"
 #include "argmin/detail/lagrangian.h"
 #include "argmin/detail/sqp_common.h"
+#include "argmin/detail/inner_failure.h"
 #include "argmin/detail/problem_shape.h"
 #include "argmin/detail/merit_function.h"
 #include "argmin/detail/bound_projection.h"
@@ -358,10 +359,7 @@ struct filter_slsqp_policy
         // minimises ||c||) over a BFGS reset on rejection, because the
         // restoration step is conceptually cheaper than discarding curvature.
         // The retry ordering is therefore: restoration first then BFGS-reset
-        // retry then null-step. This preserves the existing restoration
-        // semantics while adding the BFGS-reset escape hatch for the case
-        // where the restoration helper also fails to recover an acceptable
-        // trial point.
+        // retry then inner_solve_failed.
         //
         // Adopted from: argmin/solver/kraft_slsqp_policy.h::step retry-loop
         //               pattern (in-tree precedent).
@@ -370,10 +368,7 @@ struct filter_slsqp_policy
         //            fallback);
         //            N&W 2e Section 3.3 (recovery from non-descent).
         //
-        // argmin variant: cap is options.bfgs_reset_max (default 5);
-        //                 status on exhaustion is is_null_step + the
-        //                 diagnostics.bfgs_reset_count counter; rationale
-        //                 is cascade-free (no new solver_status enum entry).
+        // argmin variant: cap is options.bfgs_reset_max (default 5).
         std::size_t reset_count = 0;
         const std::size_t reset_max = options.bfgs_reset_max;
         // Armijo NaN/Inf recovery counter aggregated across the main inline
@@ -393,11 +388,8 @@ struct filter_slsqp_policy
         // correction step is ultimately accepted; surfaced on every
         // step_result return path for telemetry.
         std::size_t soc_retry_count = 0;
+        const auto diagnostics = [&] { return typename step_result<Scalar>::solver_diagnostics{.bfgs_reset_count = reset_count, .nan_eval_count = nan_eval_count, .soc_retry_count = soc_retry_count}; };
 
-        // Loop-carried variables that survive the retry block into the
-        // post-loop accept-step block. Restoration-success returns inline
-        // from inside the loop; the only path that exits via `break` is
-        // the LS/filter accept path (accepted = true).
         detail::qp_result<Scalar, N>& qp_res = s.qp_res;
         Eigen::Vector<Scalar, N>& p = s.bufs.p_buf;
         Scalar alpha = Scalar(1.0);
@@ -430,6 +422,14 @@ struct filter_slsqp_policy
             s.bufs.p_lo_buf, s.bufs.p_hi_buf);
 
         s.bufs.p_buf = qp_res.x;
+        if(qp_res.status == detail::qp_status::infeasible)
+            return restoration_step_(s, diagnostics(), true).value_or(detail::inner_failure_step<Scalar>(s, diagnostics()));
+        if(qp_res.status != detail::qp_status::optimal)
+        {
+            if(!detail::reset_for_retry(qp_res.status, s.hessian, reset_count, reset_max))
+                return detail::inner_failure_step<Scalar>(s, diagnostics());
+            continue;
+        }
         Scalar p_norm = p.norm();
         bool zero_step_restoration_failed = false;
         bool accepted = false;
@@ -460,16 +460,7 @@ struct filter_slsqp_policy
                         // residual constraint violation.
                         const Scalar rest_step_norm = (rest.x - s.x).norm();
                         s.x = rest.x;
-                        s.objective_value = detail::counted_value<Scalar>(s.evaluations, *s.problem, s.x);
-                        s.problem->gradient(s.x, s.g);
-
-                        s.problem->constraints(s.x, s.bufs.c_all);
-                        s.c_eq = s.bufs.c_all.head(s.n_eq);
-                        s.c_ineq = s.bufs.c_all.tail(s.n_ineq);
-                        s.problem->constraint_jacobian(s.x, s.bufs.J_all);
-                        s.J_eq = s.bufs.J_all.topRows(s.n_eq);
-                        s.J_ineq = s.bufs.J_all.bottomRows(s.n_ineq);
-
+                        evaluate_at_x_(s);
                         const Scalar h_rest_l1 = detail::constraint_violation(s.c_eq, s.c_ineq);
                         s.filter.add(s.objective_value, h_rest_l1);
 
@@ -805,55 +796,8 @@ struct filter_slsqp_policy
         // Reference: Wachter & Biegler 2006 Section 3.
         if(!accepted)
         {
-            if constexpr(constrained<P, Scalar>)
-            {
-                if(s.n_eq + s.n_ineq > 0)
-                {
-                    auto restoration_result = run_restoration_(s);
-                    if(restoration_result.success)
-                    {
-                        // Capture x before the restoration assignment so
-                        // step_size below reports the actual primal step
-                        // norm rather than zero.
-                        const Scalar rest_step_norm =
-                            (restoration_result.x - s.x).norm();
-                        s.x = restoration_result.x;
-                        s.objective_value = detail::counted_value<Scalar>(s.evaluations, *s.problem, s.x);
-                        s.problem->gradient(s.x, s.g);
-
-                        s.problem->constraints(s.x, s.bufs.c_all);
-                        s.c_eq = s.bufs.c_all.head(s.n_eq);
-                        s.c_ineq = s.bufs.c_all.tail(s.n_ineq);
-                        s.problem->constraint_jacobian(s.x, s.bufs.J_all);
-                        s.J_eq = s.bufs.J_all.topRows(s.n_eq);
-                        s.J_ineq = s.bufs.J_all.bottomRows(s.n_ineq);
-
-                        const Scalar h_rest_l1 = detail::constraint_violation(s.c_eq, s.c_ineq);
-                        s.filter.add(s.objective_value, h_rest_l1);
-
-                        ++s.iteration;
-                        return step_result<Scalar>{
-                            .objective_value = s.objective_value,
-                            .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
-                            .step_size = rest_step_norm,
-                            .objective_change = s.objective_value - f_k,
-                            .improved = s.objective_value < f_k,
-                            .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
-                            .x_norm = s.x.norm(),
-                            .kkt_residual = detail::estimated_box_kkt_residual<Scalar, N>(s),
-                            .diagnostics = {
-                                .bfgs_reset_count = reset_count,
-                                .bfgs_skip_count = 0,
-                                .nan_eval_count = nan_eval_count,
-                                .soc_retry_count = soc_retry_count,
-                            },
-                        };
-                    }
-
-                    // Restoration also failed: fall through to the
-                    // BFGS-reset retry block at the bottom of the loop.
-                }
-            }
+            if(std::optional<step_result<Scalar>> restored = restoration_step_(s, diagnostics(), false))
+                return *restored;
         }
 
         }  // end if(!zero_step_restoration_failed) wrapper
@@ -861,21 +805,14 @@ struct filter_slsqp_policy
         if(accepted)
             break;
 
-        // Line search / filter / SOC / restoration all failed to find an
-        // acceptable trial point. Reset BFGS to identity (Shanno-rescale
-        // on next push; dense_ldl_bfgs.h:86-105 zeroes
-        // updates_since_reset_) and retry the QP with B = I. On
-        // exhaustion of the cap, return a null-step with
-        // diagnostics.bfgs_reset_count populated. Reaches this block on
-        // zero-step restoration failure, main-path restoration failure,
-        // or unconstrained / m == 0 fall-through where no restoration
-        // was applicable.
-        //
+        // Line search / filter / SOC / restoration all failed to find an acceptable trial point: retry the QP with B = I.
+        // With rows to restore, this block is reached only after a failed restoration, which a later step would repeat.
         // Reference: NLopt slsqp.c:1890-1895 (ireset retry parity);
-        //            N&W 2e Section 3.3 (recovery from non-descent);
-        //            dense_ldl_bfgs.h:86-105 (reset semantics).
+        //            N&W 2e Section 3.3 (recovery from non-descent).
         if(reset_count >= reset_max)
         {
+            if(s.n_eq + s.n_ineq > 0)
+                return detail::inner_failure_step<Scalar>(s, diagnostics());
             ++s.iteration;
             return step_result<Scalar>{
                 .objective_value = s.objective_value,
@@ -1182,6 +1119,60 @@ private:
     detail::restoration_result<Scalar, N> run_restoration_(state_type<P>& s)
     {
         return detail::restore_feasibility<Scalar, N>(options.restoration, s, options.max_restoration_steps);
+    }
+
+    template <typename P>
+    void evaluate_at_x_(state_type<P>& s)
+    {
+        s.objective_value = detail::counted_value<Scalar>(s.evaluations, *s.problem, s.x);
+        s.problem->gradient(s.x, s.g);
+        if constexpr(constrained<P, Scalar>)
+        {
+            s.problem->constraints(s.x, s.bufs.c_all);
+            s.c_eq = s.bufs.c_all.head(s.n_eq);
+            s.c_ineq = s.bufs.c_all.tail(s.n_ineq);
+            s.problem->constraint_jacobian(s.x, s.bufs.J_all);
+            s.J_eq = s.bufs.J_all.topRows(s.n_eq);
+            s.J_ineq = s.bufs.J_all.bottomRows(s.n_ineq);
+        }
+    }
+
+    // An unsuccessful restoration, or a problem with no rows to restore, carries no iterate, nor does one that must
+    // leave an incompatible linearization and stays in place.
+    template <typename P>
+    std::optional<step_result<Scalar>> restoration_step_(state_type<P>& s, typename step_result<Scalar>::solver_diagnostics diagnostics, bool must_move)
+    {
+        if constexpr(constrained<P, Scalar>)
+        {
+            if(s.n_eq + s.n_ineq == 0)
+                return std::nullopt;
+            const detail::restoration_result<Scalar, N> rest = run_restoration_(s);
+            if(rest.success && !(must_move && rest.x == s.x))
+                return restored_step_(s, rest.x, diagnostics);
+        }
+        return std::nullopt;
+    }
+
+    template <typename P>
+    step_result<Scalar> restored_step_(state_type<P>& s, const Eigen::Vector<Scalar, N>& x, typename step_result<Scalar>::solver_diagnostics diagnostics)
+    {
+        const Scalar f_k = s.objective_value;
+        const Scalar step_norm = (x - s.x).norm();
+        s.x = x;
+        evaluate_at_x_(s);
+        s.filter.add(s.objective_value, detail::constraint_violation(s.c_eq, s.c_ineq));
+        ++s.iteration;
+        return step_result<Scalar>{
+            .objective_value = s.objective_value,
+            .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
+            .step_size = step_norm,
+            .objective_change = s.objective_value - f_k,
+            .improved = s.objective_value < f_k,
+            .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
+            .x_norm = s.x.norm(),
+            .kkt_residual = detail::estimated_box_kkt_residual<Scalar, N>(s),
+            .diagnostics = diagnostics,
+        };
     }
 };
 

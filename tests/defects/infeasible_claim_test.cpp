@@ -82,7 +82,7 @@ double violation(const Eigen::Vector2d& x)
 TEST_CASE("a policy whose own stopping test ends at a point of an infeasible problem makes no claim", "[sqp][derivative_free]")
 {
     auto filter_slsqp = make_solver(filter_slsqp_policy<double, 2>{});
-    CHECK(filter_slsqp.solve().status == solver_status::objective_stalled);
+    CHECK(filter_slsqp.solve().status == solver_status::inner_solve_failed);
     auto cobyla = make_solver(cobyla_policy<double>{});
     CHECK(cobyla.solve().status == solver_status::objective_stalled);
 }

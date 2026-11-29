@@ -223,13 +223,8 @@ public:
         B_dirty_ = true;
     }
 
-    // Lazy materialization of the dense Hessian B = L * D * L^T.
-    //
-    // First call after a push() rebuilds B in O(n^3); subsequent
-    // calls are O(1). Used by SQP policies that hand B off to a QP
-    // solver expecting a dense matrix (active_set_qp / solve_qp);
-    // policies that consume the Cholesky factor directly should call
-    // factor_to_E_and_f() to skip the materialization entirely.
+    // Lazy materialization of B = L * D * L^T: O(n^3) on the first call after a push(), O(1) after. A policy that
+    // consumes the factor directly calls factor_to_E_and_f() and skips it.
     const Eigen::Matrix<Scalar, N, N>& hessian() const
     {
         if(B_dirty_)
@@ -316,6 +311,8 @@ public:
     }
 
     int dimension() const { return n_; }
+
+    bool at_identity() const { return updates_since_reset_ == 0; }
 
 private:
     static Eigen::Index packed_size_(int n) noexcept

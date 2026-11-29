@@ -228,6 +228,24 @@ Policies available at HEAD, grouped by problem class:
 
 ### Fixed
 
+- The line-search SQP solvers read the status of every main QP and feasibility
+  restoration instead of stepping along a failed one. `nw_sqp` and
+  `filter_nw_sqp` use an active-set QP point only when the QP is optimal or
+  stopped at its iteration cap at a point that satisfies its linearized rows;
+  an `unverified`, infeasible or indefinite result, or a capped point outside
+  its rows, is a failed QP. `kraft_slsqp` and `filter_slsqp` read the status
+  after their least-squares recovery. A failed QP is retried only after a BFGS
+  reset that changes it (never for an infeasible QP, never when the Hessian is
+  already the identity, never past `bfgs_reset_max`) and otherwise ends the
+  solve with `inner_solve_failed`, so `nw_sqp`, which has no restoration phase,
+  ends that way at an iterate whose linearization is inconsistent.
+  `filter_nw_sqp` and `filter_slsqp` send an infeasible QP to their restoration
+  phase and end with `inner_solve_failed` when restoration fails or leaves the
+  iterate where it was; a step whose restoration fails at the reset cap ends
+  with `inner_solve_failed` instead of `stalled` (`filter_slsqp`) or a repeated
+  null step (`filter_nw_sqp`). `filter_trsqp` reports `inner_solve_failed`
+  instead of `trust_region_step_rejected` when its radius collapses after a
+  failed restoration.
 - The SQP solvers (`kraft_slsqp`, `filter_slsqp`, `nw_sqp`, `filter_nw_sqp`,
   `tr_sqp`, `filter_trsqp`) report `non_finite_evaluation` for an objective,
   constraint, gradient or Jacobian that is non-finite at the start point, on

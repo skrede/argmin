@@ -81,15 +81,17 @@ TEST_CASE("the three-row QP needs more than one active-set iteration", "[sqp]")
     detail::active_set_qp_solver<double> qp(3, 3);
     const auto r = qp.solve(Eigen::MatrixXd::Identity(3, 3).eval(), p.c, p.E, p.e, p.G, p.h, Eigen::VectorXd::Zero(3).eval(), one_qp_iteration());
     CHECK(r.status == detail::qp_status::max_iterations);
+    CHECK(r.primal_feasible);
 }
 
-TEST_CASE("nw_sqp reports a status on a step whose QP stopped at its iteration limit", "[known-defect][!shouldfail]")
+TEST_CASE("nw_sqp steps along a QP point stopped at its iteration limit inside its rows", "[sqp]")
 {
     nw_sqp_policy<>::options_type opts;
     opts.qp = one_qp_iteration();
     const defects::row_quadratic problem = three_blocking_rows();
     step_budget_solver<nw_sqp_policy<>, dynamic_dimension, defects::row_quadratic> solver{nw_sqp_policy<>{}, problem, Eigen::VectorXd::Zero(3).eval(), solver_options<>{}, opts};
-    CHECK(solver.step().policy_status.has_value());
+    const step_result<double> r = solver.step();
+    CHECK((!r.policy_status.has_value() && !r.is_null_step && r.step_size > 0.0));
 }
 
 TEST_CASE("filter_nw_sqp reaches an infeasible null step on a problem with no feasible point", "[sqp]")
@@ -97,9 +99,9 @@ TEST_CASE("filter_nw_sqp reaches an infeasible null step on a problem with no fe
     CHECK(first_infeasible_null_step().has_value());
 }
 
-TEST_CASE("filter_nw_sqp reports a restoration failure distinct from stalled", "[known-defect][!shouldfail]")
+TEST_CASE("filter_nw_sqp reports a restoration failure distinct from stalled", "[sqp]")
 {
     const std::optional<step_result<double>> r = first_infeasible_null_step();
     REQUIRE(r.has_value());
-    CHECK((r->policy_status.has_value() && *r->policy_status != solver_status::stalled));
+    CHECK(r->policy_status == solver_status::inner_solve_failed);
 }
