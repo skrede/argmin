@@ -62,7 +62,8 @@ struct flat_row
     void constraint_jacobian(const Eigen::Vector2d& x, Eigen::MatrixXd& J) const { J = Eigen::RowVector2d(2.0 * x[0], 0.0); }
 };
 
-// x0 + 1e-8 x1 >= 1 and -x0 + 1e-8 x1 >= 1 meet only at x1 >= 1e8, so the active-set QP from the origin stops unverified.
+// x0 + 1e-8 x1 >= 1 and -x0 + 1e-8 x1 >= 1 meet only at x1 >= 1e8, so the active-set QP from the origin stops unverified
+// at a point outside its rows.
 struct sharp_wedge
 {
     static constexpr std::int32_t problem_dimension = 2;
@@ -89,6 +90,52 @@ struct box_conflict
     void constraint_jacobian(const Eigen::Vector2d& x, Eigen::MatrixXd& J) const { J = Eigen::RowVector2d(2.0 * (x[0] + 0.5), 0.0); }
     Eigen::Vector2d lower_bounds() const { return Eigen::Vector2d(-0.5, -1e30); }
     Eigen::Vector2d upper_bounds() const { return Eigen::Vector2d(1.5, 1e30); }
+};
+
+// |x - (3, 1)|^2 on x0^2 = 4 with 0 <= x0 <= 3, solved by (2, 1) inside the box. Near x0 = 0 the linearized row
+// needs a step in x0 far past the upper bound, so only a restoration step leaves it.
+struct interior_root
+{
+    static constexpr std::int32_t problem_dimension = 2;
+    std::int32_t dimension() const { return 2; }
+    std::int32_t num_equality() const { return 1; }
+    std::int32_t num_inequality() const { return 0; }
+    double value(const Eigen::Vector2d& x) const { return (x - Eigen::Vector2d(3.0, 1.0)).squaredNorm(); }
+    void gradient(const Eigen::Vector2d& x, Eigen::Vector2d& g) const { g = 2.0 * (x - Eigen::Vector2d(3.0, 1.0)); }
+    void constraints(const Eigen::Vector2d& x, Eigen::VectorXd& c) const { c = Eigen::VectorXd::Constant(1, x[0] * x[0] - 4.0); }
+    void constraint_jacobian(const Eigen::Vector2d& x, Eigen::MatrixXd& J) const { J = Eigen::RowVector2d(2.0 * x[0], 0.0); }
+    Eigen::Vector2d lower_bounds() const { return Eigen::Vector2d(0.0, -1e30); }
+    Eigen::Vector2d upper_bounds() const { return Eigen::Vector2d(3.0, 1e30); }
+};
+
+// |x|^2 on x0 = 2 with 0 <= x0 <= 1, which no point satisfies. From x0 = 2 the row holds and only the bound is
+// violated, so the QP is infeasible while a restoration of the rows succeeds where it stands.
+struct row_outside_box
+{
+    static constexpr std::int32_t problem_dimension = 2;
+    std::int32_t dimension() const { return 2; }
+    std::int32_t num_equality() const { return 1; }
+    std::int32_t num_inequality() const { return 0; }
+    double value(const Eigen::Vector2d& x) const { return x.squaredNorm(); }
+    void gradient(const Eigen::Vector2d& x, Eigen::Vector2d& g) const { g = 2.0 * x; }
+    void constraints(const Eigen::Vector2d& x, Eigen::VectorXd& c) const { c = Eigen::VectorXd::Constant(1, x[0] - 2.0); }
+    void constraint_jacobian(const Eigen::Vector2d&, Eigen::MatrixXd& J) const { J = Eigen::RowVector2d(1.0, 0.0); }
+    Eigen::Vector2d lower_bounds() const { return Eigen::Vector2d(0.0, -10.0); }
+    Eigen::Vector2d upper_bounds() const { return Eigen::Vector2d(1.0, 10.0); }
+};
+
+// x0^2 + 1e4 x1^2 on x0 + x1 >= 1 in float, solved by (1e4, 1) / 10001 with f* = 1e4 / 10001. Along the way the
+// active-set QP stops unverified at a point inside its row.
+struct scaled_halfplane
+{
+    static constexpr std::int32_t problem_dimension = 2;
+    std::int32_t dimension() const { return 2; }
+    std::int32_t num_equality() const { return 0; }
+    std::int32_t num_inequality() const { return 1; }
+    float value(const Eigen::Vector2f& x) const { return x[0] * x[0] + 1e4f * x[1] * x[1]; }
+    void gradient(const Eigen::Vector2f& x, Eigen::Vector2f& g) const { g = Eigen::Vector2f(2.0f * x[0], 2e4f * x[1]); }
+    void constraints(const Eigen::Vector2f& x, Eigen::VectorXf& c) const { c = Eigen::VectorXf::Constant(1, x.sum() - 1.0f); }
+    void constraint_jacobian(const Eigen::Vector2f&, Eigen::MatrixXf& J) const { J = Eigen::RowVector2f(1.0f, 1.0f); }
 };
 
 }

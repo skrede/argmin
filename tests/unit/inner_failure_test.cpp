@@ -10,23 +10,27 @@
 
 using namespace argmin;
 
-TEST_CASE("an active-set QP point stopped at its iteration cap is used only when it satisfies its rows", "[sqp][inner-failure]")
+TEST_CASE("an unfinished active-set QP point is used only when it satisfies its rows", "[sqp][inner-failure]")
 {
     detail::qp_result<double> qp;
-    qp.status = detail::qp_status::max_iterations;
+    for(const detail::qp_status unfinished : {detail::qp_status::max_iterations, detail::qp_status::unverified})
+    {
+        qp.status = unfinished;
+        qp.primal_feasible = true;
+        CHECK_FALSE(detail::active_set_qp_failed(qp));
+        qp.primal_feasible = false;
+        CHECK(detail::active_set_qp_failed(qp));
+    }
     qp.primal_feasible = true;
-    CHECK_FALSE(detail::active_set_qp_failed(qp));
-    qp.primal_feasible = false;
-    CHECK(detail::active_set_qp_failed(qp));
-    qp.status = detail::qp_status::unverified;
-    CHECK(detail::active_set_qp_failed(qp));
     qp.status = detail::qp_status::infeasible;
+    CHECK(detail::active_set_qp_failed(qp));
+    qp.status = detail::qp_status::indefinite_hessian;
     CHECK(detail::active_set_qp_failed(qp));
     qp.status = detail::qp_status::optimal;
     CHECK_FALSE(detail::active_set_qp_failed(qp));
 }
 
-TEST_CASE("a BFGS reset is spent only on a QP it changes", "[sqp][inner-failure]")
+TEST_CASE("a BFGS reset is spent only on a QP it changes and only under the reset cap", "[sqp][inner-failure]")
 {
     detail::dense_ldl_bfgs<double, 2> hessian(2);
     std::size_t resets = 0;
@@ -37,4 +41,8 @@ TEST_CASE("a BFGS reset is spent only on a QP it changes", "[sqp][inner-failure]
     CHECK(resets == 0);
     CHECK(detail::reset_for_retry(detail::qp_status::indefinite_hessian, hessian, resets, 5));
     CHECK((resets == 1 && hessian.at_identity()));
+    hessian.push(Eigen::Vector2d(1.0, 0.0), Eigen::Vector2d(2.0, 0.5));
+    REQUIRE_FALSE(hessian.at_identity());
+    CHECK_FALSE(detail::reset_for_retry(detail::qp_status::unverified, hessian, resets, 1));
+    CHECK((resets == 1 && !hessian.at_identity()));
 }

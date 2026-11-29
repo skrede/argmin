@@ -33,12 +33,13 @@ step_result<Scalar> inner_failure_step(const State& s, typename step_result<Scal
     };
 }
 
-// An active-set QP stopped at its iteration cap at a point that satisfies its linearized rows still gives a step, as
-// major-iteration SQP codes continue from a minor-iteration limit; an unverified or infeasible point gives none.
+// An active-set QP point that satisfies its linearized rows still gives a step when the QP stopped at its iteration cap
+// or its terminal KKT check rejected it, as major-iteration SQP codes continue from an inexact minor solve.
 template <typename Result>
 bool active_set_qp_failed(const Result& qp)
 {
-    return qp.status != qp_status::optimal && !(qp.status == qp_status::max_iterations && qp.primal_feasible);
+    const bool unfinished = qp.status == qp_status::max_iterations || qp.status == qp_status::unverified;
+    return qp.status != qp_status::optimal && !(unfinished && qp.primal_feasible);
 }
 
 // The reset ladder retries a failed QP only after a BFGS reset that changes it: a reset cannot make an infeasible QP

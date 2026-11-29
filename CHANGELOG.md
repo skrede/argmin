@@ -230,16 +230,24 @@ Policies available at HEAD, grouped by problem class:
 
 - The line-search SQP solvers read the status of every main QP and feasibility
   restoration instead of stepping along a failed one. `nw_sqp` and
-  `filter_nw_sqp` use an active-set QP point only when the QP is optimal or
-  stopped at its iteration cap at a point that satisfies its linearized rows;
-  an `unverified`, infeasible or indefinite result, or a capped point outside
-  its rows, is a failed QP. `kraft_slsqp` and `filter_slsqp` read the status
-  after their least-squares recovery. A failed QP is retried only after a BFGS
-  reset that changes it (never for an infeasible QP, never when the Hessian is
+  `filter_nw_sqp` use an active-set QP point when the QP is optimal, or when it
+  stopped at its iteration cap or ended unverified (its terminal KKT check
+  rejected the point) at a point that satisfies its linearized rows; an
+  infeasible or indefinite result, or a capped or unverified point outside its
+  rows, is a failed QP. `kraft_slsqp` and `filter_slsqp` read the status after
+  their least-squares recovery. A failed QP is retried only after a BFGS reset
+  that changes it (never for an infeasible QP, never when the Hessian is
   already the identity, never past `bfgs_reset_max`) and otherwise ends the
-  solve with `inner_solve_failed`, so `nw_sqp`, which has no restoration phase,
-  ends that way at an iterate whose linearization is inconsistent.
-  `filter_nw_sqp` and `filter_slsqp` send an infeasible QP to their restoration
+  solve with `inner_solve_failed`.
+- `nw_sqp`, which has no restoration phase, now ends with
+  `inner_solve_failed` at any iterate whose linearization is inconsistent,
+  including one inconsistent only with the bounds, where no step inside the box
+  meets the linearized constraints. A start whose first linearized step would
+  leave the box (for example x0^2 = 4 on 0 <= x0 <= 3 from x0 = 0.1) therefore
+  ends at the start, where earlier versions stepped along the infeasible QP's
+  point and often converged. `filter_nw_sqp` recovers such starts through its
+  restoration phase.
+- `filter_nw_sqp` and `filter_slsqp` send an infeasible QP to their restoration
   phase and end with `inner_solve_failed` when restoration fails or leaves the
   iterate where it was; a step whose restoration fails at the reset cap ends
   with `inner_solve_failed` instead of `stalled` (`filter_slsqp`) or a repeated
