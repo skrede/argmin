@@ -95,6 +95,7 @@ add_executable(argmin_unit_tests
     filter_trsqp_test.cpp
     inner_failure_test.cpp
     inner_failure_sqp_test.cpp
+    inner_failure_other_test.cpp
     filter_slsqp_restoration_report_test.cpp
     nmpc_lqr_test.cpp
     ik_pose_batch_test.cpp

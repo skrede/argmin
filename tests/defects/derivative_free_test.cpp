@@ -77,13 +77,13 @@ rescue_outcome rescue_near_corner()
 
 }
 
-TEST_CASE("cobyla stops roundoff_limited instead of evaluating a step its linear program failed to produce", "[known-defect][!shouldfail]")
+TEST_CASE("cobyla reports an inner solve failure instead of evaluating a step its linear program failed to produce", "[derivative-free]")
 {
     const defects::scaled_two_row problem{1e-200};
     solver_options<> options;
     options.max_iterations = 500;
     step_budget_solver solver{cobyla_policy<>{}, problem, Eigen::Vector2d(0.3, 0.2), options};
-    CHECK(solver.solve().status == solver_status::roundoff_limited);
+    CHECK(solver.solve().status == solver_status::inner_solve_failed);
 }
 
 TEST_CASE("bobyqa reports roundoff_limited when every update denominator collapses and no rescue is left", "[known-defect][!shouldfail]")

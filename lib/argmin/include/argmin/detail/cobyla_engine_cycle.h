@@ -125,7 +125,8 @@ inline bool cobyla_engine<Scalar>::advance()
 template <typename Scalar>
 inline typename cobyla_engine<Scalar>::cycle_outcome cobyla_engine<Scalar>::trust_region_cycle()
 {
-    run_trstlp();
+    if(!run_trstlp())
+        return failed_trstlp();
     clamp_dx_to_bounds();
     if(ifull_ == 0)
     {
@@ -167,6 +168,22 @@ inline typename cobyla_engine<Scalar>::cycle_outcome cobyla_engine<Scalar>::eval
     }
     mirror_best();
     return cycle_outcome::stepped;
+}
+
+// A failed linear program leaves no step to evaluate: the radius shrinks as for a step too short to try, and at the
+// final radius the solve ends.
+template <typename Scalar>
+inline typename cobyla_engine<Scalar>::cycle_outcome cobyla_engine<Scalar>::failed_trstlp()
+{
+    ibrnch_ = 1;
+    if(rho_ > rhoend_)
+    {
+        l550();
+        return cycle_outcome::reiterate;
+    }
+    converged_ = true;
+    status_ = holds_non_finite() ? solver_status::non_finite_evaluation : solver_status::inner_solve_failed;
+    return cycle_outcome::terminated;
 }
 
 }

@@ -259,6 +259,10 @@ Policies available at HEAD, grouped by problem class:
   other restoration steps do. It reported a zero change and never `improved`,
   so `fallback_schedule` counted it toward a stall and the objective-change
   test of `default_convergence` could take it for a step that changed nothing.
+- `cobyla` no longer evaluates a step its trust-region linear program failed to
+  produce. It reduces the trust radius instead, and a failure at the final
+  radius ends the solve with `inner_solve_failed`. On a problem scaled by
+  1e-200 it reported `converged`; it now reports `inner_solve_failed`.
 - The SQP solvers (`kraft_slsqp`, `filter_slsqp`, `nw_sqp`, `filter_nw_sqp`,
   `tr_sqp`, `filter_trsqp`) report `non_finite_evaluation` for an objective,
   constraint, gradient or Jacobian that is non-finite at the start point, on

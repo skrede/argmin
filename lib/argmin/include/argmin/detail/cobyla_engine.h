@@ -80,6 +80,7 @@ private:
     void size_workspace();
     cycle_outcome trust_region_cycle();
     cycle_outcome evaluate_trial();
+    cycle_outcome failed_trstlp();
 
     std::uint32_t lcg_rand();
     Scalar lcg_urand(Scalar a, Scalar b);
@@ -108,7 +109,7 @@ private:
     void fit_coordinate_to_bounds(std::int32_t i);
     void apply_geometry_step(Scalar temp);
 
-    void run_trstlp();
+    bool run_trstlp();
     void clamp_dx_to_bounds();
     void compute_prediction();
     bool parmu_raise_changes_optimal() const;

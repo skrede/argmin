@@ -10,7 +10,7 @@ namespace argmin::detail
 {
 
 template <typename Scalar>
-inline void cobyla_engine<Scalar>::run_trstlp()
+inline bool cobyla_engine<Scalar>::run_trstlp()
 {
     matrix_type Amat(n_, mp_);
     // The reference passes an oversized right-hand side (Powell's con array
@@ -23,7 +23,7 @@ inline void cobyla_engine<Scalar>::run_trstlp()
             Amat(i - 1, k - 1) = a_(i, k);
     for(int k = 1; k <= mpp_; ++k)
         bvec(k - 1) = con_(k);
-    cobyla_trstlp<Scalar>(n_, m_, Amat, bvec, rho_, dx_, ifull_);
+    return cobyla_trstlp<Scalar>(n_, m_, Amat, bvec, rho_, dx_, ifull_);
 }
 
 template <typename Scalar>
