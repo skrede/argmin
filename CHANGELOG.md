@@ -278,10 +278,14 @@ Policies available at HEAD, grouped by problem class:
   row starts in the working set when the moved point's distance to it, not its
   residual, is within the verification tolerance, so a row of small norm is not
   taken as active from far away. The equality rows are reported infeasible only
-  when they are dependent and their minimum-norm solution misses them beyond
-  the verification tolerance, so the verdict does not depend on the start; the
-  QP then returns that solution, at which `primal_feasible` is false. A row
-  stated twice with right-hand sides within the verification tolerance no
+  when a rank screen does not find them linearly independent and their
+  minimum-norm solution misses them beyond the verification tolerance, so the
+  verdict does not depend on the start. The rows are judged as given and, when
+  that finds no common point, again with each row and its right-hand side
+  scaled to unit norm, so a row of small norm is not taken for a dependent one
+  and a consistent system whose rows differ widely in norm is not reported
+  infeasible. The QP then returns the minimum-norm solution of the scaled rows,
+  at which `primal_feasible` is false. A row stated twice with right-hand sides within the verification tolerance no
   longer ends the QP infeasible. A start that satisfies every row takes the
   same path as before. On HS071
   both policies now converge in 6 iterations instead of 13, at a constraint

@@ -1,13 +1,28 @@
 #ifndef HPP_GUARD_ARGMIN_DETAIL_QP_EQUALITY_PROJECTION_H
 #define HPP_GUARD_ARGMIN_DETAIL_QP_EQUALITY_PROJECTION_H
 
+#include <Eigen/QR>
 #include <Eigen/Core>
 
+#include <cmath>
 #include <cstdint>
 #include <algorithm>
 
 namespace argmin::detail
 {
+
+// Row equilibration (Golub and Van Loan, Matrix Computations, 4th ed., section 3.5.2) by a power of two is exact
+// barring underflow, so it changes the rank decisions of a factor of the rows and not the rounding of its solves.
+// A zero, subnormal or non-finite norm leaves its row unscaled, held to the verification tolerance as it is.
+template <typename Scalar, typename DerivedA, typename DerivedS>
+void equality_row_scales(const Eigen::MatrixBase<DerivedA>& A, Eigen::MatrixBase<DerivedS>& scale, std::int32_t m_eq)
+{
+    for(std::int32_t i = 0; i < m_eq; ++i)
+    {
+        const Scalar norm = A.row(i).blueNorm();
+        scale[i] = std::isnormal(norm) ? std::ldexp(Scalar(1), -std::ilogb(norm)) : Scalar(1);
+    }
+}
 
 // Rank screen on an unpivoted QR factor: the standard rank decision |R_kk| <= tol |R_11| with tol
 // proportional to dimension times machine epsilon (LAPACK xGEQP3 convention; Golub and Van Loan
@@ -48,6 +63,49 @@ bool equality_residual_within(const Eigen::MatrixBase<DerivedA>& A,
     residual.head(m_eq).noalias() = b.head(m_eq) - A.topRows(m_eq) * x;
     const Scalar scale = std::max(b.head(m_eq).template lpNorm<Eigen::Infinity>(), magnitude);
     return residual.head(m_eq).template lpNorm<Eigen::Infinity>() <= tol * (Scalar(1) + scale);
+}
+
+// Rank-truncated minimum-norm correction (N&W 2e Lemma 16.5) from a column-pivoted QR of A_eq^T with its rows weighted
+// by scale, so a dependent row is dropped rather than divided by.
+template <typename Scalar, int N, int Meq>
+void minimum_norm_correction(const Eigen::Matrix<Scalar, Meq, N>& A_eq,
+                             const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& scale,
+                             const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& residual,
+                             Eigen::Vector<Scalar, N>& x)
+{
+    const auto m_eq = static_cast<std::int32_t>(A_eq.rows());
+    Eigen::ColPivHouseholderQR<Eigen::Matrix<Scalar, N, Eigen::Dynamic>> qr(A_eq.cols(), m_eq);
+    qr.setThreshold(Eigen::NumTraits<Scalar>::epsilon() * Scalar(m_eq));
+    qr.compute(A_eq.transpose() * scale.asDiagonal());
+    const auto r = static_cast<std::int32_t>(qr.rank());
+    Eigen::Vector<Scalar, N> dx = Eigen::Vector<Scalar, N>::Zero(A_eq.cols());
+    dx.head(r) = (qr.colsPermutation().transpose() * scale.cwiseProduct(residual)).head(r);
+    qr.matrixQR().topLeftCorner(r, r).template triangularView<Eigen::Upper>().transpose().solveInPlace(dx.head(r));
+    x += qr.householderQ() * dx;
+}
+
+// Projects with the rows as given and, when that landing misses them, again from the start with the rows equilibrated,
+// so a row of small norm is not dropped as dependent. Expects residual to hold b_eq - A_eq x; leaves it at the landing.
+template <typename Scalar, int N, int Meq, typename DerivedA, typename DerivedB>
+bool project_onto_equality_rows(const Eigen::Matrix<Scalar, Meq, N>& A_eq,
+                                const Eigen::MatrixBase<DerivedA>& A,
+                                const Eigen::MatrixBase<DerivedB>& b,
+                                Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& residual,
+                                Eigen::Vector<Scalar, N>& x,
+                                Scalar tol)
+{
+    const auto m_eq = static_cast<std::int32_t>(A_eq.rows());
+    const Scalar magnitude = equality_row_magnitude<Scalar>(A_eq, x, m_eq);
+    const Eigen::Vector<Scalar, N> start = x;
+    const Eigen::Matrix<Scalar, Eigen::Dynamic, 1> start_residual = residual;
+    Eigen::Matrix<Scalar, Eigen::Dynamic, 1> scale = Eigen::Matrix<Scalar, Eigen::Dynamic, 1>::Ones(m_eq);
+    minimum_norm_correction(A_eq, scale, start_residual, x);
+    if(equality_residual_within(A, b, x, residual, m_eq, tol, magnitude))
+        return true;
+    equality_row_scales<Scalar>(A_eq, scale, m_eq);
+    x = start;
+    minimum_norm_correction(A_eq, scale, start_residual, x);
+    return equality_residual_within(A, b, x, residual, m_eq, tol, magnitude);
 }
 
 }

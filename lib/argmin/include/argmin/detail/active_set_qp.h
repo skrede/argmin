@@ -17,6 +17,7 @@
 #include "argmin/detail/givens_qr_update.h"
 #include "argmin/detail/householder_apply.h"
 #include "argmin/detail/qp_equality_projection.h"
+#include "argmin/detail/qp_terminal_verification.h"
 #include "argmin/detail/qp_feasibility_projection.h"
 #include "argmin/types.h"
 #include "argmin/options/qp_options.h"
@@ -412,64 +413,6 @@ void initial_working_set(
     }
 }
 
-// The terminal verification floor is sqrt(epsilon): a backward-stable null-space step on a working set conditioned
-// beyond about 1e4 cannot meet the 1e-12 accurate-mode tolerance, while the floor admits conditioning to about 1e8 and
-// matches the order of the public adapter's entry feasibility tolerance, so this check is never stricter than that
-// contract.
-template <typename Scalar>
-Scalar terminal_verification_tolerance(Scalar tol)
-{
-    return std::max(tol, std::sqrt(Eigen::NumTraits<Scalar>::epsilon()));
-}
-
-template <typename Scalar, typename DerivedA, typename DerivedB, typename DerivedX>
-bool terminal_primal_within(const Eigen::MatrixBase<DerivedA>& A,
-                            const Eigen::MatrixBase<DerivedB>& b,
-                            const Eigen::MatrixBase<DerivedX>& x,
-                            std::int32_t m_eq,
-                            std::int32_t m_total,
-                            Scalar tol)
-{
-    // Each row is held to its own componentwise backward error (Oettli and Prager 1964), so a far
-    // bound on one row cannot excuse the violation of another.
-    for(std::int32_t i = 0; i < m_total; ++i)
-    {
-        // A -inf right-hand side is an absent bound: always satisfied.
-        if(i >= m_eq && b[i] == -std::numeric_limits<Scalar>::infinity())
-            continue;
-        const Scalar r = A.row(i).dot(x) - b[i];
-        if(!std::isfinite(r))
-            return false;
-        const Scalar violation = i < m_eq ? std::abs(r) : std::max(Scalar(0), -r);
-        if(violation > tol * (Scalar(1) + A.row(i).cwiseAbs().dot(x.cwiseAbs()) + std::abs(b[i])))
-            return false;
-    }
-    return true;
-}
-
-// Complementarity needs no numeric check: the multiplier assembly zero-fills every row outside the
-// working set, so it reduces to primal feasibility on the working rows, which is checked here.
-template <typename Scalar, typename DerivedA, typename DerivedB, typename DerivedX, typename DerivedG,
-          typename DerivedL, typename DerivedS>
-bool terminal_kkt_holds(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b,
-                        const Eigen::MatrixBase<DerivedX>& x, const Eigen::MatrixBase<DerivedG>& g,
-                        const Eigen::MatrixBase<DerivedL>& lambda, std::int32_t m_eq,
-                        std::int32_t m_total, Scalar tol, Eigen::MatrixBase<DerivedS>& scratch)
-{
-    const auto lam = lambda.head(m_total);
-    if(!(x.allFinite() && g.allFinite() && lam.allFinite()) || !terminal_primal_within(A, b, x, m_eq, m_total, tol))
-        return false;
-    const Scalar dual_floor = -tol * (Scalar(1) + lam.template lpNorm<Eigen::Infinity>());
-    if(m_total > m_eq && lam.tail(m_total - m_eq).minCoeff() < dual_floor)
-        return false;
-    auto residual = scratch.head(x.size());
-    residual.noalias() = A.topRows(m_total).transpose() * lam;
-    const Scalar atl_inf = residual.template lpNorm<Eigen::Infinity>();
-    residual = g - residual;
-    return residual.template lpNorm<Eigen::Infinity>()
-           <= tol * (Scalar(1) + std::max(g.template lpNorm<Eigen::Infinity>(), atl_inf));
-}
-
 // Stateful dense active-set QP solver with pre-allocated workspace.
 //
 // Pre-allocates factorization objects and workspace matrices at construction,
@@ -555,11 +498,11 @@ class active_set_qp_solver
     // Q matrix: N x N (max-bounded).
     using q_matrix = bounded_matrix<Eigen::Dynamic, Eigen::Dynamic, N, N>;
 
+    enum class admission { residual, distance };
+
     // Periodic full refactorization interval to prevent accumulated
     // Givens rotation floating-point drift.
     static constexpr uint16_t refactorization_interval{20};
-
-    enum class admission { residual, distance };
 
 public:
     // Result type matching this solver's compile-time bounds. The lambda
@@ -605,6 +548,7 @@ public:
         , b_aug_(max_constraints)
         , ZtG_(n, n)
         , feasibility_(n, max_constraints)
+        , equality_scale_(n)
     {
         W_.reserve(static_cast<std::size_t>(max_constraints));
         last_W_.reserve(static_cast<std::size_t>(max_constraints));
@@ -999,27 +943,48 @@ private:
         }
     }
 
-    // The active-set loop needs an iterate feasible for its working set (N&W 2e Section 16.1); an infeasible start is
-    // moved by the minimum-norm correction onto the equality rows (Lemma 16.5), escalated to the pivoted factor when the
-    // unpivoted one is unreliable or misses tol. Rows the unpivoted screen finds independent always have a common point,
-    // and dependent rows are judged on the minimum-norm solution rather than on the landing, whose rounding grows with
-    // the start, so the verdict does not depend on the start.
+    // The active-set loop needs an iterate feasible for its working set (N&W 2e Section 16.1). An infeasible start is
+    // moved onto the equality rows as given and, when they are judged to have no common point, again with the rows
+    // equilibrated, so a row of small norm is not dropped as dependent. The as-given attempt comes first because
+    // primal_feasible's absolute floor can excuse a small row that the equilibrated rows find inconsistent.
     bool restore_equality_rows(int n, int m_eq, Scalar tol, Scalar verify_tol)
     {
         if(m_eq == 0)
             return true;
         assert(m_eq <= n && "active_set_qp_solver: m_eq must be <= n for phase-1 feasibility projection");
-        residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
+        update_equality_residual(n, m_eq);
         if(!(residual_.head(m_eq).cwiseAbs().maxCoeff() > tol))
             return true;
-        qr_lambda_.compute(A_full_.topRows(m_eq).leftCols(n).transpose());
+        equality_scale_.head(m_eq).setOnes();
+        if(project_equalities(n, m_eq, tol, verify_tol))
+            return true;
+        equality_row_scales<Scalar>(A_full_.leftCols(n), equality_scale_, m_eq);
+        update_equality_residual(n, m_eq);
+        return project_equalities(n, m_eq, tol, verify_tol);
+    }
+
+    void update_equality_residual(int n, int m_eq)
+    {
+        residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
+    }
+
+    // The minimum-norm correction (Lemma 16.5) of the rows weighted by equality_scale_, escalated to the pivoted factor
+    // when the unpivoted one is unreliable or misses tol. Rows the unpivoted screen finds independent always have a
+    // common point, and the others are judged on the minimum-norm solution rather than on the landing, whose rounding
+    // grows with the start, so the verdict does not depend on the start.
+    bool project_equalities(int n, int m_eq, Scalar tol, Scalar verify_tol)
+    {
+        qr_lambda_.compute(A_full_.topRows(m_eq).leftCols(n).transpose() * equality_scale_.head(m_eq).asDiagonal());
         const bool independent = equality_projection_is_reliable(qr_lambda_.matrixQR().diagonal(), m_eq, Eigen::NumTraits<Scalar>::epsilon());
         if(independent && project_equalities_unpivoted(n, m_eq, tol, equality_row_magnitude<Scalar>(A_full_.leftCols(n), x_.head(n), m_eq)))
             return true;
         const int rank = factor_equalities_pivoted(n, m_eq);
+        if(!independent && !equality_rows_consistent(n, m_eq, rank, verify_tol))
+            return false;
+        update_equality_residual(n, m_eq);
         solve_minimum_norm(n, m_eq, rank);
         x_.head(n) += rhs_padded_.head(n);
-        return independent || equality_rows_consistent(n, m_eq, rank, verify_tol);
+        return true;
     }
 
     // An unpivoted diagonal can miss a near-singular factor (Kahan's matrix), so the landed residual is the second
@@ -1032,7 +997,7 @@ private:
             .topLeftCorner(m_eq, m_eq)
             .template triangularView<Eigen::Upper>()
             .transpose()
-            .solve(residual_.head(m_eq));
+            .solve(equality_scale_.head(m_eq).cwiseProduct(residual_.head(m_eq)));
         apply_householder_q_on_the_left(qr_lambda_, m_eq, false, rhs_.head(n), residual_);
         x += rhs_.head(n);
         return equality_residual_within(A_full_.leftCols(n), b_full_, x, residual_, m_eq, tol, magnitude);
@@ -1056,7 +1021,7 @@ private:
     int factor_equalities_pivoted(int n, int m_eq)
     {
         iws_pad_.setZero(n, n);
-        iws_pad_.leftCols(m_eq) = A_full_.topRows(m_eq).leftCols(n).transpose();
+        iws_pad_.leftCols(m_eq) = A_full_.topRows(m_eq).leftCols(n).transpose() * equality_scale_.head(m_eq).asDiagonal();
         qr_rr_.setThreshold(Eigen::NumTraits<Scalar>::epsilon() * Scalar(m_eq));
         qr_rr_.compute(iws_pad_);
         const int rank = static_cast<int>(qr_rr_.rank());
@@ -1064,9 +1029,10 @@ private:
         return rank;
     }
 
-    // Rank-truncated minimum-norm solution of A_eq y = residual_.head(m_eq) from the pivoted factor, into rhs_padded_.
+    // Rank-truncated minimum-norm solution of the weighted A_eq y = residual_.head(m_eq), into rhs_padded_.
     void solve_minimum_norm(int n, int m_eq, int rank)
     {
+        residual_.head(m_eq).array() *= equality_scale_.head(m_eq).array();
         residual_.segment(m_eq, n - m_eq).setZero();
         rhs_padded_.head(n).noalias() = qr_rr_.colsPermutation().transpose() * residual_.head(n);
         qr_rr_.matrixQR().topLeftCorner(rank, rank).template triangularView<Eigen::Upper>().transpose()
@@ -1265,6 +1231,7 @@ private:
     // alignment peeling on unaligned fixed-size storage then changes the rounding of some fixed-N sizes.
     n_square_matrix ZtG_;
     qp_feasibility_projection<Scalar> feasibility_;
+    n_vector equality_scale_;
 };
 
 // Dense active-set QP solver.
@@ -1313,25 +1280,14 @@ qp_result<Scalar, N> solve_qp(
 
     Eigen::Vector<Scalar, N> x = x0;
 
-    // Phase-1 feasibility invariant (N&W 2e Section 16.1) restored by the minimum-norm
-    // under-determined correction (Lemma 16.5), rank-truncated through a column-pivoted QR of A_eq^T
-    // so a dependent row is dropped and an inconsistent one is demonstrated rather than divided by.
+    // Phase-1 feasibility invariant (N&W 2e Section 16.1); an inconsistent row is demonstrated by the landing rather
+    // than divided by.
     if(m_eq > 0)
     {
         Eigen::Matrix<Scalar, Eigen::Dynamic, 1> residual = b_eq - A_eq * x;
         if(residual.cwiseAbs().maxCoeff() > tol)
         {
-            const Scalar magnitude = equality_row_magnitude<Scalar>(A_eq, x, m_eq);
-            Eigen::ColPivHouseholderQR<Eigen::Matrix<Scalar, N, Eigen::Dynamic>> qr(n, m_eq);
-            qr.setThreshold(Eigen::NumTraits<Scalar>::epsilon() * Scalar(m_eq));
-            qr.compute(A_eq.transpose());
-            const int r = static_cast<int>(qr.rank());
-            Eigen::Vector<Scalar, N> dx = Eigen::Vector<Scalar, N>::Zero(n);
-            dx.head(r) = (qr.colsPermutation().transpose() * residual).head(r);
-            qr.matrixQR().topLeftCorner(r, r).template triangularView<Eigen::Upper>().transpose()
-                .solveInPlace(dx.head(r));
-            x += qr.householderQ() * dx;
-            if(!equality_residual_within(A_full, b_full, x, residual, m_eq, tol, magnitude))
+            if(!project_onto_equality_rows(A_eq, A_full, b_full, residual, x, tol))
             {
                 qp_result<Scalar, N> res;
                 res.x = x;

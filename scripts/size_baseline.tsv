@@ -2,7 +2,7 @@
 # Rows are kind<TAB>path<TAB>name<TAB>lines; kind is file or function, and a file row has - as name.
 # Rows sort by kind, then path, then name, then lines.
 # This file only shrinks: lower a count or delete a row as a unit is decomposed, never raise or add one.
-file	lib/argmin/include/argmin/detail/active_set_qp.h	-	1479
+file	lib/argmin/include/argmin/detail/active_set_qp.h	-	1435
 file	lib/argmin/include/argmin/detail/augmented_lagrangian.h	-	205
 file	lib/argmin/include/argmin/detail/byrd_omojokun.h	-	788
 file	lib/argmin/include/argmin/detail/cauchy_point.h	-	319
@@ -77,7 +77,7 @@ function	lib/argmin/include/argmin/detail/active_set_qp.h	most_negative_multipli
 function	lib/argmin/include/argmin/detail/active_set_qp.h	run_active_set	125
 function	lib/argmin/include/argmin/detail/active_set_qp.h	solve_equality_qp	80
 function	lib/argmin/include/argmin/detail/active_set_qp.h	solve_equality_subproblem_into	73
-function	lib/argmin/include/argmin/detail/active_set_qp.h	solve_qp	140
+function	lib/argmin/include/argmin/detail/active_set_qp.h	solve_qp	129
 function	lib/argmin/include/argmin/detail/alternative/cmaes_sampling_marsaglia.h	sample_offspring	28
 function	lib/argmin/include/argmin/detail/byrd_omojokun.h	byrd_omojokun_composite_step	412
 function	lib/argmin/include/argmin/detail/cauchy_point.h	solve	180
