@@ -254,6 +254,11 @@ Policies available at HEAD, grouped by problem class:
   null step (`filter_nw_sqp`). `filter_trsqp` reports `inner_solve_failed`
   instead of `trust_region_step_rejected` when its radius collapses after a
   failed restoration.
+- A `filter_slsqp` step that restores feasibility after a zero QP step reports
+  its objective change and sets `improved` when the objective fell, as its
+  other restoration steps do. It reported a zero change and never `improved`,
+  so `fallback_schedule` counted it toward a stall and the objective-change
+  test of `default_convergence` could take it for a step that changed nothing.
 - The SQP solvers (`kraft_slsqp`, `filter_slsqp`, `nw_sqp`, `filter_nw_sqp`,
   `tr_sqp`, `filter_trsqp`) report `non_finite_evaluation` for an objective,
   constraint, gradient or Jacobian that is non-finite at the start point, on

@@ -451,37 +451,8 @@ struct filter_slsqp_policy
                 if(h_zero_l1 > line_search_sqp_defaults<Scalar>::restoration_trigger && s.n_eq + s.n_ineq > 0)
                 {
                     zero_step_restoration_attempted = true;
-                    auto rest = run_restoration_(s);
-                    if(rest.success)
-                    {
-                        // Capture x before the restoration assignment so
-                        // step_size below reports the actual primal step
-                        // norm (||rest.x - x_old||) rather than the
-                        // residual constraint violation.
-                        const Scalar rest_step_norm = (rest.x - s.x).norm();
-                        s.x = rest.x;
-                        evaluate_at_x_(s);
-                        const Scalar h_rest_l1 = detail::constraint_violation(s.c_eq, s.c_ineq);
-                        s.filter.add(s.objective_value, h_rest_l1);
-
-                        ++s.iteration;
-                        return step_result<Scalar>{
-                            .objective_value = s.objective_value,
-                            .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
-                            .step_size = rest_step_norm,
-                            .objective_change = s.objective_value - s.objective_value,
-                            .improved = false,
-                            .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
-                            .x_norm = s.x.norm(),
-                            .kkt_residual = detail::estimated_box_kkt_residual<Scalar, N>(s),
-                            .diagnostics = {
-                                .bfgs_reset_count = reset_count,
-                                .bfgs_skip_count = 0,
-                                .nan_eval_count = nan_eval_count,
-                                .soc_retry_count = soc_retry_count,
-                            },
-                        };
-                    }
+                    if(std::optional<step_result<Scalar>> restored = restoration_step_(s, diagnostics(), false))
+                        return *restored;
                 }
             }
 
