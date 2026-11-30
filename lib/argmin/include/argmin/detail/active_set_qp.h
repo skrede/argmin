@@ -594,9 +594,8 @@ public:
         return res;
     }
 
-    // Fill-into general overload: writes the solution into a caller-owned
-    // qp_result whose x / lambda storage is reused across calls, so a warm
-    // steady-state solve performs no heap allocation.
+    // Fill-into general overload: writes the solution into a caller-owned qp_result whose x / lambda storage is reused
+    // across calls, so a warm steady-state solve performs no heap allocation.
     template <int Meq = argmin::dynamic_dimension, int Mineq = argmin::dynamic_dimension>
     void solve_into(
         const Eigen::Matrix<Scalar, N, N>& G,
@@ -923,12 +922,10 @@ private:
         {
             if(rank >= n) break;
             iws_trial_.row(rank) = A_full_.row(idx);
-            // Pad the (rank + 1) x n candidate block to a fixed n x n input
-            // with zero rows (which add no rank) so the rank-revealing QR
-            // factorizes a constant shape. The prescribed threshold reproduces
-            // the (rank + 1)-row default (epsilon * diagonalSize), so rank()
-            // returns the same integer as the unpadded decomposition and the
-            // admission decision is unchanged.
+            // Pad the (rank + 1) x n candidate block to a fixed n x n input with zero rows (which add no rank) so the
+            // rank-revealing QR factorizes a constant shape. The prescribed threshold reproduces the (rank + 1)-row
+            // default (epsilon * diagonalSize), so rank() returns the same integer as the unpadded decomposition and
+            // the admission decision is unchanged.
             iws_pad_.setZero(n, n);
             iws_pad_.topRows(rank + 1) = iws_trial_.topRows(rank + 1);
             iws_qr_.setThreshold(
@@ -944,46 +941,56 @@ private:
     }
 
     // The active-set loop needs an iterate feasible for its working set (N&W 2e Section 16.1). An infeasible start is
-    // moved onto the equality rows as given and, when they are judged to have no common point, again with the rows
-    // equilibrated, so a row of small norm is not dropped as dependent. The as-given attempt comes first because
-    // primal_feasible's absolute floor can excuse a small row that the equilibrated rows find inconsistent.
+    // moved onto the equality rows as given and, when they show no common point, again equilibrated, so a row of small
+    // norm is not dropped as dependent. The rows as given come first because primal_feasible's absolute floor can excuse
+    // a small row the equilibrated rows find inconsistent; an infeasible verdict returns their minimum-norm solution.
     bool restore_equality_rows(int n, int m_eq, Scalar tol, Scalar verify_tol)
     {
         if(m_eq == 0)
             return true;
         assert(m_eq <= n && "active_set_qp_solver: m_eq must be <= n for phase-1 feasibility projection");
-        update_equality_residual(n, m_eq);
+        residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
         if(!(residual_.head(m_eq).cwiseAbs().maxCoeff() > tol))
             return true;
         equality_scale_.head(m_eq).setOnes();
         if(project_equalities(n, m_eq, tol, verify_tol))
             return true;
+        x_.head(n) = rhs_padded_.head(n);
         equality_row_scales<Scalar>(A_full_.leftCols(n), equality_scale_, m_eq);
-        update_equality_residual(n, m_eq);
-        return project_equalities(n, m_eq, tol, verify_tol);
+        return project_equalities_equilibrated(n, m_eq, verify_tol);
     }
 
-    void update_equality_residual(int n, int m_eq)
-    {
-        residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
-    }
-
-    // The minimum-norm correction (Lemma 16.5) of the rows weighted by equality_scale_, escalated to the pivoted factor
-    // when the unpivoted one is unreliable or misses tol. Rows the unpivoted screen finds independent always have a
-    // common point, and the others are judged on the minimum-norm solution rather than on the landing, whose rounding
-    // grows with the start, so the verdict does not depend on the start.
+    // The minimum-norm correction (Lemma 16.5), escalated to the pivoted factor when the unpivoted one is unreliable or
+    // misses tol. Rows the unpivoted screen finds independent have a common point; the others are judged on the
+    // minimum-norm solution rather than on the landing, whose rounding grows with the start.
     bool project_equalities(int n, int m_eq, Scalar tol, Scalar verify_tol)
     {
-        qr_lambda_.compute(A_full_.topRows(m_eq).leftCols(n).transpose() * equality_scale_.head(m_eq).asDiagonal());
+        qr_lambda_.compute(A_full_.topRows(m_eq).leftCols(n).transpose());
         const bool independent = equality_projection_is_reliable(qr_lambda_.matrixQR().diagonal(), m_eq, Eigen::NumTraits<Scalar>::epsilon());
         if(independent && project_equalities_unpivoted(n, m_eq, tol, equality_row_magnitude<Scalar>(A_full_.leftCols(n), x_.head(n), m_eq)))
             return true;
         const int rank = factor_equalities_pivoted(n, m_eq);
         if(!independent && !equality_rows_consistent(n, m_eq, rank, verify_tol))
             return false;
-        update_equality_residual(n, m_eq);
+        residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
         solve_minimum_norm(n, m_eq, rank);
         x_.head(n) += rhs_padded_.head(n);
+        return true;
+    }
+
+    // A scaled right-hand side can overflow, so the equilibrated rows are judged on their minimum-norm solution, not on
+    // the unpivoted screen, and an overflowing landing fails. It lands from x_, the as-given minimum-norm solution.
+    bool project_equalities_equilibrated(int n, int m_eq, Scalar verify_tol)
+    {
+        const int rank = factor_equalities_pivoted(n, m_eq);
+        if(!equality_rows_consistent(n, m_eq, rank, verify_tol))
+            return false;
+        residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
+        solve_minimum_norm(n, m_eq, rank);
+        rhs_padded_.head(n) += x_.head(n);
+        if(!rhs_padded_.head(n).allFinite())
+            return false;
+        x_.head(n) = rhs_padded_.head(n);
         return true;
     }
 
@@ -997,7 +1004,7 @@ private:
             .topLeftCorner(m_eq, m_eq)
             .template triangularView<Eigen::Upper>()
             .transpose()
-            .solve(equality_scale_.head(m_eq).cwiseProduct(residual_.head(m_eq)));
+            .solve(residual_.head(m_eq));
         apply_householder_q_on_the_left(qr_lambda_, m_eq, false, rhs_.head(n), residual_);
         x += rhs_.head(n);
         return equality_residual_within(A_full_.leftCols(n), b_full_, x, residual_, m_eq, tol, magnitude);
@@ -1041,15 +1048,11 @@ private:
         apply_householder_q_on_the_left(qr_rr_, n, false, rhs_padded_.head(n), residual_);
     }
 
-    // An inconsistent verdict returns the minimum-norm solution, which then fails primal_feasible's check on the same rows.
     bool equality_rows_consistent(int n, int m_eq, int rank, Scalar verify_tol)
     {
         residual_.head(m_eq) = b_full_.head(m_eq);
         solve_minimum_norm(n, m_eq, rank);
-        if(terminal_primal_within(A_full_.leftCols(n), b_full_, rhs_padded_.head(n), m_eq, m_eq, verify_tol))
-            return true;
-        x_.head(n) = rhs_padded_.head(n);
-        return false;
+        return terminal_primal_within(A_full_.leftCols(n), b_full_, rhs_padded_.head(n), m_eq, m_eq, verify_tol);
     }
 
     // Blocking step length (N&W eq. 16.29) over the member constraint block.
@@ -1187,11 +1190,9 @@ private:
     uint16_t givens_update_count_{0};
     n_square_matrix ZtGZ_;
     n_square_matrix ZtGZ_padded_;
-    // Fixed n x n padded factorization inputs so the Householder / ColPiv
-    // decompositions always compute the same shape (no resize realloc). The
-    // padding is structured (zero columns / rows, identity trailing block) so
-    // the factorization values consumed are bit-identical to the unpadded
-    // problem.
+    // Fixed n x n padded factorization inputs so the Householder / ColPiv decompositions always compute the same shape
+    // (no resize realloc). The padding is structured (zero columns / rows, identity trailing block) so the
+    // factorization values consumed are bit-identical to the unpadded problem.
     n_square_matrix qr_full_in_;
     n_square_matrix AY_pad_;
     n_square_matrix iws_pad_;
@@ -1205,9 +1206,8 @@ private:
     // solution iterate lives in x_ and the full multipliers in lambda_full_.
     qp_status status_{qp_status::optimal};
     int iters_{0};
-    // Persistent iterate + equality-subproblem result buffers so the
-    // active-set loop's per-iteration step / multiplier vectors and the
-    // reduced-space AY product reuse storage instead of heap-allocating.
+    // Persistent iterate + equality-subproblem result buffers so the active-set loop's per-iteration step / multiplier
+    // vectors and the reduced-space AY product reuse storage instead of heap-allocating.
     n_vector x_;
     n_vector p_sub_;
     constraint_vector lambda_sub_;

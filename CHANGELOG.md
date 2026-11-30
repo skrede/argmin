@@ -282,15 +282,21 @@ Policies available at HEAD, grouped by problem class:
   minimum-norm solution misses them beyond the verification tolerance, so the
   verdict does not depend on the start. The rows are judged as given and, when
   that finds no common point, again with each row and its right-hand side
-  scaled to unit norm, so a row of small norm is not taken for a dependent one
-  and a consistent system whose rows differ widely in norm is not reported
-  infeasible. The QP then returns the minimum-norm solution of the scaled rows,
-  at which `primal_feasible` is false. A row stated twice with right-hand sides within the verification tolerance no
-  longer ends the QP infeasible. A start that satisfies every row takes the
-  same path as before. On HS071
-  both policies now converge in 6 iterations instead of 13, at a constraint
-  violation of about 3e-9 instead of 3e-7, and `nw_sqp` solves a
-  joint equality and inequality problem it did not finish within 20 iterations.
+  scaled by the power of two that brings the row's norm into [1, 2), so a row
+  of small norm is not taken for a dependent one and a consistent system whose
+  rows differ widely in norm is not reported infeasible. The scaled rows are
+  judged on their minimum-norm solution alone, so a right-hand side that
+  overflows when scaled leaves them infeasible, and the move onto them starts
+  from the minimum-norm solution of the rows as given. When both judgments
+  fail, the QP returns the minimum-norm solution of the rows as given, at which
+  `primal_feasible` is false. The free `solve_qp` judges both attempts by their
+  landing from the start and, when both miss, returns the landing on the rows
+  as given. A row stated twice with right-hand sides within the verification
+  tolerance no longer ends the QP infeasible. A start that satisfies every row
+  takes the same path as before. On HS071 both policies now converge in 6
+  iterations instead of 13, at a constraint violation of about 3e-9 instead of
+  3e-7, and `nw_sqp` solves a joint equality and inequality problem it did not
+  finish within 20 iterations.
   `dense_active_set_qp_solver` still rejects an infeasible start; one within its
   entry tolerance is moved the rest of the way.
 - `dense_active_set_qp_solver` reports `max_iterations` only when it reaches

@@ -11,8 +11,9 @@
 namespace argmin::detail
 {
 
-// Row equilibration (Golub and Van Loan, Matrix Computations, 4th ed., section 3.5.2) by a power of two is exact
-// barring underflow, so it changes the rank decisions of a factor of the rows and not the rounding of its solves.
+// Row equilibration (Golub and Van Loan, Matrix Computations, 4th ed., section 3.5.2) by a power of two is exact barring
+// underflow of an entry or overflow of a right-hand side, so it changes the rank decisions of a factor of the rows and
+// not the rounding of its solves.
 // A zero, subnormal or non-finite norm leaves its row unscaled, held to the verification tolerance as it is.
 template <typename Scalar, typename DerivedA, typename DerivedS>
 void equality_row_scales(const Eigen::MatrixBase<DerivedA>& A, Eigen::MatrixBase<DerivedS>& scale, std::int32_t m_eq)
@@ -85,7 +86,8 @@ void minimum_norm_correction(const Eigen::Matrix<Scalar, Meq, N>& A_eq,
 }
 
 // Projects with the rows as given and, when that landing misses them, again from the start with the rows equilibrated,
-// so a row of small norm is not dropped as dependent. Expects residual to hold b_eq - A_eq x; leaves it at the landing.
+// so a row of small norm is not dropped as dependent. When both miss, x keeps the as-given landing, since the scaled
+// right-hand side of a row of small norm can overflow. Expects residual to hold b_eq - A_eq x, and overwrites it.
 template <typename Scalar, int N, int Meq, typename DerivedA, typename DerivedB>
 bool project_onto_equality_rows(const Eigen::Matrix<Scalar, Meq, N>& A_eq,
                                 const Eigen::MatrixBase<DerivedA>& A,
@@ -96,16 +98,18 @@ bool project_onto_equality_rows(const Eigen::Matrix<Scalar, Meq, N>& A_eq,
 {
     const auto m_eq = static_cast<std::int32_t>(A_eq.rows());
     const Scalar magnitude = equality_row_magnitude<Scalar>(A_eq, x, m_eq);
-    const Eigen::Vector<Scalar, N> start = x;
+    Eigen::Vector<Scalar, N> scaled = x;
     const Eigen::Matrix<Scalar, Eigen::Dynamic, 1> start_residual = residual;
     Eigen::Matrix<Scalar, Eigen::Dynamic, 1> scale = Eigen::Matrix<Scalar, Eigen::Dynamic, 1>::Ones(m_eq);
     minimum_norm_correction(A_eq, scale, start_residual, x);
     if(equality_residual_within(A, b, x, residual, m_eq, tol, magnitude))
         return true;
     equality_row_scales<Scalar>(A_eq, scale, m_eq);
-    x = start;
-    minimum_norm_correction(A_eq, scale, start_residual, x);
-    return equality_residual_within(A, b, x, residual, m_eq, tol, magnitude);
+    minimum_norm_correction(A_eq, scale, start_residual, scaled);
+    if(!equality_residual_within(A, b, scaled, residual, m_eq, tol, magnitude))
+        return false;
+    x = scaled;
+    return true;
 }
 
 }

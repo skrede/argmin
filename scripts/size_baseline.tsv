@@ -70,7 +70,7 @@ file	lib/argmin/include/argmin/test_functions/more_garbow_hillstrom.h	-	489
 file	lib/argmin/include/argmin/test_functions/nmpc_lqr.h	-	345
 file	lib/argmin/include/argmin/test_functions/small_dense.h	-	319
 function	lib/argmin/include/argmin/detail/active_set_qp.h	blocking_step_length	30
-function	lib/argmin/include/argmin/detail/active_set_qp.h	compute_initial_working_set	35
+function	lib/argmin/include/argmin/detail/active_set_qp.h	compute_initial_working_set	33
 function	lib/argmin/include/argmin/detail/active_set_qp.h	initial_working_set	33
 function	lib/argmin/include/argmin/detail/active_set_qp.h	initial_working_set	35
 function	lib/argmin/include/argmin/detail/active_set_qp.h	most_negative_multiplier	32
