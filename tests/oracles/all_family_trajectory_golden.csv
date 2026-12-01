@@ -1039,7 +1039,7 @@ tr_sqp_fast|inequality|hs076|final|x1,0x4000ba2e8bcf8ff3
 tr_sqp_fast|inequality|hs076|final|x2,0x0000000000000000
 tr_sqp_fast|inequality|hs076|final|x3,0x3fe1745d167a0f42
 tr_sqp_fast|inequality|hs076|final|f,0xc012ba2e8ba2e8be
-tr_sqp_fast|inequality|hs076|final|status,9:roundoff_limited
+tr_sqp_fast|inequality|hs076|final|status,1:converged
 tr_sqp_fast|inequality|hs076|final|iterations,14
 tr_sqp_fast|inequality|hs076|final|evaluations,29
 tr_sqp_fast|equality|hs028|0,0xe5610c21570f29ac
