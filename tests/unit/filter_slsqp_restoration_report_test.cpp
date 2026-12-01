@@ -55,7 +55,8 @@ TEST_CASE("filter_slsqp reports the objective change of a restoration taken on a
     const step_result<double> ascent = first_step(flat_and_line_rows{1.0});
     CHECK_THAT(ascent.step_size, WithinAbs(0.5, 1e-12));
     CHECK_THAT(ascent.objective_change, WithinAbs(0.5, 1e-12));
-    CHECK_FALSE(ascent.improved);
+    CHECK_THAT(ascent.constraint_violation, WithinAbs(0.0, 1e-12));
+    CHECK(ascent.improved);
 }
 
 TEST_CASE("fallback_schedule keeps the solver whose zero-step restoration lowered the objective", "[sqp][restoration][solver_group]")

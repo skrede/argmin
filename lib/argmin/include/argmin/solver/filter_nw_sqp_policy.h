@@ -1037,9 +1037,6 @@ struct filter_nw_sqp_policy
         s.lambda = lambda_new;
         ++s.iteration;
 
-        Scalar phi_new = detail::l1_merit(
-            s.objective_value, s.c_eq, s.c_ineq, s.sigma);
-
         // Active-set multiplier re-estimation at x_{k+1}. The QP-derived
         // lambda_new satisfies the linearised KKT at x_k, not at x_{k+1}
         // where grad_f and the constraint Jacobian have moved; reusing
@@ -1114,7 +1111,7 @@ struct filter_nw_sqp_policy
             .gradient_norm = detail::projected_gradient_norm<Scalar, N>(grad_L_new, s.x, s.lower, s.upper),
             .step_size = sk.norm(),
             .objective_change = s.objective_value - f_old,
-            .improved = phi_new < phi0,
+            .improved = s.objective_value < f_old || detail::constraint_violation(s.c_eq, s.c_ineq) < h_k,
             .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
             .kkt_residual = kkt,
             .diagnostics = {
@@ -1242,7 +1239,7 @@ private:
             .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
             .step_size = step_norm,
             .objective_change = s.objective_value - f_k,
-            .improved = h_restored < h_k,
+            .improved = s.objective_value < f_k || h_restored < h_k,
             .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
             .kkt_residual = detail::estimated_box_kkt_residual<Scalar, N>(s),
             .diagnostics = diagnostics,

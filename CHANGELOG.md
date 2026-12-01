@@ -259,6 +259,14 @@ Policies available at HEAD, grouped by problem class:
   other restoration steps do. It reported a zero change and never `improved`,
   so `fallback_schedule` counted it toward a stall and the objective-change
   test of `default_convergence` could take it for a step that changed nothing.
+- `filter_slsqp`, `filter_trsqp` and `filter_nw_sqp` set `improved` on an
+  accepted or restoration step that lowers either the objective or the
+  constraint violation the filter measures, the progress a filter method makes.
+  They set it on a lower objective only (`filter_slsqp`, `filter_trsqp`), a lower
+  l1 merit (`filter_nw_sqp`'s accepted steps) or a lower violation
+  (`filter_nw_sqp`'s restoration steps), and `filter_trsqp` never set it on a
+  restoration step, so `fallback_schedule` could switch away from a filter
+  solver that was reducing the violation.
 - `cobyla` no longer evaluates a step its trust-region linear program failed to
   produce. It reduces the trust radius instead, and a failure at the final
   radius ends the solve with `inner_solve_failed`. On a problem scaled by

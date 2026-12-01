@@ -1478,6 +1478,7 @@ struct filter_trsqp_policy
                     /*bfgs_reset_count=*/std::size_t{1},
                     solver_status::running);
                 r.kkt_residual = bound_aware_kkt();
+                r.improved = restoration_f < f_old || restoration_h < h_current;
                 r.diagnostics.bfgs_skip_count = bfgs_skip_count;
                 r.diagnostics.soc_retry_count = soc_retry_count;
                 r.diagnostics.restoration_iters_used =
@@ -1678,11 +1679,7 @@ struct filter_trsqp_policy
             .gradient_norm        = grad_L_norm_new,
             .step_size            = p_out.norm(),
             .objective_change     = s.objective_value - f_old,
-            // Acceptance branch: the filter accepted the step. The
-            // improved bit reports objective progress on the
-            // unweighted f; constraint progress is implicit in the
-            // filter add.
-            .improved             = s.objective_value < f_old,
+            .improved             = s.objective_value < f_old || detail::constraint_violation(s.c_eq, s.c_ineq) < h_current,
             .constraint_violation = detail::primal_feasibility_inf(
                                         s.c_eq, s.c_ineq),
             .x_norm               = s.x.norm(),

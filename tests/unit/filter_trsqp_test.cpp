@@ -953,12 +953,15 @@ TEST_CASE("filter_trsqp restoration augments with the triggering "
     REQUIRE(s.filter.size() == 1);
 
     bool fired = false;
+    bool improved = false;
     for(int i = 0; i < 50 && !fired; ++i)
     {
         const auto r = policy.step(s);
         fired = r.diagnostics.restoration_iters_used > 0;
+        improved = r.improved;
     }
     REQUIRE(fired);
+    CHECK(improved);
 
     // Restoration converged: the iterate is on the circle and the
     // trust radius was re-expanded (the failed path leaves it below

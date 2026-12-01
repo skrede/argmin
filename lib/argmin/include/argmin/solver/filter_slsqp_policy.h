@@ -810,7 +810,7 @@ struct filter_slsqp_policy
         // Accept step.
         s.bufs.x_old_buf = s.x;
         Eigen::Vector<Scalar, N>& x_old = s.bufs.x_old_buf;
-        Scalar old_f = s.objective_value;
+        const Scalar old_f = s.objective_value, old_h = detail::constraint_violation(s.c_eq, s.c_ineq);
         s.x = s.x + alpha * p;
 
         // Adopted from: argmin/detail/bound_projection.h::project (in-tree precedent).
@@ -1012,7 +1012,7 @@ struct filter_slsqp_policy
             .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
             .step_size = sk.norm(),
             .objective_change = s.objective_value - old_f,
-            .improved = s.objective_value < old_f,
+            .improved = s.objective_value < old_f || detail::constraint_violation(s.c_eq, s.c_ineq) < old_h,
             .constraint_violation = h_new,
             .x_norm = s.x.norm(),
             .kkt_residual = kkt,
@@ -1127,7 +1127,7 @@ private:
     template <typename P>
     step_result<Scalar> restored_step_(state_type<P>& s, const Eigen::Vector<Scalar, N>& x, typename step_result<Scalar>::solver_diagnostics diagnostics)
     {
-        const Scalar f_k = s.objective_value;
+        const Scalar f_k = s.objective_value, h_k = detail::constraint_violation(s.c_eq, s.c_ineq);
         const Scalar step_norm = (x - s.x).norm();
         s.x = x;
         evaluate_at_x_(s);
@@ -1138,7 +1138,7 @@ private:
             .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
             .step_size = step_norm,
             .objective_change = s.objective_value - f_k,
-            .improved = s.objective_value < f_k,
+            .improved = s.objective_value < f_k || detail::constraint_violation(s.c_eq, s.c_ineq) < h_k,
             .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
             .x_norm = s.x.norm(),
             .kkt_residual = detail::estimated_box_kkt_residual<Scalar, N>(s),

@@ -49,9 +49,9 @@ file	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	-	1043
 file	lib/argmin/include/argmin/solver/bobyqa_policy.h	-	1145
 file	lib/argmin/include/argmin/solver/ccsa_quadratic_policy.h	-	611
 file	lib/argmin/include/argmin/solver/convergence.h	-	352
-file	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	-	1258
+file	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	-	1255
 file	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	-	1155
-file	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	-	1785
+file	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	-	1782
 file	lib/argmin/include/argmin/solver/kraft_slsqp_policy.h	-	1105
 file	lib/argmin/include/argmin/solver/lbfgsb_policy.h	-	203
 file	lib/argmin/include/argmin/solver/lm_policy.h	-	282
@@ -187,13 +187,13 @@ function	lib/argmin/include/argmin/solver/byrd_lbfgsb_policy.h	null_direction_st
 function	lib/argmin/include/argmin/solver/ccsa_quadratic_policy.h	init	102
 function	lib/argmin/include/argmin/solver/ccsa_quadratic_policy.h	step	247
 function	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	init	83
-function	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	step	761
+function	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	step	758
 function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	init	87
 function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	reset	32
 function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	step	678
 function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	init	160
 function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	reset	43
-function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	step	904
+function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	step	901
 function	lib/argmin/include/argmin/solver/kraft_slsqp_policy.h	init	92
 function	lib/argmin/include/argmin/solver/kraft_slsqp_policy.h	step	656
 function	lib/argmin/include/argmin/solver/lbfgsb_policy.h	init	26
