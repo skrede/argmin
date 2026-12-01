@@ -210,7 +210,7 @@ function	lib/argmin/include/argmin/solver/projected_gradient_gn_policy.h	step_ba
 function	lib/argmin/include/argmin/solver/projected_gradient_gn_policy.h	step_dogleg	66
 function	lib/argmin/include/argmin/solver/tr_sqp_policy.h	init	136
 function	lib/argmin/include/argmin/solver/tr_sqp_policy.h	reset	30
-function	lib/argmin/include/argmin/solver/tr_sqp_policy.h	step	658
+function	lib/argmin/include/argmin/solver/tr_sqp_policy.h	step	657
 function	lib/argmin/include/argmin/test_functions/more_garbow_hillstrom.h	gradient	29
 function	lib/argmin/include/argmin/test_functions/nmpc_lqr.h	constraint_jacobian	34
 function	lib/argmin/include/argmin/test_functions/nmpc_lqr.h	constraints	35

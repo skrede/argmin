@@ -272,6 +272,12 @@ Policies available at HEAD, grouped by problem class:
   complementarity legs, as the SQP solvers do. It used its outer multiplier
   estimates, which lag the inner solve, and left the bounds out, so on hs071
   and hs076 it reported `stalled` at the optimum; it now reports `converged`.
+- `tr_sqp` in fast mode re-estimates its multipliers at a null step that would
+  end the run with `roundoff_limited` or `trust_region_step_rejected`, and
+  reports that status a step later when the fresh multipliers lower the KKT
+  residual, so its stopping test judges the iterate on them. Its multipliers
+  were re-estimated only every fifth accepted step; on hs076 it reported
+  `roundoff_limited` at the optimum and now reports `converged`.
 - `cobyla` no longer evaluates a step its trust-region linear program failed to
   produce. It reduces the trust radius instead, and a failure at the final
   radius ends the solve with `inner_solve_failed`. On a problem scaled by

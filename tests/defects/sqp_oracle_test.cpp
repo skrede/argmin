@@ -49,7 +49,7 @@ TEST_CASE("tr_sqp in fast mode stops at the hs076 optimum", "[sqp]")
     CHECK(v.ok);
 }
 
-TEST_CASE("tr_sqp in fast mode makes an optimality claim the oracle accepts on hs076", "[known-defect][!shouldfail]")
+TEST_CASE("tr_sqp in fast mode makes an optimality claim the oracle accepts on hs076", "[sqp]")
 {
     check_optimality_claim<sqp_mode::fast>(hs076<>{});
 }

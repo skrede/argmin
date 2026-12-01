@@ -39,6 +39,7 @@
 #include "argmin/detail/dense_ldl_bfgs.h"
 #include "argmin/detail/bound_projection.h"
 #include "argmin/detail/evaluation_count.h"
+#include "argmin/detail/sqp_stationarity.h"
 
 #include "argmin/options/trust_region_sqp_defaults.h"
 
@@ -1007,26 +1008,25 @@ struct tr_sqp_policy
         // way, new_delta is the authoritative post-step radius.
         s.trust_radius = new_delta;
 
-        // Section M -- Null step. A radius below its floor ends the run
-        // trust_region_step_rejected, and a rejection within the merit's
-        // rounding ends it roundoff_limited; any other rejection leaves
-        // the iterate unchanged with the radius already contracted
-        // (Nocedal and Wright 2e Section 4.1 Algorithm 4.1).
+        // Section M -- Null step (Nocedal and Wright 2e Section 4.1 Algorithm 4.1). A collapsed radius ends the run
+        // trust_region_step_rejected and a rejection within the merit's rounding roundoff_limited; multipliers a stride left
+        // stale are re-estimated first, and the status waits a step when that lowers the residual the criteria judge.
         const bool collapsed = s.trust_radius < argmin::detail::trust_radius_floor(options.min_trust_radius, s.x.norm());
         if(collapsed || !accepted)
         {
+            const bool ends = collapsed || within_rounding;
+            const Scalar stale_kkt = bound_aware_kkt();
+            const Scalar kkt = ends && options.multiplier_reest_every_k > 1 ? argmin::detail::estimated_box_kkt_residual<Scalar, N>(s) : stale_kkt;
             std::optional<solver_status> status{};
-            if(collapsed)
-                status = solver_status::trust_region_step_rejected;
-            else if(within_rounding)
-                status = solver_status::roundoff_limited;
+            if(ends && !(kkt < stale_kkt))
+                status = collapsed ? solver_status::trust_region_step_rejected : solver_status::roundoff_limited;
             auto r = argmin::detail::null_step_result<Scalar, N,
                                                       Eigen::Dynamic,
                                                       Eigen::Dynamic>(
                 s.objective_value, s.g, s.J_eq, s.J_ineq,
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                 s.c_eq, s.c_ineq, s.x.norm(), /*bfgs_reset_count=*/0, status);
-            r.kkt_residual = bound_aware_kkt();
+            r.kkt_residual = kkt;
             r.diagnostics.bfgs_skip_count = bfgs_skip_count;
             r.diagnostics.soc_retry_count = soc_retry_count;
             ++s.iteration;
