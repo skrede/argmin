@@ -267,6 +267,11 @@ Policies available at HEAD, grouped by problem class:
   (`filter_nw_sqp`'s restoration steps), and `filter_trsqp` never set it on a
   restoration step, so `fallback_schedule` could switch away from a filter
   solver that was reducing the violation.
+- `augmented_lagrangian` reports its KKT residual on least-squares multipliers
+  fitted at the iterate it commits, with the box bounds in the stationarity and
+  complementarity legs, as the SQP solvers do. It used its outer multiplier
+  estimates, which lag the inner solve, and left the bounds out, so on hs071
+  and hs076 it reported `stalled` at the optimum; it now reports `converged`.
 - `cobyla` no longer evaluates a step its trust-region linear program failed to
   produce. It reduces the trust radius instead, and a failure at the final
   radius ends the solve with `inner_solve_failed`. On a problem scaled by

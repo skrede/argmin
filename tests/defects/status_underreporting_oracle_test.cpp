@@ -88,12 +88,12 @@ TEST_CASE("filter_trsqp in accurate mode makes an optimality claim the oracle ac
     check_optimality_claim<filter_trsqp<sqp_mode::accurate>>(hs044<>{});
 }
 
-TEST_CASE("the augmented Lagrangian over lbfgsb makes an optimality claim the oracle accepts on hs071", "[known-defect][!shouldfail]")
+TEST_CASE("the augmented Lagrangian over lbfgsb makes an optimality claim the oracle accepts on hs071", "[augmented_lagrangian]")
 {
     check_optimality_claim<al_lbfgsb>(hs071<>{});
 }
 
-TEST_CASE("the augmented Lagrangian over lbfgsb makes an optimality claim the oracle accepts on hs076", "[known-defect][!shouldfail]")
+TEST_CASE("the augmented Lagrangian over lbfgsb makes an optimality claim the oracle accepts on hs076", "[augmented_lagrangian]")
 {
     check_optimality_claim<al_lbfgsb>(hs076<>{});
 }

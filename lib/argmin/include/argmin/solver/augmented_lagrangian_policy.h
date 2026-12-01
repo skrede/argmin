@@ -485,6 +485,8 @@ struct augmented_lagrangian_policy
             Eigen::Matrix<scalar_type, Eigen::Dynamic, N> J_eq_report_buf;
             Eigen::Matrix<scalar_type, Eigen::Dynamic, N> J_ineq_report_buf;
             Eigen::VectorX<scalar_type> mu_ineq_buf;
+            Eigen::VectorX<scalar_type> multiplier_fit_buf;
+            detail::kkt_multiplier_workspace<scalar_type, N> kkt_ws;
 
             // Multiplier-shift workspaces (m_eq and m_ineq), sized once at
             // init. The augmented-Lagrangian gradient forms the shift vectors
@@ -553,6 +555,7 @@ struct augmented_lagrangian_policy
         ctx.J_eq_report_buf.resize(s.n_eq, n);
         ctx.J_ineq_report_buf.resize(s.n_ineq, n);
         ctx.mu_ineq_buf.resize(s.n_ineq);
+        ctx.multiplier_fit_buf.resize(m);
         ctx.shift_eq_buf.resize(s.n_eq);
         ctx.shift_ineq_buf.resize(s.n_ineq);
 
@@ -569,7 +572,6 @@ struct augmented_lagrangian_policy
         s.prev_viol = detail::constraint_violation(s.c_eq, s.c_ineq);
         s.outer_iter = 0;
 
-        // Box bounds
         if constexpr(bound_constrained<Problem, scalar_type>)
         {
             s.lower = problem.lower_bounds();
@@ -816,12 +818,9 @@ struct augmented_lagrangian_policy
         const bool failed_in_place = inner_result.status == solver_status::non_finite_evaluation && step_norm == scalar_type(0);
         const bool ends_at_penalty_floor = failed_in_place && s.mu <= s.opts.mu_min;
 
-        // Actual augmented Lagrangian gradient norm at current iterate,
-        // and KKT residual via the outer-loop multiplier estimates
-        // (s.lambda_eq, s.lambda_ineq). For derivative-free inner
-        // solvers we have no objective gradient at hand and leave the
-        // KKT residual unset; the convergence criteria then fall back
-        // to gradient_norm.value_or(step_norm).
+        // Actual augmented Lagrangian gradient norm at current iterate, and the KKT residual. For derivative-free inner
+        // solvers we have no objective gradient at hand and leave the KKT residual unset; the convergence criteria then
+        // fall back to gradient_norm.value_or(step_norm).
         //
         // Reference: N&W 2e Section 12.3 / eq. 12.34 (Lagrangian
         //            stationarity); N&W 2e Section 12.1 (KKT
@@ -881,13 +880,6 @@ struct augmented_lagrangian_policy
                 if(s.n_ineq > 0)
                     grad_L.noalias() -= ctx.J_ineq_report_buf.transpose() * ctx.mu_ineq_buf;
                 reported_grad_norm = grad_L.norm();
-
-                kkt = detail::kkt_residual<scalar_type, N,
-                                           Eigen::Dynamic,
-                                           Eigen::Dynamic>(
-                    grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf,
-                    s.lambda_eq, ctx.mu_ineq_buf,
-                    s.c_eq, s.c_ineq);
             }
             else
             {
@@ -900,22 +892,11 @@ struct augmented_lagrangian_policy
                     s.c_eq, s.c_ineq, s.lambda_eq, s.lambda_ineq, s.mu,
                     ctx.shift_eq_buf, ctx.shift_ineq_buf);
                 reported_grad_norm = aug_grad.norm();
-
-                // Reference: N&W 2e Definition 12.1 (KKT conditions:
-                //            stationarity, primal feasibility, dual
-                //            feasibility, complementarity); eq. 12.34
-                //            (Lagrangian stationarity leg). Dual
-                //            feasibility leg is identically zero here
-                //            because detail::update_multipliers projects
-                //            lambda_ineq onto the non-negative orthant
-                //            per N&W 17.55.
-                kkt = detail::kkt_residual<scalar_type, N,
-                                           Eigen::Dynamic,
-                                           Eigen::Dynamic>(
-                    grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf,
-                    s.lambda_eq, s.lambda_ineq,
-                    s.c_eq, s.c_ineq);
             }
+            // The outer multipliers are a first-order update that lags the inner solve, so the claim is judged, as in the
+            // SQP solvers, on least-squares multipliers fitted at the committed point.
+            detail::compute_kkt_multipliers_active_set<scalar_type, N, Eigen::Dynamic, Eigen::Dynamic>(grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, s.c_ineq, s.x, s.lower, s.upper, ctx.kkt_ws, ctx.multiplier_fit_buf.head(s.n_eq), ctx.multiplier_fit_buf.tail(s.n_ineq));
+            kkt = detail::kkt_residual<scalar_type, N, Eigen::Dynamic, Eigen::Dynamic>(grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, ctx.multiplier_fit_buf.head(s.n_eq), ctx.multiplier_fit_buf.tail(s.n_ineq), s.c_eq, s.c_ineq, s.x, s.lower, s.upper);
         }
         else
         {
