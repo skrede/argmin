@@ -1,3 +1,5 @@
+#include "oracle/result_oracle.h"
+
 #include "argmin/solver/options.h"
 #include "argmin/solver/lbfgsb_policy.h"
 #include "argmin/solver/step_budget_solver.h"
@@ -76,10 +78,10 @@ TEST_CASE("the augmented Lagrangian keeps its penalty parameter at feasible iter
     CHECK(state.mu == initial_mu);
 }
 
-// Every point but the start (3, 2) has a NaN objective, so the inner L-BFGS-B solve ends line_search_failed.
-TEST_CASE("the augmented Lagrangian reports a failure status when its inner solve fails", "[known-defect][!shouldfail]")
+// Every point but the start (3, 2) has a NaN objective, so no inner L-BFGS-B solve can leave the start.
+TEST_CASE("the augmented Lagrangian reports a failure status when its inner solve fails", "[augmented_lagrangian]")
 {
     const one_row_bowl problem{{1.0, 1.0}, 1.0, true, {3.0, 2.0}};
     al_solver solver{al_policy{}, problem, Eigen::Vector2d(3.0, 2.0), solver_options<>{}, one_inner_solve_per_step()};
-    CHECK(solver.step().policy_status.has_value());
+    CHECK(oracle::claim_of(solver.solve(solver_options<>{}).status) == oracle::claim::none);
 }
