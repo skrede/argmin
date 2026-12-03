@@ -1009,8 +1009,8 @@ struct tr_sqp_policy
         s.trust_radius = new_delta;
 
         // Section M -- Null step (Nocedal and Wright 2e Section 4.1 Algorithm 4.1). A collapsed radius ends the run
-        // trust_region_step_rejected and a rejection within the merit's rounding roundoff_limited; multipliers a stride left
-        // stale are re-estimated first, and the status waits a step when that lowers the residual the criteria judge.
+        // trust_region_step_rejected and a rejection within the merit's rounding roundoff_limited, unless multipliers a stride
+        // left stale, re-estimated, lower the residual the criteria judge: then the step carries no status and the run goes on.
         const bool collapsed = s.trust_radius < argmin::detail::trust_radius_floor(options.min_trust_radius, s.x.norm());
         if(collapsed || !accepted)
         {

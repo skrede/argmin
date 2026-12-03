@@ -262,8 +262,8 @@ Policies available at HEAD, grouped by problem class:
 - `filter_slsqp`, `filter_trsqp` and `filter_nw_sqp` set `improved` on an
   accepted or restoration step that lowers either the objective or the
   constraint violation the filter measures, the progress a filter method makes.
-  They set it on a lower objective only (`filter_slsqp`, `filter_trsqp`), a lower
-  l1 merit (`filter_nw_sqp`'s accepted steps) or a lower violation
+  They used to set it only on a lower objective (`filter_slsqp`, `filter_trsqp`),
+  a lower l1 merit (`filter_nw_sqp`'s accepted steps) or a lower violation
   (`filter_nw_sqp`'s restoration steps), and `filter_trsqp` never set it on a
   restoration step, so `fallback_schedule` could switch away from a filter
   solver that was reducing the violation.
@@ -273,10 +273,12 @@ Policies available at HEAD, grouped by problem class:
   estimates, which lag the inner solve, and left the bounds out, so on hs071
   and hs076 it reported `stalled` at the optimum; it now reports `converged`.
 - `tr_sqp` in fast mode re-estimates its multipliers at a null step that would
-  end the run with `roundoff_limited` or `trust_region_step_rejected`, and
-  reports that status a step later when the fresh multipliers lower the KKT
-  residual, so its stopping test judges the iterate on them. Its multipliers
-  were re-estimated only every fifth accepted step; on hs076 it reported
+  end the run with `roundoff_limited` or `trust_region_step_rejected`. When the
+  fresh multipliers lower the KKT residual, that step reports no status and the
+  run goes on: its stopping test judges the iterate on them, a later step may be
+  accepted, and a run that used to end `roundoff_limited` can now converge, end
+  on a later null step or reach `max_iterations`. Its multipliers were
+  re-estimated only every fifth accepted step; on hs076 it reported
   `roundoff_limited` at the optimum and now reports `converged`.
 - `cobyla` no longer evaluates a step its trust-region linear program failed to
   produce. It reduces the trust radius instead, and a failure at the final

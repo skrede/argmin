@@ -807,13 +807,12 @@ struct filter_slsqp_policy
         ++reset_count;
         }  // end BFGS-reset retry loop
 
-        // Accept step.
         s.bufs.x_old_buf = s.x;
         Eigen::Vector<Scalar, N>& x_old = s.bufs.x_old_buf;
-        const Scalar old_f = s.objective_value, old_h = detail::constraint_violation(s.c_eq, s.c_ineq);
+        const Scalar old_f = s.objective_value;
+        const Scalar old_h = detail::constraint_violation(s.c_eq, s.c_ineq);
         s.x = s.x + alpha * p;
 
-        // Adopted from: argmin/detail/bound_projection.h::project (in-tree precedent).
         s.x = detail::project(s.x, s.lower, s.upper);
 
         s.objective_value = detail::counted_value<Scalar>(s.evaluations, *s.problem, s.x);
@@ -1127,7 +1126,8 @@ private:
     template <typename P>
     step_result<Scalar> restored_step_(state_type<P>& s, const Eigen::Vector<Scalar, N>& x, typename step_result<Scalar>::solver_diagnostics diagnostics)
     {
-        const Scalar f_k = s.objective_value, h_k = detail::constraint_violation(s.c_eq, s.c_ineq);
+        const Scalar f_k = s.objective_value;
+        const Scalar h_k = detail::constraint_violation(s.c_eq, s.c_ineq);
         const Scalar step_norm = (x - s.x).norm();
         s.x = x;
         evaluate_at_x_(s);

@@ -887,16 +887,15 @@ struct augmented_lagrangian_policy
                 // vector (the return-by-value wrapper is avoided so nothing
                 // heap-allocates on the completed-outer-iteration path).
                 Eigen::Vector<scalar_type, N> aug_grad = grad_f;
-                detail::augmented_lagrangian_gradient_inplace(
-                    aug_grad, ctx.J_eq_report_buf, ctx.J_ineq_report_buf,
-                    s.c_eq, s.c_ineq, s.lambda_eq, s.lambda_ineq, s.mu,
-                    ctx.shift_eq_buf, ctx.shift_ineq_buf);
+                detail::augmented_lagrangian_gradient_inplace(aug_grad, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, s.c_eq, s.c_ineq, s.lambda_eq, s.lambda_ineq, s.mu, ctx.shift_eq_buf, ctx.shift_ineq_buf);
                 reported_grad_norm = aug_grad.norm();
             }
             // The outer multipliers are a first-order update that lags the inner solve, so the claim is judged, as in the
             // SQP solvers, on least-squares multipliers fitted at the committed point.
-            detail::compute_kkt_multipliers_active_set<scalar_type, N, Eigen::Dynamic, Eigen::Dynamic>(grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, s.c_ineq, s.x, s.lower, s.upper, ctx.kkt_ws, ctx.multiplier_fit_buf.head(s.n_eq), ctx.multiplier_fit_buf.tail(s.n_ineq));
-            kkt = detail::kkt_residual<scalar_type, N, Eigen::Dynamic, Eigen::Dynamic>(grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, ctx.multiplier_fit_buf.head(s.n_eq), ctx.multiplier_fit_buf.tail(s.n_ineq), s.c_eq, s.c_ineq, s.x, s.lower, s.upper);
+            detail::compute_kkt_multipliers_active_set<scalar_type, N, Eigen::Dynamic, Eigen::Dynamic>(
+                grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, s.c_ineq, s.x, s.lower, s.upper, ctx.kkt_ws, ctx.multiplier_fit_buf.head(s.n_eq), ctx.multiplier_fit_buf.tail(s.n_ineq));
+            kkt = detail::kkt_residual<scalar_type, N, Eigen::Dynamic, Eigen::Dynamic>(
+                grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, ctx.multiplier_fit_buf.head(s.n_eq), ctx.multiplier_fit_buf.tail(s.n_ineq), s.c_eq, s.c_ineq, s.x, s.lower, s.upper);
         }
         else
         {

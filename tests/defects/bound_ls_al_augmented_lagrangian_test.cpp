@@ -83,5 +83,7 @@ TEST_CASE("the augmented Lagrangian reports a failure status when its inner solv
 {
     const one_row_bowl problem{{1.0, 1.0}, 1.0, true, {3.0, 2.0}};
     al_solver solver{al_policy{}, problem, Eigen::Vector2d(3.0, 2.0), solver_options<>{}, one_inner_solve_per_step()};
-    CHECK(oracle::claim_of(solver.solve(solver_options<>{}).status) == oracle::claim::none);
+    const auto result = solver.solve(solver_options<>{});
+    CHECK(oracle::claim_of(result.status) == oracle::claim::none);
+    CHECK(result.status == solver_status::non_finite_evaluation);
 }
