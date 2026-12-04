@@ -282,8 +282,8 @@ Policies available at HEAD, grouped by problem class:
   `roundoff_limited` at the optimum and now reports `converged`.
 - `mma`, `ccsa_quadratic`, `gcmma` and the `raa_augmented` variant take the
   subproblem point of a dual solve that stopped on its step size or its
-  iteration cap only when the dual's projected KKT residual is within
-  sqrt(eps) of max(1, |f|, ||c||_inf) at the iterate. They took it from any
+  iteration cap only when the dual's projected KKT residual is at most
+  sqrt(eps) times max(1, |f|, ||c||_inf) at the iterate. They took it from any
   dual exit, so a dual left far from its solution, for example by a failing
   line search, could produce the trial. On a failed dual `mma` ends with
   `inner_solve_failed`; the conservative variants grow their approximation

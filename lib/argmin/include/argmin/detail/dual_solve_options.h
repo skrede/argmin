@@ -50,7 +50,7 @@ Scalar solve_dual(DualPolicy& dp, DualState& ds)
 }
 
 // A dual stopped by its step size or its iteration cap still yields the subproblem's solution when its residual is
-// within sqrt(eps) of the problem's scale at the iterate, max(1, |f|, ||c||_inf); otherwise its trial is not one.
+// at most sqrt(eps) times the problem's scale at the iterate, max(1, |f|, ||c||_inf); otherwise its trial is not one.
 template <scalar Scalar, typename Values>
 bool dual_solved(Scalar residual, Scalar f, const Values& c)
 {
