@@ -63,7 +63,7 @@ tolerances<Scalar> tolerances_of(const solver_options<Convergence>& opts)
 {
     const Scalar feasibility = opts.constraint_tolerance.value_or(opts.feasibility_tolerance);
     const Scalar ftol = objective_stationarity_or(opts.convergence, convergence_defaults<Scalar>::stationarity_threshold);
-    return tolerances<Scalar>(converged_stationarity(opts.convergence), feasibility, ftol);
+    return tolerances<Scalar>(converged_stationarity(opts.convergence), feasibility, ftol, opts.acceptable_stationarity);
 }
 
 template <typename Scalar>

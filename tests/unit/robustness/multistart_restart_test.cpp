@@ -79,8 +79,8 @@ struct start_recorder : Base
     }
 };
 
-// An objective that never improves on its first value and never claims, so a run ends only when the decorator's
-// stagnation count runs out.
+// An objective that never improves on its first value and never claims, at a first-order measure within the acceptable
+// level, so a run ends only when the decorator's stagnation count runs out.
 struct flat_policy
 {
     using scalar_type = double;
@@ -106,7 +106,7 @@ struct flat_policy
         return {x0, problem.value(x0)};
     }
 
-    step_result<double> step(state_type& s) { return {.objective_value = s.objective_value, .gradient_norm = 1.0, .step_size = 1.0, .objective_change = 0.0}; }
+    step_result<double> step(state_type& s) { return {.objective_value = s.objective_value, .gradient_norm = 5e-4, .step_size = 1.0, .objective_change = 0.0}; }
 
     solver_status reset(state_type& s, const Eigen::VectorXd& x0)
     {

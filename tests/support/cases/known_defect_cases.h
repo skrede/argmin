@@ -18,7 +18,7 @@ struct known_defect
 };
 
 // Each entry is skipped by the oracle coverage and asserted by an expected-fail case under tests/defects.
-inline constexpr std::array<known_defect, 11> known_defect_cases{{
+inline constexpr std::array<known_defect, 13> known_defect_cases{{
     {"projected_gradient_gn",
      "bound",
      "projecting the full Gauss-Newton step onto the box crawls along the free variable once a bound is active, so the "
@@ -39,6 +39,14 @@ inline constexpr std::array<known_defect, 11> known_defect_cases{{
      "bound",
      "from the default initial radius the linear models stall near the saddle of the Wood function at f = 7.877, so the run "
      "ends max_iterations far from stationarity"},
+    {"cobyla",
+     "inequality",
+     "the trust radius reaches its final value at the hs076 optimum, but the gradient proxy the stop is judged on is the "
+     "objective's model gradient, not the Lagrangian's, so the run ends objective_stalled, claiming nothing"},
+    {"cobyla",
+     "mixed",
+     "the trust radius reaches its final value at the hs071 optimum, but the gradient proxy the stop is judged on is the "
+     "objective's model gradient, not the Lagrangian's, so the run ends objective_stalled, claiming nothing"},
     {"cmaes_pwq_reparameterization", "bound", "on hs005 the run reports converged after 65 generations and returns the initial point, which is not stationary"},
     {"cmaes_no_repair_adaptive_penalty", "bound", "on hs005 the step size collapses at a non-stationary interior point and the run reports converged"},
     {"isres_original_argmin", "bound", "the run ends max_iterations on the Wood function far from stationarity"},

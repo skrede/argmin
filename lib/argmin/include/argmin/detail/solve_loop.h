@@ -105,7 +105,7 @@ run_solve_loop(Core& core, std::uint32_t budget,
         // step_impl() (not the public step()) runs the raw iteration: this loop owns the stopping
         // decision, so a second per-step convergence consult would double-advance windowed criteria.
         const step_result<scalar_type> last = core.step_impl();
-        status = resolve_step_status(last, opts.convergence, core.iteration_count(), feas_tol);
+        status = resolve_step_status(last, opts.convergence, core.iteration_count(), feas_tol, static_cast<scalar_type>(opts.acceptable_stationarity));
         best.offer(status, last, core.state().x, feas_tol);
     }
 

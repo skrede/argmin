@@ -19,6 +19,12 @@ constexpr bool certifies_iterate(solver_status status) noexcept
         || status == solver_status::xtol_reached || status == solver_status::stalled;
 }
 
+// A stop on a negligible step, unlike a first-order stop, has not tested the point's stationarity.
+constexpr bool stops_on_small_step(solver_status status) noexcept
+{
+    return status == solver_status::xtol_reached || status == solver_status::stalled;
+}
+
 // The violation a claim is judged on and an iterate ranked by, over the constraint rows and the box. A NaN in either
 // leg is the result, so a non-finite iterate never reads as feasible.
 template <typename Scalar>
@@ -27,10 +33,10 @@ constexpr Scalar claim_violation(Scalar rows, Scalar box) noexcept
     return (box > rows || box != box) ? box : rows;
 }
 
-// Every claim about the final iterate includes primal feasibility, the box included: optimality by N&W 2e
-// Definition 12.1, and stalled / xtol_reached assert it outright. A stationarity threshold above the feasibility
-// tolerance lets a composite KKT residual pass at an infeasible iterate, so the claim is gated on the violation
-// directly, as IPOPT requires constr_viol_tol alongside its overall tol (Ipopt options reference, Termination).
+// Every claim about the final iterate includes primal feasibility, the box included, by N&W 2e Definition 12.1. A
+// stationarity threshold above the feasibility tolerance lets a composite KKT residual pass at an infeasible iterate,
+// so the claim is gated on the violation directly, as IPOPT requires constr_viol_tol alongside its overall tol (Ipopt
+// options reference, Termination).
 template <typename Scalar>
 constexpr std::optional<solver_status> admit_claim(std::optional<solver_status> status, Scalar violation, Scalar feas_tol) noexcept
 {
@@ -40,12 +46,16 @@ constexpr std::optional<solver_status> admit_claim(std::optional<solver_status> 
 }
 
 // A policy whose model holds a non-finite evaluation cannot vouch for the iterate that model chose, whichever stopping
-// test accepted it, so the claim becomes the non-finite evaluation it rests on.
+// test accepted it, so the claim becomes the non-finite evaluation it rests on. A small-step stop claims an acceptable
+// point, as Ipopt's Solved_To_Acceptable_Level (acceptable_tol) and Knitro's near-optimal code -100 do, so its
+// first-order measure must be within the acceptable level; a NaN measure is never within it.
 template <typename Scalar>
-constexpr std::optional<solver_status> admit_claim(std::optional<solver_status> status, const step_result<Scalar>& r, Scalar feas_tol) noexcept
+constexpr std::optional<solver_status> admit_claim(std::optional<solver_status> status, const step_result<Scalar>& r, Scalar feas_tol, Scalar acceptable) noexcept
 {
     if(status && certifies_iterate(*status) && r.holds_non_finite)
         return solver_status::non_finite_evaluation;
+    if(status && stops_on_small_step(*status) && !(r.kkt_residual.value_or(r.gradient_norm) <= acceptable))
+        return std::nullopt;
     return admit_claim(status, claim_violation(r.constraint_violation, r.bound_violation), feas_tol);
 }
 
@@ -59,19 +69,19 @@ constexpr solver_status admit_policy_status(solver_status status, Scalar violati
 }
 
 template <typename Scalar>
-constexpr solver_status admit_policy_status(solver_status status, const step_result<Scalar>& r, Scalar feas_tol) noexcept
+constexpr solver_status admit_policy_status(solver_status status, const step_result<Scalar>& r, Scalar feas_tol, Scalar acceptable) noexcept
 {
-    return admit_claim(std::optional{status}, r, feas_tol).value_or(solver_status::objective_stalled);
+    return admit_claim(std::optional{status}, r, feas_tol, acceptable).value_or(solver_status::objective_stalled);
 }
 
 // A policy-reported status takes precedence and skips the convergence policy, which is consulted once per step
 // because its windowed criteria advance on every call.
 template <typename Scalar, typename Convergence>
-solver_status resolve_step_status(const step_result<Scalar>& r, const Convergence& convergence, std::uint32_t iteration, Scalar feas_tol)
+solver_status resolve_step_status(const step_result<Scalar>& r, const Convergence& convergence, std::uint32_t iteration, Scalar feas_tol, Scalar acceptable)
 {
     if(r.policy_status)
-        return admit_policy_status(*r.policy_status, r, feas_tol);
-    return admit_claim(convergence.check(r, iteration), r, feas_tol).value_or(solver_status::running);
+        return admit_policy_status(*r.policy_status, r, feas_tol, acceptable);
+    return admit_claim(convergence.check(r, iteration), r, feas_tol, acceptable).value_or(solver_status::running);
 }
 
 }

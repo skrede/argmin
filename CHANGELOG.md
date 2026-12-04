@@ -73,6 +73,20 @@ Policies available at HEAD, grouped by problem class:
   or time budget ran out; from any other terminal status, `max_iterations`
   included, they take no step and report that status. A second `solve()` after
   a claim used to step on from the claimed point.
+- Breaking: `stalled` and `xtol_reached`, the stops on a negligible step, claim
+  the returned point only where its first-order measure (the KKT residual, or
+  the gradient norm when the solver reports none) is within the new
+  `solver_options::acceptable_stationarity`: 1e-3 for double, 1e-2 for float,
+  set independently of the gradient threshold. This is Ipopt's acceptable level
+  and Knitro's near-optimal return (-100). A convergence criterion's small-step
+  stop outside the level is not reported and the solve continues to a
+  first-order stop or its budget; a policy's own small-step stop outside it
+  ends the solve with `objective_stalled`. The caller's options decide the
+  level on every path, including `step_n()`, `step()` and the restarting and
+  multistart decorators. ISRES reports no first-order measure, so a collapsed
+  population now ends `objective_stalled`; COBYLA's trust-radius stop at a
+  constrained optimum whose objective gradient is not small (hs071, hs076, or
+  a minimizer on a box corner) ends `objective_stalled` too.
 - Breaking: `stepper::converged()` is true only for a status that claims the
   final iterate (`converged`, `ftol_reached`, `xtol_reached`, `stalled`), so it
   is false after `diverged`, `invalid_problem` and every other failure. The new
@@ -96,7 +110,9 @@ Policies available at HEAD, grouped by problem class:
   criterion that fires at an infeasible point is not reported, and the solve
   continues. A policy that stops on its own test at an infeasible point ends
   the solve with `objective_stalled`. This holds for `solve()`, `step()`, the
-  stepper and the solver group.
+  stepper and the solver group. `stalled` and `xtol_reached` must also meet
+  `acceptable_stationarity`, as the entry above states; feasibility alone no
+  longer admits them.
 - A solve whose status certifies its final iterate returns that iterate.
   Before, an earlier iterate with a lower objective inside the feasibility
   tolerance could be returned under the final iterate's status. Exits that make
@@ -191,9 +207,9 @@ Policies available at HEAD, grouped by problem class:
   one iteration and report a violation of 0.
 - ISRES (all three variants) returns the best point it evaluated within the
   solve's feasibility tolerance, ranked by the solve's own best-iterate rule. A
-  collapsed population reports `xtol_reached` instead of `converged` or
-  `ftol_reached`, or `objective_stalled` when no evaluated point is within the
-  tolerance. ISRES reports a NaN gradient norm and never claims optimality.
+  collapsed population reports `objective_stalled` instead of `converged` or
+  `ftol_reached`: ISRES reports a NaN gradient norm, which no acceptable level
+  admits, so it makes no claim about the point it returns.
 
 - Python names follow the C++ types they bind, with no aliases for the old
   names: `SlsqpSolver` is `KraftSlsqpSolver`, `SlsqpOptions` is

@@ -38,7 +38,7 @@ public:
     {
         if(!out_.is_open())
             return;
-        const Scalar stationarity = v.claimed == oracle::claim::ftol_optimality ? tol.ftol_stationarity : tol.stationarity;
+        const Scalar stationarity = stationarity_of(v.claimed, tol);
         const std::int32_t code = static_cast<std::int32_t>(status);
         row(id, code, "stationarity", v.legs.stationarity, stationarity);
         row(id, code, "equality_violation", v.legs.equality_violation, tol.feasibility);
@@ -57,6 +57,14 @@ public:
 
 private:
     std::ofstream out_;
+
+    template <typename Scalar>
+    static Scalar stationarity_of(oracle::claim claimed, const oracle::tolerances<Scalar>& tol)
+    {
+        if(claimed == oracle::claim::ftol_optimality)
+            return tol.ftol_stationarity;
+        return claimed == oracle::claim::acceptable_optimality ? tol.acceptable : tol.stationarity;
+    }
 
     template <typename Scalar>
     void row(const case_id& id, std::int32_t status, std::string_view leg, Scalar value, Scalar tolerance)

@@ -28,3 +28,13 @@ TEST_CASE("cobyla makes an optimality claim the oracle accepts on the bound-only
 {
     cases::check_case_claim(visit_family, "cobyla", "bound");
 }
+
+TEST_CASE("cobyla makes an optimality claim the oracle accepts on hs076", "[known-defect][!shouldfail]")
+{
+    cases::check_case_claim(visit_family, "cobyla", "inequality");
+}
+
+TEST_CASE("cobyla makes an optimality claim the oracle accepts on hs071", "[known-defect][!shouldfail]")
+{
+    cases::check_case_claim(visit_family, "cobyla", "mixed");
+}

@@ -101,7 +101,7 @@ solve_result<double, N> planted(solver_status status, const Eigen::Vector<double
 
 inline tolerances<double> unit_tolerances()
 {
-    return tolerances<double>(1e-6, 1e-6, 1e-8);
+    return tolerances<double>(1e-6, 1e-6, 1e-8, 1e-3);
 }
 
 }

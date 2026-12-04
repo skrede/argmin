@@ -11,10 +11,10 @@ plugged into `step_budget_solver` interchangeably for benchmarking.
 
 The variants differ in their search only. Each holds the best point it has
 evaluated, ranked by the comparator that selects the solve's returned iterate
-at the solve's feasibility tolerance, and reports no gradient norm; a
-collapse of the population's step sizes (the two corrected variants) reports
-`xtol_reached` when that point is within the tolerance and
-`objective_stalled` otherwise.
+at the solve's feasibility tolerance, and reports no gradient norm. A small-step
+stop claims a point only within the acceptable first-order level, which a NaN
+gradient norm never meets, so a collapse of the population's step sizes (the
+two corrected variants) ends `objective_stalled`.
 
 | Variant | Mechanism | Reference | Empirical role |
 |---|---|---|---|

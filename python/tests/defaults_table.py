@@ -76,7 +76,7 @@ TABLE = {
         Source(
             "solver/options.h",
             "solver_options",
-            4,
+            5,
             unchecked=(
                 (
                     "convergence",

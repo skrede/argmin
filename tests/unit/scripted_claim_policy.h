@@ -90,6 +90,11 @@ constexpr S feas_tol = convergence_defaults<S>::feasibility_tolerance;
 template <typename S>
 constexpr S passing_kkt = convergence_defaults<S>::gradient_threshold / S(2);
 
+// A residual within the acceptable level and above the gradient threshold: a small-step stop may claim the point, a
+// first-order stop may not.
+template <typename S>
+constexpr S acceptable_kkt = S(0.8) * convergence_defaults<S>::acceptable_stationarity;
+
 template <typename S>
 constexpr scripted_step<S> infeasible{S(2) * feas_tol<S>, passing_kkt<S>, std::nullopt};
 

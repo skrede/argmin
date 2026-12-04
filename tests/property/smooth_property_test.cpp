@@ -109,8 +109,8 @@ TEST_CASE("the oracle accepts the moving-asymptote solvers on generated quadrati
     check_bound_and_inequality("mma", mma_policy<>{});
     check_bound_and_inequality("ccsa_quadratic", ccsa_quadratic_policy<>{});
     // Excluded claim: on inequality rows move_limit_shrink can claim converged with a multiplier on a row
-    // at slack 1e-3, 1.6 times past the stationarity limit, so it is held to feasibility there.
-    check_bound_and_inequality("gcmma_move_limit_shrink", alternative::gcmma::move_limit_shrink_policy<>{}, oracle::claim::feasibility);
+    // at slack 1e-3, 1.6 times past the stationarity limit, so it is held to the acceptable level there.
+    check_bound_and_inequality("gcmma_move_limit_shrink", alternative::gcmma::move_limit_shrink_policy<>{}, oracle::claim::acceptable_optimality);
     check_bound_and_inequality("gcmma_raa_augmented", alternative::gcmma::raa_augmented_policy<>{});
     check_bound_and_inequality("gcmma_rho_wval", alternative::gcmma::rho_wval_policy<>{});
 }

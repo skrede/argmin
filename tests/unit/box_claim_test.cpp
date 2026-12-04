@@ -76,7 +76,7 @@ solve_result<S> solve_in_box(S upper, const scripted_step<S>& step)
 }
 
 template <typename S>
-constexpr scripted_step<S> policy_stalled{feas_tol<S> / S(2), std::nullopt, solver_status::stalled};
+constexpr scripted_step<S> policy_stalled{feas_tol<S> / S(2), acceptable_kkt<S>, solver_status::stalled};
 
 template <typename Policy, typename S>
 void check_box_gates_claims()

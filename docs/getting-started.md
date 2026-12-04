@@ -119,10 +119,16 @@ The full concept definitions are in
 
 `solve()` returns a `solve_result` with:
 
-- `result.status` -- a `solver_status` enum. A successful stop is reported as
-  `converged`, `xtol_reached`, or `ftol_reached` depending on which tolerance
-  tripped first; `max_iterations`, `stalled`, `line_search_failed`, and
-  `invalid_problem` are the common non-success codes. `line_search_failed`
+- `result.status` -- a `solver_status` enum. `converged` and `ftol_reached`
+  are first-order stops: the first-order measure met the gradient or the
+  stationarity threshold. `xtol_reached` and `stalled` are small-step stops,
+  reported only where the first-order measure is within
+  `solver_options::acceptable_stationarity` (1e-3 for double, 1e-2 for float,
+  set independently of the gradient threshold), as Ipopt's acceptable level
+  is; a small step outside that level is not a claim, and the solve goes on to
+  a first-order stop or its budget, so a `step_n` caller may spend iterations
+  there. `max_iterations`, `line_search_failed`, and `invalid_problem` are the
+  common non-success codes. `line_search_failed`
   comes from the L-BFGS-B policies: a line-search step was rejected and so was
   its retry from a reset curvature memory (or the memory was already empty),
   and the iterate was held at the last accepted point. `non_finite_evaluation`
@@ -135,8 +141,9 @@ The full concept definitions are in
   are reported only where both its constraint violation and its distance
   outside the bounds are within `constraint_tolerance` (or
   `feasibility_tolerance` when that is unset). A solver whose own stopping test
-  ends at a point outside that tolerance reports `objective_stalled`, which
-  claims nothing about the point.
+  ends at a point the claim gate rejects (outside that tolerance, or a small
+  step outside the acceptable level) reports `objective_stalled`, which claims
+  nothing about the point.
 - `result.x` -- the solution vector.
 - `result.objective_value` -- the objective at `result.x`.
 - `result.gradient_norm` -- the gradient-like norm the step that produced

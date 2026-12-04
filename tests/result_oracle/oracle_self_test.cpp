@@ -113,10 +113,10 @@ TEST_CASE("ftol_reached claims optimality at the objective criterion's stationar
     CHECK(oracle::claim_of(solver_status::ftol_reached) == oracle::claim::ftol_optimality);
 }
 
-TEST_CASE("stalled and xtol_reached claim feasibility only", "[oracle]")
+TEST_CASE("stalled and xtol_reached claim optimality at the acceptable level", "[oracle]")
 {
     for(const solver_status s : {solver_status::stalled, solver_status::xtol_reached})
-        CHECK(oracle::claim_of(s) == oracle::claim::feasibility);
+        CHECK(oracle::claim_of(s) == oracle::claim::acceptable_optimality);
 }
 
 TEST_CASE("budget and failure statuses make no optimality claim", "[oracle]")

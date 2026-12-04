@@ -117,7 +117,8 @@ void bind_cmaes_solver(nb::module_& m)
            std::optional<double> constraint_tolerance,
            std::optional<double> gradient_threshold,
            std::optional<double> objective_threshold, std::optional<double> step_threshold,
-           std::optional<double> stall_threshold, std::optional<int> stall_window)
+           std::optional<double> stall_threshold, std::optional<int> stall_window,
+           std::optional<double> acceptable_stationarity)
         {
             check_positive_dimension(static_cast<int>(x0.size()), "x0");
             check_all_finite(x0, "x0");
@@ -126,7 +127,7 @@ void bind_cmaes_solver(nb::module_& m)
             const solver_options<> opts =
                 configure({max_iterations, feasibility_tolerance, constraint_tolerance,
                            gradient_threshold, objective_threshold, step_threshold,
-                           stall_threshold, stall_window});
+                           stall_threshold, stall_window, acceptable_stationarity});
 
             cmaes_policy_options policy_opts;
             if(population_size)
@@ -156,6 +157,7 @@ void bind_cmaes_solver(nb::module_& m)
         nb::arg("objective_threshold") = nb::none(),
         nb::arg("step_threshold") = nb::none(), nb::arg("stall_threshold") = nb::none(),
         nb::arg("stall_window") = nb::none(),
+        nb::arg("acceptable_stationarity") = nb::none(),
         "Covariance matrix adaptation evolution strategy with the piecewise-quadratic "
         "bound reparameterization (Hansen 2023, arXiv:1604.00772). Supply seed for a "
         "reproducible run.");

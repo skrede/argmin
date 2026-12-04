@@ -140,8 +140,10 @@ TEST_CASE("bobyqa and cobyla solve a finite objective whose values exceed the mo
     CHECK(b.status == solver_status::converged);
     CHECK((b.x - point(3.0, 3.0)).norm() < 1e-6);
     const solve_result<double> c = solve_from(cobyla_policy<>{}, towering_bowl{}, point(0.0, 0.0), 2000);
-    // With fused multiply-add contraction (such as under -march=native) the solver's own criteria stop it first.
-    CHECK((c.status == solver_status::xtol_reached || c.status == solver_status::converged));
+    // With fused multiply-add contraction (such as under -march=native) the run converges. Without it the trust radius
+    // reaches its final value first, and at this objective scale the gradient proxy is far above the absolute
+    // acceptable level, so that stop claims nothing.
+    CHECK((c.status == solver_status::objective_stalled || c.status == solver_status::converged));
     CHECK((c.x - point(3.0, 3.0)).norm() < 1e-6);
 }
 

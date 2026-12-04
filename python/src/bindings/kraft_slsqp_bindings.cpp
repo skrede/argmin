@@ -78,7 +78,8 @@ void bind_slsqp_solver(nb::module_& m)
            std::optional<double> constraint_tolerance,
            std::optional<double> gradient_threshold,
            std::optional<double> objective_threshold, std::optional<double> step_threshold,
-           std::optional<double> stall_threshold, std::optional<int> stall_window)
+           std::optional<double> stall_threshold, std::optional<int> stall_window,
+           std::optional<double> acceptable_stationarity)
         {
             check_positive_dimension(static_cast<int>(x0.size()), "x0");
             check_all_finite(x0, "x0");
@@ -90,7 +91,7 @@ void bind_slsqp_solver(nb::module_& m)
             const driver_options opts =
                 configure({max_iterations, feasibility_tolerance, constraint_tolerance,
                            gradient_threshold, objective_threshold, step_threshold,
-                           stall_threshold, stall_window});
+                           stall_threshold, stall_window, acceptable_stationarity});
 
             slsqp_options policy_opts;
             if(initial_penalty)
@@ -128,6 +129,7 @@ void bind_slsqp_solver(nb::module_& m)
         nb::arg("objective_threshold") = nb::none(),
         nb::arg("step_threshold") = nb::none(), nb::arg("stall_threshold") = nb::none(),
         nb::arg("stall_window") = nb::none(),
+        nb::arg("acceptable_stationarity") = nb::none(),
         "Sequential least-squares quadratic programming: a line-search sequential "
         "quadratic program with a BFGS Lagrangian-Hessian approximation, after Kraft "
         "(1988), DFVLR-FB 88-28. Equalities come first in the constraint vector and are "

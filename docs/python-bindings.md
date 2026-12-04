@@ -64,8 +64,10 @@ unbounded. On a bowl whose minimum lies beyond a corner of the box, all four
 constrained solvers stop at that corner. The three SQP solvers report
 `converged`: the KKT residual they stop on projects the Lagrangian gradient
 onto the box, so it vanishes at a solution with an active bound.
-`CobylaSolver` reports `xtol_reached`, its stop once the trust radius has
-contracted to its final value.
+`CobylaSolver` stops there once the trust radius has contracted to its final
+value, and reports `objective_stalled`, no claim: the gradient proxy its stop
+is judged on is the objective's, not projected onto the box, so it is not
+within `acceptable_stationarity` at the corner.
 
 `CobylaSolver` rewrites the box into explicit constraints, and every point it
 evaluates lies inside the box: its own steps respect the bounds, and a safety
@@ -75,7 +77,7 @@ had to move; it is zero on every tested problem. A coordinate whose lower bound
 is not below its upper bound (a fixed or an inverted box) is rejected at
 construction with an `ArgminError` of kind `invalid_bounds`. On the publication
 cohort it holds `cobyla` 23 pass / 4 expected_fail; every failing cell ends
-with a status other than `converged` (`stalled` or `max_iterations`).
+with a status other than `converged`.
 
 **Why the two newest solvers were added.** Both were chosen on the publication
 benchmark cohort, `benchmarks/baselines/publication-regression.csv`, not on a
@@ -390,8 +392,9 @@ Each of these is a deliberate exclusion, with the reason.
   reported no constraint violation and its population options had no lower
   bound; it now reports the violation of the point it holds, rejects an empty
   population or one it cannot hold as an invalid problem, and returns the best
-  point it evaluated within the feasibility tolerance, claiming no more than
-  that (`xtol_reached`), so binding it is a decision still to be taken.
+  point it evaluated within the feasibility tolerance. It makes no claim about
+  that point: it reports no first-order measure, so a collapsed population ends
+  `objective_stalled`. Binding it is a decision still to be taken.
 - **The GCMMA variants.** Held back on their publication figures:
   `gcmma` 9 pass / 0 expected_fail / 4 excluded,
   `gcmma_raa_augmented` 9 pass / 0 expected_fail / 4 excluded and

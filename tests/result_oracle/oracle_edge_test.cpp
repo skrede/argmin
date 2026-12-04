@@ -22,7 +22,7 @@ constexpr double quiet_nan = std::numeric_limits<double>::quiet_NaN();
 
 oracle::tolerances<double> zero_activity_tolerances()
 {
-    return oracle::tolerances<double>(1e-6, 0.0, 1e-8);
+    return oracle::tolerances<double>(1e-6, 0.0, 1e-8, 1e-3);
 }
 
 solve_result<double> dynamic_result(solver_status status, const Eigen::VectorXd& x)
@@ -53,7 +53,7 @@ TEST_CASE("a stationarity leg exactly at k times its tolerance passes on an n = 
 {
     const double tol = std::ldexp(1.0, -20);
     const double at_limit = oracle::safety_factor * tol;
-    const oracle::tolerances<double> tols(tol, 1e-6, 1e-8);
+    const oracle::tolerances<double> tols(tol, 1e-6, 1e-8, 1e-3);
     const oracle::verdict<double> v = oracle::judge(linear_free{at_limit}, planted(solver_status::converged, vec1(0.0)), tols);
     CHECK(v.legs.stationarity == at_limit);
     CHECK(v.ok);
@@ -63,23 +63,26 @@ TEST_CASE("a stationarity leg one double above k times its tolerance fails", "[o
 {
     const double tol = std::ldexp(1.0, -20);
     const double above = std::nextafter(oracle::safety_factor * tol, std::numeric_limits<double>::infinity());
-    const oracle::tolerances<double> tols(tol, 1e-6, 1e-8);
+    const oracle::tolerances<double> tols(tol, 1e-6, 1e-8, 1e-3);
     const oracle::verdict<double> v = oracle::judge(linear_free{above}, planted(solver_status::converged, vec1(0.0)), tols);
     CHECK(v.failing == "stationarity");
 }
 
 TEST_CASE("ftol_reached is judged against the objective criterion's stationarity tolerance", "[oracle]")
 {
-    const oracle::tolerances<double> tols(1e-2, 1e-6, 1e-8);
+    const oracle::tolerances<double> tols(1e-2, 1e-6, 1e-8, 1e-3);
     const solve_result<double, 1> result = planted(solver_status::ftol_reached, vec1(0.0));
     CHECK(oracle::judge(linear_free{5e-8}, result, tols).ok);
     CHECK(oracle::judge(linear_free{1e-6}, result, tols).failing == "stationarity");
 }
 
-TEST_CASE("a feasibility claim ignores stationarity but not a bound violation", "[oracle]")
+TEST_CASE("an acceptable-optimality claim is judged on stationarity at the acceptable level and on the box", "[oracle]")
 {
-    CHECK(oracle::judge(linear_box{1.0}, planted(solver_status::stalled, vec1(3.0)), unit_tolerances()).ok);
-    CHECK(oracle::judge(linear_box{1.0}, planted(solver_status::stalled, vec1(0.5)), unit_tolerances()).failing == "bound_violation");
+    CHECK(oracle::judge(linear_free{5e-3}, planted(solver_status::stalled, vec1(0.0)), unit_tolerances()).ok);
+    CHECK(oracle::judge(linear_free{2e-2}, planted(solver_status::stalled, vec1(0.0)), unit_tolerances()).failing == "stationarity");
+    CHECK(oracle::judge(linear_box{1.0}, planted(solver_status::xtol_reached, vec1(1.0)), unit_tolerances()).ok);
+    CHECK(oracle::judge(linear_box{1.0}, planted(solver_status::stalled, vec1(3.0)), unit_tolerances()).failing == "stationarity");
+    CHECK(oracle::judge(linear_box{1e-3}, planted(solver_status::stalled, vec1(1.0 - 5e-4)), unit_tolerances()).failing == "bound_violation");
 }
 
 TEST_CASE("an unconstrained problem reports zero feasibility legs", "[oracle]")

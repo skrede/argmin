@@ -43,6 +43,7 @@ inline std::string describe_driver_options(const driver_options& opts)
            + ", constraint_tolerance="
            + (tolerance ? format_number(*tolerance) : std::string("None"))
            + ", feasibility_tolerance=" + format_number(opts.feasibility_tolerance)
+           + ", acceptable_stationarity=" + format_number(opts.acceptable_stationarity)
            + ", gradient_threshold="
            + format_number(criterion_of<gradient_tolerance_criterion<>>(opts).threshold)
            + ", objective_threshold="

@@ -82,7 +82,9 @@ TEST_CASE("cobyla shrinks its radius past a failed linear program and ends inner
         CHECK(end.status == solver_status::inner_solve_failed);
         CHECK(end.radius == cobyla_policy<>::options_type{}.final_trust_radius);
     }
-    CHECK(cobyla_on(1.0).status == solver_status::xtol_reached);
+    // At scale 1 the radius reaches its floor at the constrained optimum, where the objective gradient COBYLA's proxy
+    // reads is not small, so the stop is no claim.
+    CHECK(cobyla_on(1.0).status == solver_status::objective_stalled);
 }
 
 TEST_CASE("lbfgsb reports line_search_failed, not a claim, when its line search runs out of budget", "[inner-failure]")

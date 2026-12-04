@@ -134,9 +134,9 @@ struct bounded_rastrigin
     Eigen::VectorXd upper_bounds() const { return Eigen::VectorXd::Constant(2, 5.12); }
 };
 
-// Stays at its start and never improves on it, so a run ends only on the decorator's stagnation count. With
-// fail_first_run, the first run's first step fails its line search and every later run claims a stationary point on
-// its first step.
+// Stays at its start, at a first-order measure within the acceptable level, and never improves on it, so a run ends
+// only on the decorator's stagnation count. With fail_first_run, the first run's first step fails its line search and
+// every later run claims a stationary point on its first step.
 struct scripted_policy
 {
     using scalar_type = double;
@@ -168,7 +168,7 @@ struct scripted_policy
     {
         if(options.fail_first_run && s.run == 0)
             return {.objective_value = s.objective_value, .gradient_norm = 1.0, .is_null_step = true, .policy_status = solver_status::line_search_failed};
-        return {.objective_value = s.objective_value, .gradient_norm = options.fail_first_run ? 0.0 : 1.0, .step_size = 1.0};
+        return {.objective_value = s.objective_value, .gradient_norm = options.fail_first_run ? 0.0 : 5e-4, .step_size = 1.0};
     }
 
     solver_status reset(state_type& s, const Eigen::VectorXd& x0)

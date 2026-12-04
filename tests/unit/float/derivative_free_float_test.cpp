@@ -36,8 +36,9 @@ constexpr std::uint32_t max_iterations = 1000;
 
 constexpr std::array bobyqa_accepted_statuses{solver_status::converged, solver_status::ftol_reached};
 
-// COBYLA reports xtol_reached when its trust radius contracts to the final radius.
-constexpr std::array cobyla_accepted_statuses{solver_status::xtol_reached, solver_status::converged};
+// COBYLA reports xtol_reached when its trust radius contracts to the final radius, and objective_stalled there when
+// its gradient proxy, the objective's, is not small at a constrained or bound-active optimum.
+constexpr std::array cobyla_accepted_statuses{solver_status::xtol_reached, solver_status::converged, solver_status::objective_stalled};
 
 template <std::size_t K>
 bool accepted(const std::array<solver_status, K>& statuses, solver_status status)
@@ -62,6 +63,7 @@ void check_cobyla_tracks_double()
     const auto result_d = drive<cobyla_policy<double>>(problem_d);
     const auto result_f = drive<cobyla_policy<float>>(problem_f);
 
+    CAPTURE(static_cast<int>(result_d.status), static_cast<int>(result_f.status));
     REQUIRE(accepted(cobyla_accepted_statuses, result_d.status));
     REQUIRE(accepted(cobyla_accepted_statuses, result_f.status));
     CHECK(tracks(result_f.x, result_d.x, k_derivative_free));

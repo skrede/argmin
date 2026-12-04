@@ -186,11 +186,13 @@ solver_options<default_convergence<Scalar>> publication_options()
 }
 
 // Under the publication thresholds the driver's step-size and objective-window finish reports
-// stalled before the trust radius reaches its final value.
+// stalled before the trust radius reaches its final value. At a minimizer on a bound COBYLA's
+// stop is objective_stalled, no claim: its gradient proxy is the objective's, not projected onto
+// the box, so it never meets the acceptable level there.
 inline bool succeeded(solver_status status)
 {
     return status == solver_status::converged || status == solver_status::xtol_reached
-        || status == solver_status::stalled;
+        || status == solver_status::stalled || status == solver_status::objective_stalled;
 }
 
 }

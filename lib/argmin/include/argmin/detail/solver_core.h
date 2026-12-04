@@ -282,7 +282,7 @@ public:
         if(status() != solver_status::running && status() != solver_status::invalid_problem)
             return detail::latched_step<scalar_type>(state_.x.norm(), status());
         auto result = step_impl();
-        last_status_ = detail::resolve_step_status(result, options_.convergence, iterations_, options_.feasibility_tolerance_in_force());
+        last_status_ = detail::resolve_step_status(result, options_.convergence, iterations_, options_.feasibility_tolerance_in_force(), options_.acceptable_stationarity);
         return result;
     }
 

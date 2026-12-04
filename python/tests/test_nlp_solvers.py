@@ -14,6 +14,7 @@ from nlp_factories import (
     CONSTRAINED,
     FACTORIES,
     make_cmaes,
+    make_lbfgsb,
     rosenbrock,
     unit_disk,
 )
@@ -79,6 +80,24 @@ def test_an_unspecified_keyword_keeps_the_library_default(method):
         unspecified.options().gradient_threshold
         == argmin.SolverOptions().gradient_threshold
     )
+
+
+@ALL_METHODS
+def test_the_acceptable_stationarity_keyword_is_the_level_in_force(method):
+    assert FACTORIES[method](acceptable_stationarity=0.5).options().acceptable_stationarity == 0.5
+    assert (
+        FACTORIES[method]().options().acceptable_stationarity
+        == argmin.SolverOptions().acceptable_stationarity
+    )
+
+
+# A step threshold every step passes makes the second step a small-step stop far from the minimizer; the keyword's
+# level decides whether that stop is a stalled claim or the solve goes on.
+def test_the_acceptable_stationarity_keyword_decides_a_small_step_claim():
+    claimed = make_lbfgsb(step_threshold=1e6, acceptable_stationarity=1e6).solve()
+    assert claimed.status == argmin.SolverStatus.stalled
+    assert claimed.iterations == 2
+    assert make_lbfgsb(step_threshold=1e6).solve().iterations > 2
 
 
 # Every policy bound here carries its own stall window. It is a hint: the

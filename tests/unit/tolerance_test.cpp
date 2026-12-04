@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <limits>
 
 using namespace argmin;
 
@@ -64,10 +65,12 @@ TEST_CASE("step_tolerance_rel stops step_budget_solver", "[tolerance]")
     // mock_policy: step_size=0.5 constant, x_norm = 5 * 0.5^k.
     // relative step = step_size / max(x_norm, 1.0).
     // At iteration 2: x_norm = 1.25, ratio = 0.5/1.25 = 0.4 < 0.5 -> triggers.
+    // The mock's gradient norm is its iterate's norm, so the acceptable level is opened for the claim to stand.
     using conv = convergence_policy<step_tolerance_rel_criterion<>>;
 
     solver_options<conv> opts;
     opts.max_iterations = 1000;
+    opts.acceptable_stationarity = std::numeric_limits<double>::infinity();
     opts.convergence.criteria = {
         step_tolerance_rel_criterion<>{.threshold = 0.5}
     };

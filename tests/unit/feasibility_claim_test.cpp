@@ -23,10 +23,10 @@ template <typename S>
 constexpr S tiny_step = convergence_defaults<S>::step_threshold / S(2);
 
 template <typename S>
-constexpr scripted_step<S> infeasible_tiny_step{S(2) * feas_tol<S>, std::nullopt, std::nullopt, tiny_step<S>};
+constexpr scripted_step<S> infeasible_tiny_step{S(2) * feas_tol<S>, acceptable_kkt<S>, std::nullopt, tiny_step<S>};
 
 template <typename S>
-constexpr scripted_step<S> feasible_tiny_step{feas_tol<S> / S(2), std::nullopt, std::nullopt, tiny_step<S>};
+constexpr scripted_step<S> feasible_tiny_step{feas_tol<S> / S(2), acceptable_kkt<S>, std::nullopt, tiny_step<S>};
 
 template <typename S>
 using step_only = convergence_policy<step_tolerance_criterion<S>>;
@@ -89,7 +89,7 @@ TEMPLATE_TEST_CASE("a feasibility claim requires feasibility within the toleranc
     {
         for(const solver_status claimed : {solver_status::stalled, solver_status::xtol_reached})
         {
-            auto solver = make_solver<S>({scripted_step<S>{S(2) * feas_tol<S>, std::nullopt, claimed}, feasible<S>});
+            auto solver = make_solver<S>({scripted_step<S>{S(2) * feas_tol<S>, acceptable_kkt<S>, claimed}, feasible<S>});
             const auto result = solver.solve();
             CHECK(result.status == solver_status::objective_stalled);
             CHECK(result.iterations == 1);
@@ -98,14 +98,14 @@ TEMPLATE_TEST_CASE("a feasibility claim requires feasibility within the toleranc
 
     SECTION("the public step reports the same resolution")
     {
-        auto solver = make_solver<S>({scripted_step<S>{S(2) * feas_tol<S>, std::nullopt, solver_status::stalled}, feasible<S>});
+        auto solver = make_solver<S>({scripted_step<S>{S(2) * feas_tol<S>, acceptable_kkt<S>, solver_status::stalled}, feasible<S>});
         solver.step();
         CHECK(solver.status() == solver_status::objective_stalled);
     }
 
     SECTION("a policy-reported feasibility claim within the tolerance stands")
     {
-        auto solver = make_solver<S>({scripted_step<S>{feas_tol<S> / S(2), std::nullopt, solver_status::xtol_reached}, feasible<S>});
+        auto solver = make_solver<S>({scripted_step<S>{feas_tol<S> / S(2), acceptable_kkt<S>, solver_status::xtol_reached}, feasible<S>});
         CHECK(solver.solve().status == solver_status::xtol_reached);
     }
 }

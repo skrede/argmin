@@ -24,6 +24,15 @@ void check_inside_box(std::string_view key, std::string_view problem_class)
     CHECK(v->failing != "finite");
 }
 
+// ISRES reports no first-order measure, so a collapse of its population claims nothing about the point it returns.
+void check_unclaimed_inside_box(std::string_view key, std::string_view problem_class)
+{
+    check_inside_box(key, problem_class);
+    const std::optional<oracle::verdict<double>> v = cases::judge_case(visit_family, key, problem_class);
+    REQUIRE(v.has_value());
+    CHECK(v->claimed == oracle::claim::none);
+}
+
 }
 
 TEST_CASE("cmaes stays inside the hs005 box under every boundary handling", "[stochastic]")
@@ -48,19 +57,19 @@ TEST_CASE("isres stays inside the box on hs076", "[stochastic]")
     check_inside_box("isres_original_argmin", "inequality");
 }
 
-TEST_CASE("isres nlopt_faithful makes a claim the oracle accepts on the bound-only Wood problem", "[stochastic]")
+TEST_CASE("isres nlopt_faithful ends without a claim inside the box on the bound-only Wood problem", "[stochastic]")
 {
-    cases::check_case_claim(visit_family, "isres_nlopt_faithful", "bound", cases::recorded_random_stream);
+    check_unclaimed_inside_box("isres_nlopt_faithful", "bound");
 }
 
-TEST_CASE("isres nlopt_faithful makes a claim the oracle accepts on hs076", "[stochastic]")
+TEST_CASE("isres nlopt_faithful ends without a claim inside the box on hs076", "[stochastic]")
 {
-    cases::check_case_claim(visit_family, "isres_nlopt_faithful", "inequality", cases::recorded_random_stream);
+    check_unclaimed_inside_box("isres_nlopt_faithful", "inequality");
 }
 
-TEST_CASE("isres nlopt_faithful makes a claim the oracle accepts on hs071", "[stochastic]")
+TEST_CASE("isres nlopt_faithful ends without a claim inside the box on hs071", "[stochastic]")
 {
-    cases::check_case_claim(visit_family, "isres_nlopt_faithful", "mixed", cases::recorded_random_stream);
+    check_unclaimed_inside_box("isres_nlopt_faithful", "mixed");
 }
 
 TEST_CASE("isres original_argmin makes a claim the oracle accepts on the bound-only Wood problem", "[known-defect][!shouldfail]")
@@ -68,9 +77,9 @@ TEST_CASE("isres original_argmin makes a claim the oracle accepts on the bound-o
     cases::check_case_claim(visit_family, "isres_original_argmin", "bound");
 }
 
-TEST_CASE("isres original_argmin makes a claim the oracle accepts on hs076", "[stochastic]")
+TEST_CASE("isres original_argmin ends without a claim inside the box on hs076", "[stochastic]")
 {
-    cases::check_case_claim(visit_family, "isres_original_argmin", "inequality", cases::recorded_random_stream);
+    check_unclaimed_inside_box("isres_original_argmin", "inequality");
 }
 
 TEST_CASE("isres original_argmin makes a claim the oracle accepts on hs028", "[known-defect][!shouldfail]")
@@ -88,17 +97,17 @@ TEST_CASE("isres runarsson_yao_paper makes a claim the oracle accepts on the bou
     cases::check_case_claim(visit_family, "isres_runarsson_yao_paper", "bound");
 }
 
-TEST_CASE("isres runarsson_yao_paper makes a claim the oracle accepts on hs076", "[stochastic]")
+TEST_CASE("isres runarsson_yao_paper ends without a claim inside the box on hs076", "[stochastic]")
 {
-    cases::check_case_claim(visit_family, "isres_runarsson_yao_paper", "inequality", cases::recorded_random_stream);
+    check_unclaimed_inside_box("isres_runarsson_yao_paper", "inequality");
 }
 
-TEST_CASE("isres runarsson_yao_paper makes a claim the oracle accepts on hs028", "[stochastic]")
+TEST_CASE("isres runarsson_yao_paper ends without a claim inside the box on hs028", "[stochastic]")
 {
-    cases::check_case_claim(visit_family, "isres_runarsson_yao_paper", "equality", cases::recorded_random_stream);
+    check_unclaimed_inside_box("isres_runarsson_yao_paper", "equality");
 }
 
-TEST_CASE("isres runarsson_yao_paper makes a claim the oracle accepts on hs071", "[stochastic]")
+TEST_CASE("isres runarsson_yao_paper ends without a claim inside the box on hs071", "[stochastic]")
 {
-    cases::check_case_claim(visit_family, "isres_runarsson_yao_paper", "mixed", cases::recorded_random_stream);
+    check_unclaimed_inside_box("isres_runarsson_yao_paper", "mixed");
 }

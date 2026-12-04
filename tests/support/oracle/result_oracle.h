@@ -23,7 +23,7 @@ enum class claim : std::uint8_t
 {
     unfinished,
     none,
-    feasibility,
+    acceptable_optimality,
     ftol_optimality,
     optimality
 };
@@ -40,7 +40,7 @@ inline claim claim_of(solver_status status)
         return claim::ftol_optimality;
     case solver_status::stalled:
     case solver_status::xtol_reached:
-        return claim::feasibility;
+        return claim::acceptable_optimality;
     case solver_status::max_iterations: case solver_status::budget_exhausted:
     case solver_status::maxeval_reached: case solver_status::time_limit_reached:
     case solver_status::diverged: case solver_status::roundoff_limited: case solver_status::line_search_failed:
@@ -111,8 +111,8 @@ std::string claim_failure(claim claimed, const kkt_legs<Scalar>& legs, const tol
         return optimality_failure(legs, tol.stationarity, tol.feasibility);
     case claim::ftol_optimality:
         return optimality_failure(legs, tol.ftol_stationarity, tol.feasibility);
-    case claim::feasibility:
-        return feasibility_failure(legs, tol.feasibility);
+    case claim::acceptable_optimality:
+        return optimality_failure(legs, tol.acceptable, tol.feasibility);
     case claim::none:
     case claim::unfinished:
         return {};

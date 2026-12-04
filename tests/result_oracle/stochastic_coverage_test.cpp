@@ -12,7 +12,10 @@ TEST_CASE("oracle accepts every stochastic solver result in the case table", "[o
 {
     cases::margin_table margins("stochastic");
     cases::judging_visitor judge(margins, cases::recorded_random_stream);
-    cases::visit_stochastic_cases(judge);
+    cases::visit_cmaes_cases(judge);
+    // ISRES reports no first-order measure, so it makes no claim, and its results are judged on what they return.
+    cases::judging_visitor unclaimed(margins, false);
+    cases::visit_isres_cases(unclaimed);
 }
 
 TEST_CASE("every listed stochastic known defect matches a case in the table", "[oracle]")

@@ -265,10 +265,10 @@ TEST_CASE("isres: mu rounds up (ceil) and x0 is injected into the initial popula
     CHECK(s.population(1, 0) == Approx(2.0).epsilon(0).margin(1e-12));
 }
 
-// Equality-constrained claim: a sigma collapse claims only that the returned x
-// is within the solve's feasibility tolerance, so the returned x must meet it on
-// the equality's residual, which a stochastic sampler never drives to zero.
-TEST_CASE("isres: a claim at a sigma collapse holds a returned x within the feasibility tolerance on an equality constraint",
+// A sigma collapse makes no claim, ISRES reporting no first-order measure, but the
+// returned x is still the best point within the solve's feasibility tolerance, so it
+// must meet it on the equality's residual, which a stochastic sampler never drives to zero.
+TEST_CASE("isres: a sigma collapse ends objective_stalled at a returned x within the feasibility tolerance on an equality constraint",
           "[isres][oracle-pin]")
 {
     equality_qp problem;
@@ -288,7 +288,7 @@ TEST_CASE("isres: a claim at a sigma collapse holds a returned x within the feas
     Eigen::VectorXd c(1);
     problem.constraints(result.x, c);
     INFO("returned x = (" << result.x[0] << ", " << result.x[1] << "), equality residual = " << c[0]);
-    CHECK(result.status == solver_status::xtol_reached);
+    CHECK(result.status == solver_status::objective_stalled);
     CHECK(std::abs(c[0]) <= opts.feasibility_tolerance);
     CHECK(result.constraint_violation == std::abs(c[0]));
     CHECK(std::isnan(result.gradient_norm));

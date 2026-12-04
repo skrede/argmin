@@ -77,7 +77,8 @@ void bind_lbfgsb_solver(nb::module_& m)
            std::optional<double> constraint_tolerance,
            std::optional<double> gradient_threshold,
            std::optional<double> objective_threshold, std::optional<double> step_threshold,
-           std::optional<double> stall_threshold, std::optional<int> stall_window)
+           std::optional<double> stall_threshold, std::optional<int> stall_window,
+           std::optional<double> acceptable_stationarity)
         {
             check_positive_dimension(static_cast<int>(x0.size()), "x0");
             check_all_finite(x0, "x0");
@@ -87,7 +88,7 @@ void bind_lbfgsb_solver(nb::module_& m)
             const driver_options opts =
                 configure({max_iterations, feasibility_tolerance, constraint_tolerance,
                            gradient_threshold, objective_threshold, step_threshold,
-                           stall_threshold, stall_window});
+                           stall_threshold, stall_window, acceptable_stationarity});
 
             callback_set calls;
             calls.objective = std::move(objective);
@@ -113,7 +114,8 @@ void bind_lbfgsb_solver(nb::module_& m)
         nb::arg("gradient_threshold") = nb::none(),
         nb::arg("objective_threshold") = nb::none(),
         nb::arg("step_threshold") = nb::none(), nb::arg("stall_threshold") = nb::none(),
-        nb::arg("stall_window") = nb::none());
+        nb::arg("stall_window") = nb::none(),
+        nb::arg("acceptable_stationarity") = nb::none());
     def_solver_methods(cls, "LbfgsbSolver");
 }
 

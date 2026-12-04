@@ -50,6 +50,7 @@ void bind_driver_options(nb::module_& m)
         .def_ro("max_iterations", &driver_options::max_iterations)
         .def_ro("constraint_tolerance", &driver_options::constraint_tolerance)
         .def_ro("feasibility_tolerance", &driver_options::feasibility_tolerance)
+        .def_ro("acceptable_stationarity", &driver_options::acceptable_stationarity)
         .def_prop_ro("gradient_threshold",
                      [](const driver_options& opts)
                      { return criterion_of<gradient_tolerance_criterion<>>(opts).threshold; })

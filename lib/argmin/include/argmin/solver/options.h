@@ -50,6 +50,8 @@ struct solver_options
     //            (nlopt/src/api/nlopt.c); N&W 2e Definition 12.1
     //            (primal feasibility).
     scalar_type feasibility_tolerance{convergence_defaults<scalar_type>::feasibility_tolerance};
+    // The first-order level a stalled or xtol_reached claim must meet, independent of the gradient threshold.
+    scalar_type acceptable_stationarity{convergence_defaults<scalar_type>::acceptable_stationarity};
     Convergence convergence{};
 
     // A caller who sets constraint_tolerance expects the claims and the returned iterate to honor it, so it takes

@@ -33,9 +33,10 @@ namespace
 constexpr std::uint32_t max_iterations = 2000;
 constexpr std::uint64_t seed = 42;
 
-// ISRES reports xtol_reached on its own sigma-collapse stop; stalled is the harness step criterion,
-// firing once the surviving population's mean step size falls below its threshold.
-constexpr std::array accepted_statuses{solver_status::xtol_reached, solver_status::stalled};
+// ISRES reports no first-order measure, so neither of its stops is a claim: its own sigma collapse ends
+// objective_stalled, and the harness stall criterion is rejected, so a variant without the collapse stop runs on to
+// max_iterations.
+constexpr std::array accepted_statuses{solver_status::objective_stalled, solver_status::max_iterations};
 
 bool accepted(solver_status status)
 {
@@ -74,6 +75,7 @@ void check_tracks_double()
     const auto result_d = drive<Policy<double, Problem<double>::problem_dimension>>(problem_d);
     const auto result_f = drive<Policy<float, Problem<float>::problem_dimension>>(problem_f);
 
+    CAPTURE(static_cast<int>(result_d.status), static_cast<int>(result_f.status), result_d.iterations, result_f.iterations);
     REQUIRE(accepted(result_d.status));
     REQUIRE(accepted(result_f.status));
     CHECK(tracks(result_f.x, result_d.x, k_stochastic));

@@ -28,8 +28,9 @@ struct line
     double value(const Eigen::VectorXd& x) const { return x(0); }
 };
 
-// Step 1 lowers the objective by leaning on a violation inside the default 1e-6 tolerance; step 2 is
-// exactly feasible at a higher objective and either reports `final_status` or trips the step criterion.
+// Step 1 lowers the objective by leaning on a violation inside the default 1e-6 tolerance; step 2 is exactly feasible
+// at a higher objective, within the acceptable first-order level, and either reports `final_status` or trips the step
+// criterion.
 struct leaning_then_final_policy
 {
     using scalar_type = double;
@@ -54,7 +55,7 @@ struct leaning_then_final_policy
         s.x(0) = s.step_count == 1 ? 1.0 : 2.0;
         if(s.step_count == 1)
             return step_result<double>{.objective_value = 1.0, .gradient_norm = 1.0, .step_size = 1.0, .constraint_violation = 5e-7, .x_norm = 1.0};
-        return step_result<double>{.objective_value = 2.0, .gradient_norm = 1.0, .step_size = 0.0, .constraint_violation = 0.0, .x_norm = 2.0, .policy_status = final_status};
+        return step_result<double>{.objective_value = 2.0, .gradient_norm = 1.0, .step_size = 0.0, .constraint_violation = 0.0, .x_norm = 2.0, .kkt_residual = 5e-4, .policy_status = final_status};
     }
 
     solver_status reset(state_type& s, const Eigen::VectorXd& x0)

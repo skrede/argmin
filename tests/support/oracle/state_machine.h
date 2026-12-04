@@ -41,7 +41,7 @@ inline bool resumes(solver_status status)
 inline bool is_claim(solver_status status)
 {
     const claim claimed = claim_of(status);
-    return claimed == claim::optimality || claimed == claim::ftol_optimality || claimed == claim::feasibility;
+    return claimed == claim::optimality || claimed == claim::ftol_optimality || claimed == claim::acceptable_optimality;
 }
 
 template <typename Solver>

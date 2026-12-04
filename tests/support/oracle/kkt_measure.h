@@ -18,13 +18,15 @@ namespace argmin::oracle
 template <typename Scalar>
 struct tolerances
 {
-    tolerances(Scalar stationarity_tol, Scalar feasibility_tol, Scalar ftol_stationarity_tol)
-        : feasibility(feasibility_tol)
+    tolerances(Scalar stationarity_tol, Scalar feasibility_tol, Scalar ftol_stationarity_tol, Scalar acceptable_tol)
+        : acceptable(acceptable_tol)
+        , feasibility(feasibility_tol)
         , stationarity(stationarity_tol)
         , ftol_stationarity(ftol_stationarity_tol)
     {
     }
 
+    Scalar acceptable;
     Scalar feasibility;
     Scalar stationarity;
     Scalar ftol_stationarity;

@@ -41,14 +41,17 @@ void check_isres(const std::string& key, const Policy& policy, oracle::claim cap
     property::check_judged(key + " bound", property::rowless_bound_quadratic(), cases::seeded(policy, cases::stochastic_seed), cases::stochastic_options(), cap);
 }
 
-// Excluded claims, held to feasibility on generated boxes: the converged and ftol_reached statuses of these
-// variants come from the sampling scale rather than stationarity, and the oracle rejects them there.
+// Excluded claims on generated boxes: the converged and ftol_reached statuses of these variants come from the
+// sampling scale rather than stationarity, and the oracle rejects them there. Each is held to the acceptable level,
+// except a variant whose claim is not near-stationary either, which is held to feasibility.
 // - cmaes_repair_l2_penalty: converged at 1.2 times the stationarity limit, the step-size proxy straddling it.
-// - cmaes_no_repair_adaptive_penalty: converged at a non-stationary point of the box.
+// - cmaes_no_repair_adaptive_penalty: converged at a non-stationary point of the box (stationarity 0.088), so
+//   feasibility only.
 // - isres_nlopt_faithful, isres_original_argmin: converged at 1.3 and 13 times the stationarity limit.
 // - isres_runarsson_yao_paper: ftol_reached just past the complementarity limit.
 constexpr oracle::claim full_claim = oracle::claim::optimality;
-constexpr oracle::claim feasibility_only = oracle::claim::feasibility;
+constexpr oracle::claim acceptable_only = oracle::claim::acceptable_optimality;
+constexpr oracle::claim feasibility_only = oracle::claim::none;
 
 }
 
@@ -68,7 +71,7 @@ TEST_CASE("the oracle accepts COBYLA on generated quadratics", "[property]")
 
 TEST_CASE("the oracle accepts CMA-ES with a fixed seed on generated quadratics", "[property]")
 {
-    check_cmaes("cmaes_repair_l2_penalty", alternative::cmaes::repair_l2_penalty_policy<>{}, feasibility_only);
+    check_cmaes("cmaes_repair_l2_penalty", alternative::cmaes::repair_l2_penalty_policy<>{}, acceptable_only);
     check_cmaes("cmaes_pwq_reparameterization", alternative::cmaes::pwq_reparameterization_policy<>{}, full_claim);
     check_cmaes("cmaes_no_repair_adaptive_penalty", alternative::cmaes::no_repair_adaptive_penalty_policy<>{}, feasibility_only);
     check_cmaes("restarting_cmaes", restarting_policy<cmaes_policy<>>{}, full_claim);
@@ -76,7 +79,7 @@ TEST_CASE("the oracle accepts CMA-ES with a fixed seed on generated quadratics",
 
 TEST_CASE("the oracle accepts ISRES with a fixed seed on generated boxes", "[property]")
 {
-    check_isres("isres_nlopt_faithful", alternative::isres::nlopt_faithful_policy<>{}, feasibility_only);
-    check_isres("isres_original_argmin", alternative::isres::original_argmin_policy<>{}, feasibility_only);
-    check_isres("isres_runarsson_yao_paper", alternative::isres::runarsson_yao_paper_policy<>{}, feasibility_only);
+    check_isres("isres_nlopt_faithful", alternative::isres::nlopt_faithful_policy<>{}, acceptable_only);
+    check_isres("isres_original_argmin", alternative::isres::original_argmin_policy<>{}, acceptable_only);
+    check_isres("isres_runarsson_yao_paper", alternative::isres::runarsson_yao_paper_policy<>{}, acceptable_only);
 }

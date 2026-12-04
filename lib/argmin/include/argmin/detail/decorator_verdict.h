@@ -29,14 +29,16 @@ namespace argmin::detail
 
 // A decorator judges each member run as a solve of the inner policy alone is judged: by the inner policy's own status,
 // else by its own copy of the solve's convergence settings under the inner policy's hints, both admitted at the
-// tolerance in force. A member whose objective improves on none of its earlier steps for the stagnation limit stalls.
-// The copy is the caller's object when it is default_convergence of this scalar, a default one otherwise.
+// tolerance and acceptable level in force. A member whose objective improves on none of its earlier steps for the
+// stagnation limit stalls. The copy is the caller's object when it is default_convergence of this scalar, a default
+// one otherwise.
 template <typename Scalar>
 class member_judge
 {
 public:
     member_judge()
         : m_tolerance{convergence_defaults<Scalar>::feasibility_tolerance}
+        , m_acceptable{convergence_defaults<Scalar>::acceptable_stationarity}
         , m_best_objective{std::numeric_limits<Scalar>::infinity()}
         , m_iteration{0}
         , m_stagnation{0}
@@ -47,6 +49,7 @@ public:
     template <typename Convergence, typename Inner>
     member_judge(const solver_options<Convergence>& opts, const Inner& inner, std::uint32_t stagnation_limit)
         : m_tolerance{static_cast<Scalar>(opts.feasibility_tolerance_in_force())}
+        , m_acceptable{static_cast<Scalar>(opts.acceptable_stationarity)}
         , m_best_objective{std::numeric_limits<Scalar>::infinity()}
         , m_iteration{0}
         , m_stagnation{0}
@@ -60,7 +63,7 @@ public:
 
     solver_status judge(const step_result<Scalar>& r)
     {
-        const solver_status verdict = resolve_step_status(r, m_convergence, ++m_iteration, m_tolerance);
+        const solver_status verdict = resolve_step_status(r, m_convergence, ++m_iteration, m_tolerance, m_acceptable);
         if(verdict != solver_status::running)
             return verdict;
         if(r.objective_value < m_best_objective)
@@ -70,7 +73,7 @@ public:
         }
         else
             ++m_stagnation;
-        return m_stagnation < m_stagnation_limit ? solver_status::running : admit_policy_status(solver_status::stalled, r, m_tolerance);
+        return m_stagnation < m_stagnation_limit ? solver_status::running : admit_policy_status(solver_status::stalled, r, m_tolerance, m_acceptable);
     }
 
     void restart()
@@ -85,6 +88,7 @@ public:
 
 private:
     Scalar m_tolerance;
+    Scalar m_acceptable;
     Scalar m_best_objective;
     std::uint32_t m_iteration;
     std::uint32_t m_stagnation;

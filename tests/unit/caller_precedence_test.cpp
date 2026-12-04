@@ -26,6 +26,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <limits>
 #include <cstdint>
 #include <optional>
 
@@ -52,13 +53,15 @@ step_budget_solver<Policy, 4, hs076<>> with_policy_options(const hs076<>& proble
     return {Policy{}, problem, x0, opts, typename Policy::options_type{}};
 }
 
-// A threshold no metric change can reach fires the stall test at the first iteration the window allows.
+// A threshold no metric change can reach fires the stall test at the first iteration the window allows, and an open
+// acceptable level lets that stall end the solve far from stationarity.
 solver_options<> stalling_at(std::uint32_t max_iterations)
 {
     solver_options<> opts;
     opts.max_iterations = max_iterations;
     opts.set_gradient_threshold(1e-30);
     opts.set_stall_threshold(1e100);
+    opts.acceptable_stationarity = std::numeric_limits<double>::infinity();
     return opts;
 }
 }
@@ -117,6 +120,16 @@ TEST_CASE("the stall window in force decides the stalling iteration on both path
     CHECK(lbfgsb_hinting(problem, 9, unset).solve().iterations == 9);
     CHECK(lbfgsb_hinting(problem, 9, unset).solve(unset).iterations == 9);
     CHECK(stored.status() == solver_status::stalled);
+}
+
+TEST_CASE("a stall far from stationarity is no claim at the default acceptable level on both paths", "[precedence]")
+{
+    const rosenbrock<double, 2> problem{};
+    solver_options<> caller = stalling_at(100);
+    caller.set_stall_window(7);
+    caller.acceptable_stationarity = convergence_defaults<double>::acceptable_stationarity;
+    CHECK(lbfgsb_hinting(problem, 9, caller).solve().iterations > 7);
+    CHECK(lbfgsb_hinting(problem, 9, caller).solve(caller).iterations > 7);
 }
 
 TEST_CASE("the stall threshold in force decides whether a moving-asymptote solve stalls on both paths", "[precedence]")

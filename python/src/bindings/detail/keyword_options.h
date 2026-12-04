@@ -34,6 +34,7 @@ struct driver_keywords
     std::optional<double> step_threshold{};
     std::optional<double> stall_threshold{};
     std::optional<int> stall_window{};
+    std::optional<double> acceptable_stationarity{};
 };
 
 // A bare cast would wrap an out-of-range Python integer into a different,
@@ -88,6 +89,11 @@ inline solver_options<> configure(const driver_keywords& keywords)
     if(keywords.stall_window)
         opts.set_stall_window(positive_count<std::uint16_t>(*keywords.stall_window,
                                                             "stall_window"));
+    if(keywords.acceptable_stationarity)
+    {
+        check_non_negative(*keywords.acceptable_stationarity, "acceptable_stationarity");
+        opts.acceptable_stationarity = *keywords.acceptable_stationarity;
+    }
     return opts;
 }
 

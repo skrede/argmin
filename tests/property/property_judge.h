@@ -42,7 +42,7 @@ void log_result(const Result& result, const oracle::verdict<double>& v)
 }
 
 // Every status is judged, so a status that makes no claim passes and a false claim fails. A cap holds a
-// stronger claim to a weaker one; the suites name each cap they pass and why.
+// stronger claim to a weaker one, and a cap of none still to feasibility; the suites name each cap they pass and why.
 template <typename Policy, typename Problem>
 void judge_solve(const Policy& policy, const Problem& problem, const solver_options<>& options, oracle::claim cap = oracle::claim::optimality)
 {
@@ -55,7 +55,12 @@ void judge_solve(const Policy& policy, const Problem& problem, const solver_opti
     log_result(result, v);
     RC_ASSERT(result.x.size() == static_cast<Eigen::Index>(problem.dimension()));
     RC_ASSERT(result.x.allFinite());
-    RC_ASSERT((held == v.claimed ? v.failing : oracle::claim_failure(held, v.legs, tol)) == std::string());
+    if(held == v.claimed)
+        RC_ASSERT(v.failing == std::string());
+    else if(held == oracle::claim::none)
+        RC_ASSERT(oracle::feasibility_failure(v.legs, tol.feasibility) == std::string());
+    else
+        RC_ASSERT(oracle::claim_failure(held, v.legs, tol) == std::string());
 }
 
 template <typename Generator, typename Policy>

@@ -301,7 +301,7 @@ auto run_argmin_solver(std::string_view solver_name,
 
             final_obj = f_current;
 
-            const solver_status resolved = argmin::detail::resolve_step_status(sr, opts.convergence, static_cast<std::uint32_t>(i + 1), feasibility_tolerance);
+            const solver_status resolved = argmin::detail::resolve_step_status(sr, opts.convergence, static_cast<std::uint32_t>(i + 1), feasibility_tolerance, opts.acceptable_stationarity);
             if(resolved != solver_status::running)
             {
                 final_status = resolved;
