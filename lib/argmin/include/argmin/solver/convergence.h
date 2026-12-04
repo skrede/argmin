@@ -123,10 +123,10 @@ struct step_tolerance_criterion
     // restoration exhaustion) is not a stall: it is an algorithmic
     // signal that the policy needs more iterations, not fewer.
     //
-    // A small step at an infeasible iterate makes no claim either (an SQP
-    // merit function can have local minima at infeasible points, N&W 2e
-    // Section 18.3): the solve loop admits the stall only where the
-    // violation is within the solve's feasibility tolerance.
+    // A small step at an infeasible iterate (an SQP merit function can have
+    // local minima there, N&W 2e Section 18.3) or far from stationarity
+    // makes no claim: the solve loop admits the stall only within the
+    // feasibility tolerance and the acceptable_stationarity level.
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
     {
@@ -188,8 +188,8 @@ struct step_tolerance_rel_criterion
     using scalar_type = S;
     std::optional<S> threshold{};
 
-    // Null steps are exempt, and a claim at an infeasible iterate is
-    // dropped by the solve loop, as for step_tolerance_criterion.
+    // Null steps are exempt, and the solve loop admits a claim as for
+    // step_tolerance_criterion.
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
     {

@@ -75,8 +75,9 @@ void start_best_evaluated(State& s, const Points& points, const Values& values)
     keep_best_evaluated(s, points, values);
 }
 
-// A collapsed population has stopped moving, which certifies the record only as a point within the feasibility
-// tolerance: an evolution strategy holds no gradient or multiplier estimate to certify optimality with.
+// A collapsed population has stopped moving. The step reports xtol_reached for a record within the feasibility
+// tolerance, but an evolution strategy reports no first-order measure, so the solve never admits that claim and ends
+// objective_stalled either way.
 template <typename Scalar>
 std::optional<solver_status> collapse_status(bool collapsed, const best_evaluated<Scalar>& record)
 {

@@ -41,7 +41,7 @@ solver_options<step_only<S>> step_only_options(S constraint_tolerance)
 
 }
 
-TEMPLATE_TEST_CASE("a feasibility claim requires feasibility within the tolerance in force", "[solver][convergence]", double, float)
+TEMPLATE_TEST_CASE("a small-step claim within the acceptable level requires feasibility within the tolerance in force", "[solver][convergence]", double, float)
 {
     using S = TestType;
 
@@ -85,7 +85,7 @@ TEMPLATE_TEST_CASE("a feasibility claim requires feasibility within the toleranc
         CHECK(result.iterations == 3);
     }
 
-    SECTION("a policy-reported feasibility claim at an infeasible iterate ends the solve without the claim")
+    SECTION("a policy-reported small-step claim at an infeasible iterate ends the solve without the claim")
     {
         for(const solver_status claimed : {solver_status::stalled, solver_status::xtol_reached})
         {
@@ -103,7 +103,7 @@ TEMPLATE_TEST_CASE("a feasibility claim requires feasibility within the toleranc
         CHECK(solver.status() == solver_status::objective_stalled);
     }
 
-    SECTION("a policy-reported feasibility claim within the tolerance stands")
+    SECTION("a policy-reported small-step claim within the tolerance stands")
     {
         auto solver = make_solver<S>({scripted_step<S>{feas_tol<S> / S(2), acceptable_kkt<S>, solver_status::xtol_reached}, feasible<S>});
         CHECK(solver.solve().status == solver_status::xtol_reached);

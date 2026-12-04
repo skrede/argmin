@@ -83,8 +83,10 @@ Policies available at HEAD, grouped by problem class:
   first-order stop or its budget; a policy's own small-step stop outside it
   ends the solve with `objective_stalled`. The caller's options decide the
   level on every path, including `step_n()`, `step()` and the restarting and
-  multistart decorators. ISRES reports no first-order measure, so a collapsed
-  population now ends `objective_stalled`; COBYLA's trust-radius stop at a
+  multistart decorators. In Python every nonlinear solver takes an
+  `acceptable_stationarity` keyword, and `SolverOptions.acceptable_stationarity`
+  reports the level in force. ISRES reports no first-order measure, so a
+  collapsed population now ends `objective_stalled`; COBYLA's trust-radius stop at a
   constrained optimum whose objective gradient is not small (hs071, hs076, or
   a minimizer on a box corner) ends `objective_stalled` too.
 - Breaking: `stepper::converged()` is true only for a status that claims the
