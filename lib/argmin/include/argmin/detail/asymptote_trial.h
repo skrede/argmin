@@ -91,8 +91,8 @@ bool contract_asymptotes(State& s, Scalar factor, Scalar min_fraction)
     return moved;
 }
 
-// The step reported at the iterate the state holds; the KKT residual is N&W 2e Definition 12.1 with eq. 12.34, the
-// dual multipliers serving as the inequality multipliers with no sign flip.
+// The step reported at the iterate the state holds; the KKT residual is N&W 2e Definition 12.1 with the Lagrangian
+// gradient projected onto the box (Section 16.7), the dual multipliers serving as the inequality multipliers.
 template <typename Scalar, typename State>
 step_result<Scalar> asymptote_step(const State& s, Scalar f_old, Scalar step_size)
 {
@@ -100,7 +100,7 @@ step_result<Scalar> asymptote_step(const State& s, Scalar f_old, Scalar step_siz
     const Eigen::Matrix<Scalar, 0, N> J_eq_empty(0, s.x.size());
     const Eigen::Vector<Scalar, 0> lambda_eq_empty;
     const Eigen::Vector<Scalar, 0> c_eq_empty;
-    const Scalar kkt = kkt_residual<Scalar, N, 0, State::M>(s.g, J_eq_empty, s.J_ineq, lambda_eq_empty, s.y_dual, c_eq_empty, s.c_ineq);
+    const Scalar kkt = kkt_residual<Scalar, N, 0, State::M>(s.g, J_eq_empty, s.J_ineq, lambda_eq_empty, s.y_dual, c_eq_empty, s.c_ineq, s.x, s.lower, s.upper);
     return step_result<Scalar>{
         .objective_value = s.f,
         .gradient_norm = s.g.norm(),

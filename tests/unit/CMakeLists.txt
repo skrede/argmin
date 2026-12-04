@@ -63,6 +63,7 @@ add_executable(argmin_unit_tests
     optimality_claim_test.cpp
     feasibility_claim_test.cpp
     box_claim_test.cpp
+    box_residual_claim_test.cpp
     trust_region_roundoff_test.cpp
     trust_region_box_start_test.cpp
     stepper_test.cpp

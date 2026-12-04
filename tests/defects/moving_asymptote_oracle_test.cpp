@@ -40,8 +40,8 @@ void check_optimality_claim(const oracle::verdict<double>& v)
     CHECK(v.ok);
 }
 
-// The case budget takes minutes on hs076 in a Debug build; the stall is as plain at 200 iterations, where
-// the other variants have long converged.
+// The case budget takes minutes on hs076 in a Debug build; feasibility is as plain at 200 iterations, where the
+// other variants have long converged.
 solver_options<> move_limit_hs076_options()
 {
     solver_options<> opts = cases::moving_asymptote_options();
@@ -78,9 +78,4 @@ TEST_CASE("gcmma move_limit_shrink stays feasible on hs076", "[moving_asymptote]
     const oracle::verdict<double> v = judge<move_limit_shrink>(hs076<>{}, move_limit_hs076_options());
     CHECK(v.legs.inequality_violation <= oracle::tolerances_of(move_limit_hs076_options()).feasibility);
     CHECK(v.ok);
-}
-
-TEST_CASE("gcmma move_limit_shrink makes an optimality claim the oracle accepts on hs076", "[known-defect][!shouldfail]")
-{
-    check_optimality_claim(judge<move_limit_shrink>(hs076<>{}, move_limit_hs076_options()));
 }

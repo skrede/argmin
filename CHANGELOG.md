@@ -110,8 +110,10 @@ Policies available at HEAD, grouped by problem class:
   `converged`.
 - `nw_sqp`, `filter_nw_sqp`, `filter_slsqp` and `kraft_slsqp` measure
   stationarity, including the reported `gradient_norm`, on the box-projected
-  Lagrangian gradient. A minimizer on a bound now ends `converged` instead of
-  `stalled` or `max_iterations`.
+  Lagrangian gradient; `augmented_lagrangian`, `mma`, `ccsa_quadratic` and the
+  `gcmma` variants measure their KKT residual on it. A minimizer on a bound now
+  ends `converged` instead of `stalled` or `max_iterations`, as the
+  moving-asymptote solvers do on hs076.
 - The multiplier estimate of `nw_sqp`, `filter_nw_sqp`, `filter_slsqp`,
   `tr_sqp` and `filter_trsqp` treats a coordinate on its bound as a working-set
   row. A KKT point where a bound and general constraint rows are both active

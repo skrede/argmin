@@ -173,7 +173,7 @@ TEST_CASE("mma reports a bound-aware KKT residual at the hs044 optimum", "[known
     CHECK(hs044_termination<mma_policy<double, 4>>().kkt <= 1e-6);
 }
 
-TEST_CASE("ccsa_quadratic reports a bound-aware KKT residual at the hs044 optimum", "[known-defect][!shouldfail]")
+TEST_CASE("ccsa_quadratic reports a bound-aware KKT residual at the hs044 optimum", "[moving_asymptote]")
 {
     CHECK(hs044_termination<ccsa_quadratic_policy<double, 4>>().kkt <= 1e-6);
 }
