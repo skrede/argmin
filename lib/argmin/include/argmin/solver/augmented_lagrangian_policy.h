@@ -693,7 +693,7 @@ struct augmented_lagrangian_policy
                                     && *s.mu_at_last_inner_solve != s.mu;
             const bool warm_start = warm_start_requested && !mu_changed;
             if(!ctx.inner_solver.has_value())
-                ctx.inner_solver.emplace(*ctx.sub_storage, s.x, inner_opts);
+                ctx.inner_solver.emplace(*ctx.sub_storage, s.x, inner_opts, detail::rebound_options<typename state_type<P>::rebound_inner::options_type>(s.opts.inner_opts));
             else if(warm_start)
                 ctx.inner_solver->reset(s.x);
             else

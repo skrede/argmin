@@ -75,6 +75,22 @@ template <typename Policy, typename Problem>
 using resolve_state_t =
     typename decltype(resolve_state_tag<Policy, Problem>())::type;
 
+// A policy's options rebound to another compile-time dimension N. options_type carries no N-dependent member, so the
+// two aggregates are layout-identical though distinct nested types, and a trivially-copyable relocation is exact.
+template <typename Dst, typename Src>
+Dst rebound_options(const Src& src)
+{
+    if constexpr(std::is_same_v<Dst, Src>)
+        return src;
+    else
+    {
+        static_assert(std::is_trivially_copyable_v<Dst> && std::is_trivially_copyable_v<Src> && sizeof(Dst) == sizeof(Src),
+                      "rebind must carry the configured policy options across the dimension change: the source and "
+                      "rebound option aggregates must be layout-identical trivially-copyable types");
+        return std::bit_cast<Dst>(src);
+    }
+}
+
 // Shared step/binding/convergence engine for every driver facade.
 // solver_core owns the wrapped policy instance, its resolved state, the
 // problem binding, the iteration/evaluation counters, the stored convergence
@@ -151,32 +167,6 @@ public:
         }
     }
 
-    // Copy a source policy's options into the rebound policy's options. The
-    // CTAD rebind changes only the compile-time dimension N; options_type
-    // carries no N-dependent members, so the source and rebound option
-    // aggregates are structurally identical though distinct C++ types (each
-    // is a nested type of a different Policy specialization). Their field
-    // layout is therefore identical and a trivially-copyable relocation is
-    // exact. When the types coincide (no dimension change) this degrades to
-    // a plain assignment.
-    template <typename Dst, typename Src>
-    static void assign_rebound_options(Dst& dst, const Src& src)
-    {
-        if constexpr(std::is_same_v<Dst, Src>)
-            dst = src;
-        else
-        {
-            static_assert(std::is_trivially_copyable_v<Dst>
-                          && std::is_trivially_copyable_v<Src>
-                          && sizeof(Dst) == sizeof(Src),
-                          "rebind must carry the configured policy options "
-                          "across the dimension change: the source and "
-                          "rebound option aggregates must be layout-identical "
-                          "trivially-copyable types");
-            dst = std::bit_cast<Dst>(src);
-        }
-    }
-
     // Build the rebound policy for the converting CTAD constructors,
     // preserving the caller's configured options instead of silently
     // default-constructing them away. Accepts both lvalue and rvalue source
@@ -186,7 +176,7 @@ public:
     {
         Policy p{};
         if constexpr(has_options_type<Policy>)
-            assign_rebound_options(p.options, orig.options);
+            p.options = rebound_options<typename Policy::options_type>(orig.options);
         return p;
     }
 

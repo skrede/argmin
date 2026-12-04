@@ -290,6 +290,10 @@ Policies available at HEAD, grouped by problem class:
   tenfold without evaluating a trial and end with `inner_solve_failed` when the
   last inner iteration's dual fails. The `move_limit_shrink` variant is
   unchanged.
+- `augmented_lagrangian` builds its inner solver with
+  `options_type::inner_opts`. It never passed them on, so inner policy options
+  such as L-BFGS-B's line-search budget or line-search type had no effect.
+  With the default options the results are unchanged.
 - `cobyla` no longer evaluates a step its trust-region linear program failed to
   produce. It reduces the trust radius instead, and a failure at the final
   radius ends the solve with `inner_solve_failed`. On a problem scaled by

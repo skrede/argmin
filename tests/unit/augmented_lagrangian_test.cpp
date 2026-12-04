@@ -530,3 +530,19 @@ TEST_CASE("augmented lagrangian bounds inner work per step",
     CHECK(saw_partial);
     CHECK(max_advance == chunk);
 }
+
+// An inner L-BFGS-B line search with no evaluation budget rejects every step, so an inner solver given these options
+// never leaves the start.
+TEST_CASE("augmented lagrangian passes its inner options to the inner solver", "[augmented_lagrangian]")
+{
+    const hs028 problem;
+    const auto x0 = problem.initial_point();
+    solver_options opts;
+    opts.max_iterations = 50;
+    augmented_lagrangian_policy<lbfgsb_policy<>> policy;
+    policy.options.inner_opts.line_search.max_iterations = 0;
+    step_budget_solver solver{policy, problem, x0, opts};
+    const auto result = solver.solve(opts);
+    CHECK(result.x == x0);
+    CHECK(result.objective_value == problem.value(x0));
+}
