@@ -280,6 +280,16 @@ Policies available at HEAD, grouped by problem class:
   on a later null step or reach `max_iterations`. Its multipliers were
   re-estimated only every fifth accepted step; on hs076 it reported
   `roundoff_limited` at the optimum and now reports `converged`.
+- `mma`, `ccsa_quadratic`, `gcmma` and the `raa_augmented` variant take the
+  subproblem point of a dual solve that stopped on its step size or its
+  iteration cap only when the dual's projected KKT residual is within
+  sqrt(eps) of max(1, |f|, ||c||_inf) at the iterate. They took it from any
+  dual exit, so a dual left far from its solution, for example by a failing
+  line search, could produce the trial. On a failed dual `mma` ends with
+  `inner_solve_failed`; the conservative variants grow their approximation
+  tenfold without evaluating a trial and end with `inner_solve_failed` when the
+  last inner iteration's dual fails. The `move_limit_shrink` variant is
+  unchanged.
 - `cobyla` no longer evaluates a step its trust-region linear program failed to
   produce. It reduces the trust radius instead, and a failure at the final
   radius ends the solve with `inner_solve_failed`. On a problem scaled by

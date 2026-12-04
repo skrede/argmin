@@ -388,16 +388,7 @@ struct move_limit_shrink_policy
                     ds.emplace(dp.init(dual_prob, s.y_dual, dopts));
                 else
                     dp.reset_clear(*ds, s.y_dual);
-                for(int k = 0; k < 100; ++k)
-                {
-                    auto dsr = dp.step(*ds);
-                    // Terminate on the projected KKT residual (the box-constrained dual's stationarity measure), not the raw
-                    // gradient norm: at a dual solution with an inactive constraint (y_i = 0) the raw component stays bounded
-                    // away from zero and the loop would run to its cap.
-                    if(dsr.kkt_residual.value_or(dsr.gradient_norm) < mma_defaults<Scalar>::dual_gradient_threshold
-                       || dsr.step_size < mma_defaults<Scalar>::dual_step_threshold)
-                        break;
-                }
+                static_cast<void>(detail::solve_dual<Scalar>(dp, *ds));
                 s.y_dual = ds->x;
                 (void)dual_prob.value(s.y_dual);
                 x_trial = dual_prob.x_primal;

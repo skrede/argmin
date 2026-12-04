@@ -430,18 +430,9 @@ struct mma_policy
             dp.options.line_search.relative_value_noise = mma_defaults<Scalar>::dual_value_noise;
             const auto dopts = detail::dual_solve_options<Scalar>();
             auto ds = dp.init(dual_prob, s.y_dual, dopts);
-            for(int k = 0; k < 100; ++k)
-            {
-                auto dsr = dp.step(ds);
-                // Terminate on the projected KKT residual (the box-
-                // constrained dual's stationarity measure), not the raw
-                // gradient norm: at a dual solution with an inactive
-                // constraint (y_i = 0) the raw component stays bounded
-                // away from zero and the loop would run to its cap.
-                if(dsr.kkt_residual.value_or(dsr.gradient_norm) < mma_defaults<Scalar>::dual_gradient_threshold
-                   || dsr.step_size < mma_defaults<Scalar>::dual_step_threshold)
-                    break;
-            }
+            // Plain MMA has no conservativity loop to retry a failed dual in, so the solve ends on it.
+            if(!detail::dual_solved(detail::solve_dual<Scalar>(dp, ds), s.f, s.c_ineq))
+                return detail::asymptote_null_step<Scalar>(s, solver_status::inner_solve_failed);
             s.y_dual = ds.x;
             (void)dual_prob.value(s.y_dual);
             x_trial = dual_prob.x_primal;

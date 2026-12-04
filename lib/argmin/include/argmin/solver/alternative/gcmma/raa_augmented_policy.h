@@ -405,15 +405,15 @@ struct raa_augmented_policy
                     ds.emplace(dp.init(dual_prob, s.y_dual, dopts));
                 else
                     dp.reset_clear(*ds, s.y_dual);
-                for(int k = 0; k < 100; ++k)
+                if(!detail::dual_solved(detail::solve_dual<Scalar>(dp, *ds), s.f, s.c_ineq))
                 {
-                    auto dsr = dp.step(*ds);
-                    // Terminate on the projected KKT residual (the box-constrained dual's stationarity measure), not the raw
-                    // gradient norm: at a dual solution with an inactive constraint (y_i = 0) the raw component stays bounded
-                    // away from zero and the loop would run to its cap.
-                    if(dsr.kkt_residual.value_or(dsr.gradient_norm) < mma_defaults<Scalar>::dual_gradient_threshold
-                       || dsr.step_size < mma_defaults<Scalar>::dual_step_threshold)
-                        break;
+                    // A failed dual grows the approximation as a non-conservative trial at the formula's 10x cap, with no trial
+                    // to evaluate; on the last inner iteration nothing is left to retry.
+                    if(inner + 1 == max_inner)
+                        return detail::asymptote_null_step<Scalar>(s, solver_status::inner_solve_failed);
+                    s.raa_obj *= Scalar(10);
+                    s.raa_con *= Scalar(10);
+                    continue;
                 }
                 s.y_dual = ds->x;
                 (void)dual_prob.value(s.y_dual);

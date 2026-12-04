@@ -7,6 +7,8 @@
 #include "argmin/solver/step_budget_solver.h"
 #include "argmin/solver/ccsa_quadratic_policy.h"
 
+#include "argmin/solver/alternative/gcmma/raa_augmented_policy.h"
+
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
 #include "argmin/result/solve_result.h"
@@ -43,11 +45,34 @@ struct failing_dual : lbfgsb_policy<S, M>
     }
 };
 
+// A dual solver that stops at once, its residual of one left unreduced.
+template <scalar S, int M>
+struct stopped_dual : lbfgsb_policy<S, M>
+{
+    template <typename State>
+    step_result<S> step(State&)
+    {
+        return step_result<S>{.kkt_residual = S(1)};
+    }
+};
+
 step_result<double> mma_step_on_failed_dual()
 {
     const hs044<> problem;
     step_budget_solver solver{mma_policy<double, 4, failing_dual>{}, problem, problem.initial_point(), solver_options<>{}};
     return solver.step();
+}
+
+// With every dual solve stopped short the conservativity loop has no trial to evaluate, so its last inner iteration
+// ends the solve.
+template <typename Policy>
+bool ends_without_a_trial_on_failed_duals()
+{
+    const hs044<> problem;
+    step_budget_solver solver{Policy{}, problem, problem.initial_point(), solver_options<>{}};
+    const std::uint32_t evaluations = solver.state().evaluations;
+    const step_result<double> r = solver.step();
+    return r.is_null_step && r.policy_status == solver_status::inner_solve_failed && solver.state().evaluations == evaluations && solver.state().x == problem.initial_point();
 }
 
 // s (x - 2)^2 on [0, 3] with 1 - x >= 0 from 0.5: the multiplier is 2 s.
@@ -101,10 +126,18 @@ TEST_CASE("a zero line-search budget leaves the mma dual unsolved on hs044", "[m
     CHECK(last_dual_kkt >= 1e-9);
 }
 
-TEST_CASE("mma does not commit the subproblem point of a failed dual solve", "[known-defect][!shouldfail]")
+TEST_CASE("mma does not commit the subproblem point of a failed dual solve", "[moving_asymptote]")
 {
     const step_result<double> r = mma_step_on_failed_dual();
-    CHECK((r.is_null_step || r.policy_status.has_value()));
+    CHECK(r.is_null_step);
+    CHECK(r.policy_status == solver_status::inner_solve_failed);
+}
+
+TEST_CASE("ccsa_quadratic, gcmma and raa_augmented end inner_solve_failed without a trial when every dual solve stops short", "[moving_asymptote]")
+{
+    CHECK(ends_without_a_trial_on_failed_duals<ccsa_quadratic_policy<double, 4, stopped_dual>>());
+    CHECK(ends_without_a_trial_on_failed_duals<gcmma_policy<double, 4, stopped_dual>>());
+    CHECK(ends_without_a_trial_on_failed_duals<alternative::gcmma::raa_augmented_policy<double, 4, stopped_dual>>());
 }
 
 TEST_CASE("mma, gcmma and ccsa_quadratic solve the unit-scaled bowl with an active row", "[moving_asymptote]")
