@@ -119,6 +119,13 @@ def test_the_documented_bounds_value_is_the_observed_behavior(documented, name):
     assert mismatches(documented, {name: observed_bounds(name)}) == {}
 
 
+@pytest.mark.parametrize("name", CONSTRAINED + DERIVATIVE_FREE)
+def test_the_constrained_solvers_claim_the_corner_as_documented(name):
+    result = getattr(argmin, name)(**solver_arguments(name)).solve()
+    assert np.allclose(result.x, UPPER, rtol=0.0, atol=1e-6)
+    assert result.status == argmin.SolverStatus.converged
+
+
 def test_a_documented_value_that_differs_from_the_behavior_is_reported():
     observed = {"TrSqpSolver": APPLIED}
     assert mismatches({"TrSqpSolver": REJECTED}, observed) == {

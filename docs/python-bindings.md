@@ -65,9 +65,9 @@ constrained solvers stop at that corner. The three SQP solvers report
 `converged`: the KKT residual they stop on projects the Lagrangian gradient
 onto the box, so it vanishes at a solution with an active bound.
 `CobylaSolver` reports `converged` there too: the gradient proxy its stop is
-judged on is its linear model of the objective's gradient projected onto the
-box, which vanishes at the corner. At an optimum with an active constraint row
-that proxy is not small, so its trust-radius stop there ends
+judged on is the gradient of its linear model of the objective, projected onto
+the box, which vanishes at the corner. At an optimum with an active constraint
+row that proxy is not small, so its trust-radius stop there ends
 `objective_stalled`, no claim.
 
 `CobylaSolver` rewrites the box into explicit constraints, and every point it
