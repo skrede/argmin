@@ -1,6 +1,8 @@
 #ifndef HPP_GUARD_ARGMIN_DETAIL_STATUS_CLAIM_H
 #define HPP_GUARD_ARGMIN_DETAIL_STATUS_CLAIM_H
 
+#include "argmin/detail/criteria_state.h"
+
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
 
@@ -74,14 +76,36 @@ constexpr solver_status admit_policy_status(solver_status status, const step_res
     return admit_claim(std::optional{status}, r, feas_tol, acceptable).value_or(solver_status::objective_stalled);
 }
 
+// A rejected small-step stop recurs while the iterate barely moves, and a solver with no other stop would run out its
+// budget, so as many consecutive rejections as the stall window end the solve without a claim, as Ipopt counts
+// consecutive iterations before its acceptable termination (acceptable_iter, Ipopt options reference, Termination).
+template <typename Scalar, typename Convergence>
+bool rejection_cap_reached(const Convergence& convergence, bool rejected)
+{
+    if constexpr(requires { convergence.rejected_small_steps_; })
+    {
+        convergence.rejected_small_steps_ = rejected ? convergence.rejected_small_steps_ + 1 : 0;
+        return rejected && convergence.rejected_small_steps_ >= stall_window_of<Scalar>(convergence);
+    }
+    else
+        return false;
+}
+
 // A policy-reported status takes precedence and skips the convergence policy, which is consulted once per step
 // because its windowed criteria advance on every call.
 template <typename Scalar, typename Convergence>
 solver_status resolve_step_status(const step_result<Scalar>& r, const Convergence& convergence, std::uint32_t iteration, Scalar feas_tol, Scalar acceptable)
 {
     if(r.policy_status)
+    {
+        rejection_cap_reached<Scalar>(convergence, false);
         return admit_policy_status(*r.policy_status, r, feas_tol, acceptable);
-    return admit_claim(convergence.check(r, iteration), r, feas_tol, acceptable).value_or(solver_status::running);
+    }
+    const std::optional<solver_status> stop = convergence.check(r, iteration);
+    const std::optional<solver_status> admitted = admit_claim(stop, r, feas_tol, acceptable);
+    if(rejection_cap_reached<Scalar>(convergence, stop && stops_on_small_step(*stop) && !admitted))
+        return solver_status::objective_stalled;
+    return admitted.value_or(solver_status::running);
 }
 
 }

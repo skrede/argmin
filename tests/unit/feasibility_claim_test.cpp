@@ -74,6 +74,7 @@ TEMPLATE_TEST_CASE("a small-step claim within the acceptable level requires feas
         CHECK(solver.solve().status == solver_status::max_iterations);
     }
 
+    // The stall fires from the second step on; the second refusal in a row reaches the window and ends the solve.
     SECTION("a stall of the objective at an infeasible iterate is no claim")
     {
         solver_options<convergence_policy<stall_tolerance_criterion<S>>> opts;
@@ -81,7 +82,7 @@ TEMPLATE_TEST_CASE("a small-step claim within the acceptable level requires feas
         opts.set_stall_window(2);
         auto solver = make_solver<S>({infeasible<S>, infeasible<S>}, opts);
         const auto result = solver.solve();
-        CHECK(result.status == solver_status::max_iterations);
+        CHECK(result.status == solver_status::objective_stalled);
         CHECK(result.iterations == 3);
     }
 

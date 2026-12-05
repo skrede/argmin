@@ -3,7 +3,10 @@
 
 #include "argmin/result/status.h"
 
+#include "argmin/options/convergence_defaults.h"
+
 #include <tuple>
+#include <cstdint>
 
 namespace argmin
 {
@@ -40,6 +43,24 @@ bool within_capacity(const Convergence& convergence)
         return std::apply([](const auto&... each) { return (criterion_within_capacity(each) && ...); }, convergence.criteria);
     else
         return true;
+}
+
+template <typename Criterion>
+void take_window(const Criterion& criterion, std::uint32_t& window)
+{
+    if constexpr(requires { criterion.window_in_force(); })
+        window = criterion.window_in_force();
+}
+
+// The stall window in force, read from the windowed criterion with the caller's setting over the policy's hint; the
+// library default for a convergence without one, which no hint reaches.
+template <typename Scalar, typename Convergence>
+std::uint32_t stall_window_of(const Convergence& convergence)
+{
+    std::uint32_t window = convergence_defaults<Scalar>::stall_window;
+    if constexpr(requires { convergence.criteria; })
+        std::apply([&](const auto&... each) { (take_window(each, window), ...); }, convergence.criteria);
+    return window;
 }
 
 // A caller's options object holds the history of whatever it last ran, so an explicit solve starts it fresh unless the

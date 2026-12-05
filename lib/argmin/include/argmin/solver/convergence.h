@@ -278,18 +278,16 @@ struct convergence_policy
     using scalar_type = typename std::tuple_element_t<0, std::tuple<Criteria...>>::scalar_type;
     std::tuple<Criteria...> criteria;
 
-    // Per-criterion statuses from the most recent check() call, exposed
-    // via last_check_results(). Kept public (not private) so the struct
-    // stays an aggregate for designated-initializer construction through
-    // solver_options<>. Mutable because check() is const.
+    // Public so the struct stays an aggregate for designated-initializer construction through solver_options<>, mutable
+    // because check() is const: the per-criterion statuses of the last check, and the run of consecutive small-step
+    // stops the claim gate rejected, which shares the criteria's history and resets with it.
     mutable std::array<std::optional<solver_status>, sizeof...(Criteria)>
         last_check_results_{};
+    mutable std::uint32_t rejected_small_steps_{0};
 
-    // Populates last_check_results_ with every criterion's per-iteration
-    // status, then returns the first-firing one as the reported
-    // terminator. Short-circuit semantics for the return value are
-    // preserved; per-criterion outcomes are available via
-    // last_check_results(). Reference: K&W 2e Section 4.4.
+    // Populates last_check_results_ with every criterion's per-iteration status, then returns the first-firing one as the
+    // reported terminator. Short-circuit semantics for the return value are preserved; per-criterion outcomes are
+    // available via last_check_results(). Reference: K&W 2e Section 4.4.
     std::optional<solver_status> check(const step_result<scalar_type>& r,
                                        std::uint32_t iteration) const
     {
@@ -312,6 +310,7 @@ struct convergence_policy
     {
         detail::reset_criteria(criteria);
         last_check_results_ = {};
+        rejected_small_steps_ = 0;
     }
 
     // Index matches the declaration order of Criteria...; a nullopt entry means the criterion did not fire.
