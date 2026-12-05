@@ -64,13 +64,7 @@ public:
     std::uint32_t clamped_evaluations() const { return clamped_evaluations_; }
     // Unlike the clamped count, a re-init does not restart it, so it totals every evaluation of the engine's life.
     std::uint32_t evaluations() const { return evaluations_; }
-    [[nodiscard]] Scalar gradient_proxy() const
-    {
-        Scalar g = Scalar(0);
-        for(int i = 1; i <= n_; ++i)
-            g += a_(i, mp_) * a_(i, mp_);
-        return std::sqrt(g);
-    }
+    vector_type objective_gradient() const { return -a_.col(mp_).segment(1, n_); }
 
 private:
     enum class l550_result { continue_iter, converged };

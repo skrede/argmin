@@ -115,6 +115,15 @@ inline void cobyla_sync_from_engine(State& s)
     }
 }
 
+// A model-gradient component pushing into an active bound is that bound's multiplier, not a lack of stationarity, so
+// the proxy is the gradient projected onto the box (N&W 2e Section 16.7).
+template <typename Scalar, typename State>
+inline Scalar cobyla_gradient_proxy(const State& s)
+{
+    const Eigen::VectorX<Scalar> g = s.engine->objective_gradient();
+    return projected_gradient_norm<Scalar, Eigen::Dynamic>(g, s.x, s.lower, s.upper);
+}
+
 // COBYLA owns its own termination: it iterates until the trust radius
 // RHO contracts to RHOEND and then reports xtol_reached via
 // policy_status. Until then the reported progress magnitudes are kept
@@ -131,7 +140,7 @@ inline step_result<Scalar> cobyla_step_report(const State& s, bool running, bool
         policy_status = s.engine->status();
 
     const Scalar rho = s.engine->rho();
-    Scalar grad_proxy = s.engine->gradient_proxy();
+    Scalar grad_proxy = cobyla_gradient_proxy<Scalar>(s);
     if(running && rho > final_trust_radius)
         grad_proxy = std::max(grad_proxy, Scalar(1.0));
 

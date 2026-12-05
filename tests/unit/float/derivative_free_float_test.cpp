@@ -37,7 +37,7 @@ constexpr std::uint32_t max_iterations = 1000;
 constexpr std::array bobyqa_accepted_statuses{solver_status::converged, solver_status::ftol_reached};
 
 // COBYLA reports xtol_reached when its trust radius contracts to the final radius, and objective_stalled there when
-// its gradient proxy, the objective's, is not small at a constrained or bound-active optimum.
+// its gradient proxy, the objective's projected onto the box, is not small at an optimum with an active constraint row.
 constexpr std::array cobyla_accepted_statuses{solver_status::xtol_reached, solver_status::converged, solver_status::objective_stalled};
 
 template <std::size_t K>

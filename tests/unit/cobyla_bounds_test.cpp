@@ -16,6 +16,7 @@
 
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <cstdint>
 
 using namespace argmin;
@@ -68,6 +69,27 @@ double auto_radius(Eigen::VectorXd lower, Eigen::VectorXd upper, double supplied
     return detail::cobyla_auto_trust_radius(supplied, lower, upper, static_cast<std::int32_t>(lower.size()));
 }
 
+struct model_gradient
+{
+    Eigen::VectorXd gradient;
+
+    Eigen::VectorXd objective_gradient() const { return gradient; }
+};
+
+struct proxy_state
+{
+    Eigen::VectorXd x;
+    Eigen::VectorXd lower;
+    Eigen::VectorXd upper;
+    std::shared_ptr<model_gradient> engine;
+};
+
+double proxy_at(Eigen::Vector2d x, Eigen::Vector2d gradient)
+{
+    const proxy_state s{x, Eigen::Vector2d(0.0, 0.0), Eigen::Vector2d(1.0, 1.0), std::make_shared<model_gradient>(model_gradient{gradient})};
+    return detail::cobyla_gradient_proxy<double>(s);
+}
+
 }
 
 TEST_CASE("cobyla keeps every evaluation inside the box on the narrow-coordinate witness", "[cobyla][bounds]")
@@ -117,6 +139,24 @@ TEST_CASE("cobyla keeps the box after a reset_clear and restarts its counter", "
     solver.solve();
     CHECK(record.outside_calls == 0);
     CHECK(solver.state().clamped_evaluations == 0);
+}
+
+TEST_CASE("cobyla drops only the model-gradient components that push into an active bound", "[cobyla][bounds]")
+{
+    CHECK(proxy_at(Eigen::Vector2d(0.5, 0.5), Eigen::Vector2d(0.375, 0.5)) == 0.625);
+    CHECK(proxy_at(Eigen::Vector2d(0.0, 0.5), Eigen::Vector2d(3.0, 0.25)) == 0.25);
+    CHECK(proxy_at(Eigen::Vector2d(0.0, 1.0), Eigen::Vector2d(3.0, -4.0)) == 0.0);
+    CHECK(proxy_at(Eigen::Vector2d(0.0, 1.0), Eigen::Vector2d(-0.375, 0.5)) == 0.625);
+}
+
+TEST_CASE("cobyla claims a minimizer on a bound", "[cobyla][bounds]")
+{
+    const auto problem = undershoot<double>();
+    step_budget_solver solver{cobyla_policy<double>{}, problem, problem.initial_point(), solver_options<default_convergence<double>>{}};
+    const auto result = solver.solve();
+    CHECK((result.status == solver_status::converged || result.status == solver_status::xtol_reached));
+    CHECK(std::abs(result.x(0)) < 1e-6);
+    CHECK(std::abs(result.x(1) - 1.0) < 1e-3);
 }
 
 TEST_CASE("cobyla caps its automatic radius at half the smallest finite range", "[cobyla][bounds]")

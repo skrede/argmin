@@ -64,10 +64,11 @@ unbounded. On a bowl whose minimum lies beyond a corner of the box, all four
 constrained solvers stop at that corner. The three SQP solvers report
 `converged`: the KKT residual they stop on projects the Lagrangian gradient
 onto the box, so it vanishes at a solution with an active bound.
-`CobylaSolver` stops there once the trust radius has contracted to its final
-value, and reports `objective_stalled`, no claim: the gradient proxy its stop
-is judged on is the objective's, not projected onto the box, so it is not
-within `acceptable_stationarity` at the corner.
+`CobylaSolver` reports `converged` there too: the gradient proxy its stop is
+judged on is its linear model of the objective's gradient projected onto the
+box, which vanishes at the corner. At an optimum with an active constraint row
+that proxy is not small, so its trust-radius stop there ends
+`objective_stalled`, no claim.
 
 `CobylaSolver` rewrites the box into explicit constraints, and every point it
 evaluates lies inside the box: its own steps respect the bounds, and a safety

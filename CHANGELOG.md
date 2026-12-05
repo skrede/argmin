@@ -86,9 +86,10 @@ Policies available at HEAD, grouped by problem class:
   multistart decorators. In Python every nonlinear solver takes an
   `acceptable_stationarity` keyword, and `SolverOptions.acceptable_stationarity`
   reports the level in force. ISRES reports no first-order measure, so a
-  collapsed population now ends `objective_stalled`; COBYLA's trust-radius stop at a
-  constrained optimum whose objective gradient is not small (hs071, hs076, or
-  a minimizer on a box corner) ends `objective_stalled` too.
+  collapsed population now ends `objective_stalled`. COBYLA's gradient proxy
+  is its model of the objective's gradient projected onto the box, so its stop
+  at a minimizer on a bound is claimed, but its trust-radius stop at an optimum
+  with an active constraint row (hs071, hs076) ends `objective_stalled` too.
 - Breaking: `stepper::converged()` is true only for a status that claims the
   final iterate (`converged`, `ftol_reached`, `xtol_reached`, `stalled`), so it
   is false after `diverged`, `invalid_problem` and every other failure. The new
