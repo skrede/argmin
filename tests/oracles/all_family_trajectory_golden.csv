@@ -2931,9 +2931,9 @@ isres_original_argmin|inequality|hs076|final|x1,0x4000d2572ef9d4ae
 isres_original_argmin|inequality|hs076|final|x2,0x0000000000000000
 isres_original_argmin|inequality|hs076|final|x3,0x3fe1203826c188fd
 isres_original_argmin|inequality|hs076|final|f,0xc012b9e0132509ac
-isres_original_argmin|inequality|hs076|final|status,2:max_iterations
-isres_original_argmin|inequality|hs076|final|iterations,2000
-isres_original_argmin|inequality|hs076|final|evaluations,200101
+isres_original_argmin|inequality|hs076|final|status,11:objective_stalled
+isres_original_argmin|inequality|hs076|final|iterations,555
+isres_original_argmin|inequality|hs076|final|evaluations,55601
 isres_original_argmin|equality|hs028|0,0x28cbfef297bd6896
 isres_original_argmin|equality|hs028|1,0x627526bdb3288b3d
 isres_original_argmin|equality|hs028|2,0xc987f889e1d1ea6e
