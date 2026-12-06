@@ -21,8 +21,9 @@ namespace argmin::test
 {
 
 // Creeps by steps under the step threshold at a first-order residual of 1, outside the acceptable level, so every
-// step-criterion stop is rejected; every period-th step moves a full unit instead, and a period of zero never does.
-template <typename S>
+// step-criterion stop is rejected; every period-th step moves a full unit instead, and a period of zero never does. With
+// OwnStop it declares, as COBYLA and BOBYQA do, that it ends on its own small-step test.
+template <typename S, bool OwnStop = false>
 struct creeping_policy
 {
     using scalar_type = S;
@@ -32,6 +33,8 @@ struct creeping_policy
 
     struct options_type
     {
+        static constexpr bool ends_on_own_small_step = OwnStop;
+
         options_type()
             : stall_window{convergence_defaults<S>::stall_window}
         {}
@@ -78,10 +81,10 @@ struct creeping_policy
     solver_status reset_clear(state_type& s, const Eigen::VectorX<S>& x0) { return reset(s, x0); }
 };
 
-template <typename S>
-creeping_policy<S> creeping(std::uint32_t period, std::optional<std::uint16_t> hint = std::nullopt)
+template <typename S, bool OwnStop = false>
+creeping_policy<S, OwnStop> creeping(std::uint32_t period, std::optional<std::uint16_t> hint = std::nullopt)
 {
-    creeping_policy<S> policy{};
+    creeping_policy<S, OwnStop> policy{};
     policy.period = period;
     if(hint)
         policy.options.stall_window = *hint;
@@ -98,8 +101,8 @@ solver_options<default_convergence<S>> with_window(std::optional<std::uint16_t> 
     return opts;
 }
 
-template <typename S>
-step_budget_solver<creeping_policy<S>, dynamic_dimension, line<S>> make_creeping(const creeping_policy<S>& policy, const solver_options<default_convergence<S>>& opts)
+template <typename S, bool OwnStop>
+step_budget_solver<creeping_policy<S, OwnStop>, dynamic_dimension, line<S>> make_creeping(const creeping_policy<S, OwnStop>& policy, const solver_options<default_convergence<S>>& opts)
 {
     static const line<S> problem{};
     return {policy, problem, Eigen::VectorX<S>::Constant(1, S(3)), opts};

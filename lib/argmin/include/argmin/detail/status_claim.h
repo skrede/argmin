@@ -2,6 +2,7 @@
 #define HPP_GUARD_ARGMIN_DETAIL_STATUS_CLAIM_H
 
 #include "argmin/detail/criteria_state.h"
+#include "argmin/detail/hint_precedence.h"
 
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
@@ -78,14 +79,16 @@ constexpr solver_status admit_policy_status(solver_status status, const step_res
 
 // A rejected small-step stop recurs while the iterate barely moves, and a solver with no other stop would run out its
 // budget, so as many consecutive rejections as the stall window end the solve without a claim, as Ipopt counts
-// consecutive iterations before its acceptable termination (acceptable_iter, Ipopt options reference, Termination).
+// consecutive iterations before its acceptable termination (acceptable_iter, Ipopt options reference, Termination). A
+// policy that ends on its own small-step test is exempt: that stop bounds the run, and it refuses by design meanwhile.
 template <typename Scalar, typename Convergence>
 bool rejection_cap_reached(const Convergence& convergence, bool rejected)
 {
-    if constexpr(requires { convergence.rejected_small_steps_; })
+    if constexpr(requires { convergence.small_step_refusals_; })
     {
-        convergence.rejected_small_steps_ = rejected ? convergence.rejected_small_steps_ + 1 : 0;
-        return rejected && convergence.rejected_small_steps_ >= stall_window_of<Scalar>(convergence);
+        small_step_refusals& refusals = convergence.small_step_refusals_;
+        refusals.count = rejected ? refusals.count + 1 : 0;
+        return rejected && !refusals.exempt && refusals.count >= stall_window_of<Scalar>(convergence);
     }
     else
         return false;

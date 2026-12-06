@@ -144,7 +144,8 @@ step, claim the point only where its first-order measure is within the
 not a claim and the solve goes on, until as many consecutive small-step stops
 have been refused as the stall window in force (`stall_window`, else
 `policy_stall_window` where the solver takes one, else 50), where it ends
-`SolverStatus.objective_stalled`.
+`SolverStatus.objective_stalled`. `CobylaSolver` and `BobyqaSolver` end on their
+own final trust radius and are exempt.
 
 **Compiled test problems.** `Rosenbrock` and `ConstrainedTestProblem` are the
 same problems compiled into the extension, each with a `solve_native()` entry

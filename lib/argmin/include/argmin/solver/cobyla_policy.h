@@ -66,6 +66,7 @@ struct cobyla_policy
 
     struct options_type
     {
+        static constexpr bool ends_on_own_small_step = true;
         Scalar initial_trust_radius{Scalar(0.0)};  // 0: auto
         Scalar final_trust_radius{derivative_free_defaults<Scalar>::final_trust_radius};
         std::uint16_t stall_window{convergence_defaults<scalar_type>::stall_window};
@@ -100,9 +101,8 @@ struct cobyla_policy
         Eigen::VectorX<Scalar> c_eq;
         Eigen::VectorX<Scalar> c_ineq;
         Scalar objective_value;
-        // Powell merit penalty. Adapts upward only through
-        // barmu = (predicted objective increase) / (predicted reduction in max
-        // violation) -- i.e. only when reaching feasibility costs objective.
+        // Powell merit penalty. Adapts upward only through barmu = (predicted objective increase) / (predicted reduction
+        // in max violation) -- i.e. only when reaching feasibility costs objective.
         Scalar parmu;
         int n_eq;
         int n_ineq;

@@ -24,6 +24,22 @@ struct no_policy_hints
 {
 };
 
+struct small_step_refusals
+{
+    std::uint32_t count;
+    bool exempt;
+};
+
+// A policy that ends on its own small-step test, such as a final trust radius, declares it in its options type.
+template <typename PolicyOpts>
+constexpr bool ends_on_own_small_step() noexcept
+{
+    if constexpr(requires { PolicyOpts::ends_on_own_small_step; })
+        return PolicyOpts::ends_on_own_small_step;
+    else
+        return false;
+}
+
 template <typename T>
 std::optional<T> in_force(const std::optional<T>& caller, const std::optional<T>& hint)
 {
@@ -65,6 +81,8 @@ void write_criterion_hints(const Criterion& criterion, const PolicyOpts& policy_
 template <typename Convergence, typename PolicyOpts>
 void write_hints(const Convergence& convergence, const PolicyOpts& policy_opts)
 {
+    if constexpr(requires { convergence.small_step_refusals_; })
+        convergence.small_step_refusals_.exempt = ends_on_own_small_step<PolicyOpts>();
     if constexpr(requires { convergence.criteria; })
         std::apply([&](const auto&... each) { (write_criterion_hints(each, policy_opts), ...); }, convergence.criteria);
 }

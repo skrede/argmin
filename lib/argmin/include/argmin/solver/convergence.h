@@ -280,10 +280,10 @@ struct convergence_policy
 
     // Public so the struct stays an aggregate for designated-initializer construction through solver_options<>, mutable
     // because check() is const: the per-criterion statuses of the last check, and the run of consecutive small-step
-    // stops the claim gate rejected, which shares the criteria's history and resets with it.
+    // stops the claim gate rejected, which resets with the criteria, beside the policy's exemption from capping it.
     mutable std::array<std::optional<solver_status>, sizeof...(Criteria)>
         last_check_results_{};
-    mutable std::uint32_t rejected_small_steps_{0};
+    mutable detail::small_step_refusals small_step_refusals_{};
 
     // Populates last_check_results_ with every criterion's per-iteration status, then returns the first-firing one as the
     // reported terminator. Short-circuit semantics for the return value are preserved; per-criterion outcomes are
@@ -310,7 +310,7 @@ struct convergence_policy
     {
         detail::reset_criteria(criteria);
         last_check_results_ = {};
-        rejected_small_steps_ = 0;
+        small_step_refusals_.count = 0;
     }
 
     // Index matches the declaration order of Criteria...; a nullopt entry means the criterion did not fire.

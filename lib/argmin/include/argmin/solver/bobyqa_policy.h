@@ -10,9 +10,8 @@
 // ||d|| <= delta and box constraints, then updates the model and radius
 // based on the accuracy ratio rho.
 //
-// Uses Powell's BMAT/ZMAT factored interpolation system for O(m*n) model
-// updates instead of O(m*p^2) SVD. ALTMOV geometry improvement is wired
-// using exact Lagrange values from BMAT/ZMAT.
+// Uses Powell's BMAT/ZMAT factored interpolation system for O(m*n) model updates instead of O(m*p^2) SVD. ALTMOV
+// geometry improvement is wired using exact Lagrange values from BMAT/ZMAT.
 //
 // Requires: objective<P,S> && bound_constrained<P,S>.
 // No gradient is needed -- BOBYQA uses only objective evaluations.
@@ -105,6 +104,7 @@ struct bobyqa_policy
 
     struct options_type
     {
+        static constexpr bool ends_on_own_small_step = true;
         std::optional<Scalar> initial_trust_radius{};
         std::optional<Scalar> final_trust_radius{};
         trust_region_options<Scalar> trust{};

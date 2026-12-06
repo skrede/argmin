@@ -128,7 +128,8 @@ The full concept definitions are in
   is; a small step outside that level is not a claim, and the solve goes on
   until as many consecutive small-step stops have been refused as the stall
   window in force (`set_stall_window`, else the method's own window, else 50),
-  where it ends `objective_stalled`. `max_iterations`, `line_search_failed`,
+  where it ends `objective_stalled`; COBYLA and BOBYQA, which end on their own
+  final trust radius, are exempt. `max_iterations`, `line_search_failed`,
   and `invalid_problem` are the common non-success codes. `line_search_failed`
   comes from the L-BFGS-B policies: a line-search step was rejected and so was
   its retry from a reset curvature memory (or the memory was already empty),
