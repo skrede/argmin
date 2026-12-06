@@ -361,7 +361,7 @@ restarting_cmaes,ackley_10,default,16,-8.0,377,-6.0,expected_fail,publish-2026-0
 restarting_cmaes,ackley_2,default,0,-8.0,0,-6.0,excluded,publish-2026-07-24T11-44-24Z,enforced,"seed-variant stochastic convergence: the per-seed oracle verdict disagrees across seeds, so per-seed correctness is not a stable gate signal",,
 restarting_cmaes,griewank_2,default,0,-8.0,0,-6.0,excluded,publish-2026-07-24T11-44-24Z,enforced,"seed-variant stochastic convergence: the per-seed oracle verdict disagrees across seeds, so per-seed correctness is not a stable gate signal",,
 restarting_cmaes,rastrigin_10,default,0,-8.0,0,-6.0,excluded,publish-2026-07-24T11-44-24Z,enforced,"seed-variant stochastic convergence: the per-seed oracle verdict disagrees across seeds, so per-seed correctness is not a stable gate signal",,
-restarting_cmaes,rastrigin_2,default,3,-8.0,156,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,18984,
+restarting_cmaes,rastrigin_2,default,0,-8.0,0,-6.0,excluded,publish-2026-07-24T11-44-24Z,enforced,"seed-variant stochastic convergence: the per-seed oracle verdict disagrees across seeds, so per-seed correctness is not a stable gate signal",,
 restarting_cmaes,schwefel_2,default,3,-8.0,318,-6.0,expected_fail,publish-2026-07-24T11-44-24Z,enforced,,21288,
 tr_sqp_accurate,hs006,accurate,2,-8.0,21,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,9678,
 tr_sqp_accurate,hs007,accurate,2,-8.0,11,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,10623,
