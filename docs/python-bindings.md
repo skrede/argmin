@@ -77,7 +77,7 @@ constraints see it. `clamped_evaluations` reports how many points that clamp
 had to move; it is zero on every tested problem. A coordinate whose lower bound
 is not below its upper bound (a fixed or an inverted box) is rejected at
 construction with an `ArgminError` of kind `invalid_bounds`. On the publication
-cohort it holds `cobyla` 23 pass / 4 expected_fail; every failing cell ends
+cohort it holds `cobyla` 25 pass / 2 expected_fail; every failing cell ends
 with a status other than `converged`.
 
 **Why the two newest solvers were added.** Both were chosen on the publication
@@ -88,8 +88,8 @@ suite recomputes them from it. `FilterSlsqpSolver` holds
 already-bound peer at `kraft_slsqp_accurate` 26 pass / 1 expected_fail, and it
 brings no new stopping test: it stops on the same bound-aware KKT residual as
 the Kraft solver. `TrSqpSolver` holds
-`tr_sqp_accurate` 23 pass / 4 expected_fail (its fast mode, which is not
-bound, holds `tr_sqp_fast` 22 pass / 5 expected_fail). Like every SQP policy in
+`tr_sqp_accurate` 24 pass / 3 expected_fail (its fast mode, which is not
+bound, holds `tr_sqp_fast` 23 pass / 4 expected_fail). Like every SQP policy in
 the library it stops on the bound-aware KKT residual, which projects the
 Lagrangian gradient onto the box and so can certify a solution with an active
 bound.

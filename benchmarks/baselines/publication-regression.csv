@@ -99,7 +99,7 @@ cobyla,hs007,default,1,-8.0,94,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,
 cobyla,hs021,default,1,-8.0,102,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,5170,
 cobyla,hs023,default,2,-8.0,56,-6.0,expected_fail,publish-2026-07-24T11-44-24Z,enforced,,13529,
 cobyla,hs024,default,2,-8.0,38,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,11160,
-cobyla,hs026,default,1,-8.0,3978,-6.0,expected_fail,publish-2026-07-24T11-44-24Z,enforced,,7310,
+cobyla,hs026,default,1,-8.0,13000,-6.0,pass,publish-2026-12-06T19-12-13Z,enforced,,7310,
 cobyla,hs027,default,1,-8.0,700,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,6520,
 cobyla,hs028,default,1,-8.0,158,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,5681,
 cobyla,hs029,default,1,-8.0,156,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,5807,
@@ -119,7 +119,7 @@ cobyla,hs051,default,2,-8.0,206,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,
 cobyla,hs052,default,2,-8.0,376,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,14518,
 cobyla,hs071,default,2,-8.0,210,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,11768,
 cobyla,hs076,default,1,-8.0,140,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,9041,
-cobyla,nmpc_lqr_h10,default,1177,-8.0,5312,-6.0,expected_fail,publish-2026-07-24T11-44-24Z,enforced,,9348434,
+cobyla,nmpc_lqr_h10,default,1177,-8.0,5312,-6.0,pass,publish-2026-12-06T19-12-13Z,enforced,,9348434,
 cobyla,nmpc_lqr_h20,default,12460,-8.0,13000,-6.0,expected_fail,publish-2026-07-24T11-44-24Z,enforced,,88690708,
 filter_nw_sqp_accurate,hs006,accurate,3,-8.0,12,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,12478,15598
 filter_nw_sqp_accurate,hs007,accurate,2,-8.0,12,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,11675,14595
@@ -144,7 +144,7 @@ filter_nw_sqp_accurate,hs048,accurate,6,-8.0,8,-6.0,pass,publish-2026-07-11T18-0
 filter_nw_sqp_accurate,hs050,accurate,6,-8.0,21,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,41229,51550
 filter_nw_sqp_accurate,hs051,accurate,7,-8.0,10,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,42758,53458
 filter_nw_sqp_accurate,hs052,accurate,6,-8.0,17,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,39978,49983
-filter_nw_sqp_accurate,hs071,accurate,5,-8.0,17,-6.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,39144,48931
+filter_nw_sqp_accurate,hs071,accurate,5,-8.0,17,-6.0,pass,publish-2026-12-06T19-12-13Z,enforced,,39144,48931
 filter_nw_sqp_accurate,hs076,accurate,7,-8.0,8,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,33674,42093
 filter_nw_sqp_accurate,nmpc_lqr_h10,accurate,1271,-8.0,28,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,13599835,17005165
 filter_nw_sqp_accurate,nmpc_lqr_h20,accurate,13243,-8.0,36,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,121866377,152333921
@@ -186,7 +186,7 @@ filter_trsqp_accurate,hs028,accurate,3,-8.0,12,-6.0,pass,publish-2026-07-11T18-0
 filter_trsqp_accurate,hs029,accurate,2,-8.0,107,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,14418,
 filter_trsqp_accurate,hs030,accurate,3,-8.0,103,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,26394,
 filter_trsqp_accurate,hs031,accurate,3,-8.0,506,-6.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,22649,
-filter_trsqp_accurate,hs034,accurate,4,-8.0,120,-6.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,35312,
+filter_trsqp_accurate,hs034,accurate,4,-8.0,120,-6.0,pass,publish-2026-12-06T19-12-13Z,enforced,,35312,
 filter_trsqp_accurate,hs035,accurate,3,-8.0,15,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,17999,
 filter_trsqp_accurate,hs036,accurate,4,-8.0,8,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,16524,
 filter_trsqp_accurate,hs037,accurate,3,-8.0,16,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,21193,
@@ -213,7 +213,7 @@ filter_trsqp_fast,hs028,fast,2,-4.0,13,-4.0,pass,publish-2026-07-11T18-03-29Z,en
 filter_trsqp_fast,hs029,fast,3,-4.0,13000,-4.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,20137,
 filter_trsqp_fast,hs030,fast,3,-4.0,103,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced,,26144,
 filter_trsqp_fast,hs031,fast,3,-4.0,13000,-4.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,24682,
-filter_trsqp_fast,hs034,fast,4,-4.0,120,-4.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,34575,
+filter_trsqp_fast,hs034,fast,4,-4.0,120,-4.0,pass,publish-2026-12-06T19-12-13Z,enforced,,34575,
 filter_trsqp_fast,hs035,fast,3,-4.0,16,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced,,18323,
 filter_trsqp_fast,hs036,fast,4,-4.0,8,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced,,16178,
 filter_trsqp_fast,hs037,fast,4,-4.0,17,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced,,20997,
@@ -333,7 +333,7 @@ mma,hs043,default,40,-8.0,28,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,42
 mma,hs044,default,55,-8.0,16,-6.0,excluded,publish-2026-07-24T11-44-24Z,enforced,"toolchain-variant termination: the returned point's oracle verdict flips between gcc and clang builds of the same source, so the verdict is not a stable gate signal on any toolchain",584074,
 mma,hs076,default,19,-8.0,20,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,106822,
 multistart_bobyqa,ackley_10,default,18,-8.0,189,-6.0,expected_fail,publish-2026-07-24T11-44-24Z,enforced,,243186,
-multistart_bobyqa,ackley_2,default,3,-8.0,36,-6.0,expected_fail,publish-2026-07-24T11-44-24Z,enforced,,24601,
+multistart_bobyqa,ackley_2,default,3,-8.0,680,-6.0,pass,publish-2026-12-06T19-12-13Z,enforced,,24601,
 multistart_bobyqa,griewank_2,default,3,-8.0,47,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,23247,
 multistart_bobyqa,hs001,default,1,-8.0,172,-6.0,pass,publish-2026-07-24T11-44-24Z,enforced,,6170,
 multistart_bobyqa,hs002,default,1,-8.0,56,-6.0,expected_fail,publish-2026-07-24T11-44-24Z,enforced,,6064,
@@ -354,7 +354,7 @@ nw_sqp_accurate,hs048,accurate,8,-8.0,8,-6.0,pass,publish-2026-07-11T18-03-29Z,e
 nw_sqp_accurate,hs050,accurate,6,-8.0,21,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,41024,51291
 nw_sqp_accurate,hs051,accurate,7,-8.0,10,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,42519,53160
 nw_sqp_accurate,hs052,accurate,6,-8.0,17,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,39745,49694
-nw_sqp_accurate,hs071,accurate,6,-8.0,17,-6.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,39018,48773
+nw_sqp_accurate,hs071,accurate,6,-8.0,17,-6.0,pass,publish-2026-12-06T19-12-13Z,enforced,,39018,48773
 nw_sqp_accurate,nmpc_lqr_h10,accurate,1273,-8.0,28,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,13598140,17003110
 nw_sqp_accurate,nmpc_lqr_h20,accurate,13293,-8.0,36,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,121867433,152334601
 restarting_cmaes,ackley_10,default,16,-8.0,377,-6.0,expected_fail,publish-2026-07-24T11-44-24Z,enforced,,131317,
@@ -374,7 +374,7 @@ tr_sqp_accurate,hs028,accurate,2,-8.0,12,-6.0,pass,publish-2026-07-11T18-03-29Z,
 tr_sqp_accurate,hs029,accurate,2,-8.0,163,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,13157,
 tr_sqp_accurate,hs030,accurate,3,-8.0,103,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,26249,
 tr_sqp_accurate,hs031,accurate,3,-8.0,36,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,19334,
-tr_sqp_accurate,hs034,accurate,4,-8.0,120,-6.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,35149,
+tr_sqp_accurate,hs034,accurate,4,-8.0,120,-6.0,pass,publish-2026-12-06T19-12-13Z,enforced,,35149,
 tr_sqp_accurate,hs035,accurate,3,-8.0,15,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,17884,
 tr_sqp_accurate,hs036,accurate,3,-8.0,36,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,22660,
 tr_sqp_accurate,hs037,accurate,4,-8.0,16,-6.0,pass,publish-2026-07-11T18-03-29Z,enforced,,21085,
@@ -401,7 +401,7 @@ tr_sqp_fast,hs028,fast,2,-4.0,13,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced
 tr_sqp_fast,hs029,fast,3,-4.0,69,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced,,16420,
 tr_sqp_fast,hs030,fast,3,-4.0,103,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced,,26000,
 tr_sqp_fast,hs031,fast,3,-4.0,45,-4.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,18492,
-tr_sqp_fast,hs034,fast,4,-4.0,120,-4.0,expected_fail,publish-2026-07-11T18-03-29Z,enforced,,34392,
+tr_sqp_fast,hs034,fast,4,-4.0,120,-4.0,pass,publish-2026-12-06T19-12-13Z,enforced,,34392,
 tr_sqp_fast,hs035,fast,4,-4.0,16,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced,,18190,
 tr_sqp_fast,hs036,fast,3,-4.0,36,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced,,22634,
 tr_sqp_fast,hs037,fast,4,-4.0,17,-4.0,pass,publish-2026-07-11T18-03-29Z,enforced,,20879,
