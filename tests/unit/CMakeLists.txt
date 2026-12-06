@@ -67,6 +67,7 @@ add_executable(argmin_unit_tests
     acceptable_level_test.cpp
     acceptable_level_solve_test.cpp
     rejected_stop_cap_test.cpp
+    rejected_stop_window_test.cpp
     trust_region_roundoff_test.cpp
     trust_region_box_start_test.cpp
     stepper_test.cpp
