@@ -2,6 +2,7 @@
 
 #include "argmin/solver/options.h"
 #include "argmin/solver/multistart_policy.h"
+#include "argmin/solver/restarting_policy.h"
 #include "argmin/solver/step_budget_solver.h"
 
 #include "argmin/result/status.h"
@@ -55,4 +56,20 @@ TEST_CASE("a decorator member that ends on its own small-step test is never capp
     const auto result = solver.solve();
     CHECK(result.status == solver_status::max_iterations);
     CHECK(result.iterations == 200);
+}
+
+TEST_CASE("a restarting member that ends on its own small-step test is never capped", "[restarting_policy][rejected-stop-cap]")
+{
+    const line<double> problem{};
+    const Eigen::VectorXd x0 = Eigen::VectorXd::Constant(1, 3.0);
+    auto solve = [&]<bool OwnStop>(restarting_policy<creeping_policy<double, OwnStop>> policy)
+    {
+        policy.options.max_restarts = 1u;
+        policy.options.stagnation_limit = 1000u;
+        return step_budget_solver<restarting_policy<creeping_policy<double, OwnStop>>, dynamic_dimension, line<double>>{policy, problem, x0, with_window<double>(4)}.solve();
+    };
+    const auto result = solve(restarting_policy<creeping_policy<double, true>>{});
+    CHECK(result.status == solver_status::max_iterations);
+    CHECK(result.iterations == 200);
+    CHECK(solve(restarting_policy<creeping_policy<double>>{}).status == solver_status::objective_stalled);
 }

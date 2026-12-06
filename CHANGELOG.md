@@ -79,10 +79,12 @@ Policies available at HEAD, grouped by problem class:
   `solver_options::acceptable_stationarity`: 1e-3 for double, 1e-2 for float,
   set independently of the gradient threshold. This is Ipopt's acceptable level
   and Knitro's near-optimal return (-100). A convergence criterion's small-step
-  stop outside the level is not reported and the solve continues, until as many
-  consecutive small-step stops have been refused as the stall window in force
-  (the caller's, else the method's, else 50), where it ends `objective_stalled`
-  (COBYLA and BOBYQA, which end on their own final trust radius, are exempt);
+  stop outside the level, or at an infeasible point, is not reported and the
+  solve continues, until as many consecutive small-step stops have been refused
+  as the stall window in force, where it ends `objective_stalled` (COBYLA and
+  BOBYQA, which end on their own final trust radius, are exempt). The window is
+  the caller's, else the method's, else 50, when the convergence carries a
+  `stall_tolerance_criterion`, and 50 when it does not;
   a policy's own small-step stop outside the level ends the solve with
   `objective_stalled` at once. The caller's options decide the
   level on every path, including `step_n()`, `step()` and the restarting and

@@ -64,8 +64,10 @@ TEST_CASE("a decorator member ends objective_stalled at the stall window in forc
 
     SECTION("the member policy's hint")
     {
-        const auto result = solver_type{policy, problem, x0, with_window<double>(std::nullopt)}.solve();
+        multistart_policy<creeping_policy<double>>::options_type policy_opts = policy.options;
+        policy_opts.inner.stall_window = 6;
+        const auto result = solver_type{policy, problem, x0, with_window<double>(std::nullopt), policy_opts}.solve();
         CHECK(result.status == solver_status::objective_stalled);
-        CHECK(result.iterations == 2 * (convergence_defaults<double>::stall_window + 1u));
+        CHECK(result.iterations == 14);
     }
 }

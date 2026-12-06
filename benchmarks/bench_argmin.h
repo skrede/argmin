@@ -41,8 +41,6 @@
 #include "argmin/solver/projected_gradient_gn_policy.h"
 #include "argmin/solver/augmented_lagrangian_policy.h"
 
-#include "argmin/detail/status_claim.h"
-
 #include "argmin/formulation/concepts.h"
 #include "argmin/result/status.h"
 #include "argmin/result/solve_result.h"

@@ -125,13 +125,15 @@ The full concept definitions are in
   reported only where the first-order measure is within
   `solver_options::acceptable_stationarity` (1e-3 for double, 1e-2 for float,
   set independently of the gradient threshold), as Ipopt's acceptable level
-  is; a small step outside that level is not a claim, and the solve goes on
-  until as many consecutive small-step stops have been refused as the stall
-  window in force (`set_stall_window`, else the method's own window, else 50),
-  where it ends `objective_stalled`; COBYLA and BOBYQA, which end on their own
-  final trust radius, are exempt. `max_iterations`, `line_search_failed`,
-  and `invalid_problem` are the common non-success codes. `line_search_failed`
-  comes from the L-BFGS-B policies: a line-search step was rejected and so was
+  is; a small step outside that level, or at an infeasible point, is not a
+  claim, and the solve goes on until as many consecutive small-step stops have
+  been refused as the stall window in force, where it ends `objective_stalled`;
+  COBYLA and BOBYQA, which end on their own final trust radius, are exempt. The
+  window is `set_stall_window`'s, else the method's own, else 50, when the
+  convergence carries a `stall_tolerance_criterion`, and 50 when it does not.
+  `max_iterations`, `line_search_failed`, and `invalid_problem` are the common
+  non-success codes. `line_search_failed` comes from the L-BFGS-B policies: a
+  line-search step was rejected and so was
   its retry from a reset curvature memory (or the memory was already empty),
   and the iterate was held at the last accepted point. `non_finite_evaluation`
   means the objective, a constraint, the gradient or the Jacobian evaluated
