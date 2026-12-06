@@ -550,6 +550,11 @@ Policies available at HEAD, grouped by problem class:
   512-entry stall buffer on every outer step. The defaulted paths run on the
   solver's stored criteria, so their stall history continues across
   `step_n` chunks as it does across `step()` calls.
+- The augmented Lagrangian hands one options object to every chunk of an inner
+  solve, so the inner stall history and the run of refused small-step stops
+  continue across `inner_chunk` boundaries. Before, each chunk started them
+  afresh, and with the default chunk of 32 an inner solve never reached the
+  stall window of 50 it reached when run in one call.
 - A stall window above the criterion's 512-entry buffer
   (`stall_tolerance_criterion::capacity`) reports `invalid_problem` instead of
   being shortened to 512. A solver whose stored window is too large reports it

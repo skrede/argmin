@@ -504,6 +504,9 @@ struct augmented_lagrangian_policy
             // preserve compact_lbfgs curvature pairs).
             std::optional<active_subproblem> sub_storage;
             std::optional<step_budget_solver<rebound_inner, N, active_subproblem>> inner_solver;
+            // Built when an inner solve starts and handed to each of its chunks, so the convergence history (the stall
+            // window, the run of refused small-step stops) spans the chunks as it would a single call.
+            solver_options<default_convergence<scalar_type>> inner_solve_opts;
         };
 
         std::unique_ptr<al_inner_context> ctx;
@@ -627,42 +630,16 @@ struct augmented_lagrangian_policy
             sp.nineq = s.n_ineq;
         }
 
-        // Adaptive inner stopping tolerance (Conn-Gould-Toint 1991; N&W
-        // Algorithm 17.4). omega_k is seeded once per inner solve and held
-        // fixed across that solve's chunks, so every chunk gates the inner
-        // solver on the same threshold and the inner convergence verdict fires
-        // at the same inner iteration regardless of chunk boundaries. It is
-        // updated by the two-branch schedule at the end of a COMPLETED outer
-        // iteration (below): tightening multiplicatively on multiplier updates
-        // and re-deriving from the penalty regime on penalty reductions.
-        //
-        // omega_0 = eta * mu^alpha and, since mu < 1, every subsequent update
-        // strictly shrinks omega -- so omega_k -> 0 (floored at
-        // inner_grad_tol) even when the penalty parameter is pinned across
-        // multiplier-only outer iterations. CGT 1991 §3 prescribes alpha >=
-        // 0.9 to couple the inner and outer iterations meaningfully.
+        // Adaptive inner stopping tolerance (Conn-Gould-Toint 1991; N&W Algorithm 17.4). omega_k is seeded once per
+        // inner solve and held fixed across that solve's chunks, so every chunk gates the inner solver on the same
+        // threshold and the inner convergence verdict fires at the same inner iteration regardless of chunk boundaries.
+        // It is updated by the two-branch schedule at the end of a COMPLETED outer iteration (below): tightening
+        // multiplicatively on multiplier updates and re-deriving from the penalty regime on penalty reductions.
+        // omega_0 = eta * mu^alpha and, since mu < 1, every subsequent update strictly shrinks omega -- so omega_k -> 0
+        // (floored at inner_grad_tol) even when the penalty parameter is pinned across multiplier-only outer
+        // iterations. CGT 1991 §3 prescribes alpha >= 0.9 to couple the inner and outer iterations meaningfully.
         if(!s.inner_active && !s.omega.has_value())
             s.omega = s.opts.inner_tolerance_eta * std::pow(s.mu, s.opts.inner_tolerance_alpha);
-        const scalar_type inner_tol = std::max(*s.omega, inner_grad_tol);
-
-        solver_options<default_convergence<scalar_type>> inner_opts;
-        inner_opts.max_iterations = inner_max;
-        // The inner adaptive tolerance gates the inner solve on its KKT
-        // residual, not the raw objective-gradient norm: gradient_tolerance_
-        // criterion compares kkt_residual.value_or(gradient_norm) against
-        // this threshold, and every supported inner solver (both the bound-
-        // constrained solvers and the constrained moving-asymptotes family)
-        // populates step_result::kkt_residual with a genuine stationarity
-        // measure of its subproblem. For the constrained inner that measure
-        // is the projected inner-KKT residual from the dual solve -- the
-        // correct omega_k -> 0 quantity for the augmented-Lagrangian outer
-        // schedule; the raw gradient norm would be the wrong measure there.
-        std::get<gradient_tolerance_criterion<scalar_type>>(inner_opts.convergence.criteria)
-            .threshold = inner_tol;
-        std::get<objective_tolerance_criterion<scalar_type>>(inner_opts.convergence.criteria)
-            .threshold = augmented_lagrangian_defaults<scalar_type>::inner_stall_threshold;
-        std::get<step_tolerance_criterion<scalar_type>>(inner_opts.convergence.criteria)
-            .threshold = augmented_lagrangian_defaults<scalar_type>::inner_stall_threshold;
 
         if(!s.inner_active)
         {
@@ -677,6 +654,8 @@ struct augmented_lagrangian_policy
                 s.c_eq = c_all.head(s.n_eq);
                 s.c_ineq = c_all.tail(s.n_ineq);
             }
+
+            ctx.inner_solve_opts = inner_solve_options(inner_max, std::max(*s.omega, inner_grad_tol));
 
             // Warm-start or cold-start the persisted inner solver. Warm-start
             // is correct only when the augmented Lagrangian has not changed
@@ -693,7 +672,7 @@ struct augmented_lagrangian_policy
                                     && *s.mu_at_last_inner_solve != s.mu;
             const bool warm_start = warm_start_requested && !mu_changed;
             if(!ctx.inner_solver.has_value())
-                ctx.inner_solver.emplace(*ctx.sub_storage, s.x, inner_opts, detail::rebound_options<typename state_type<P>::rebound_inner::options_type>(s.opts.inner_opts));
+                ctx.inner_solver.emplace(*ctx.sub_storage, s.x, ctx.inner_solve_opts, detail::rebound_options<typename state_type<P>::rebound_inner::options_type>(s.opts.inner_opts));
             else if(warm_start)
                 ctx.inner_solver->reset(s.x);
             else
@@ -724,7 +703,7 @@ struct augmented_lagrangian_policy
             ? (inner_max - s.inner_iters_done) : std::uint32_t(0);
         const std::uint32_t chunk = std::min(inner_chunk, remaining);
         const std::uint32_t prev_inner = s.inner_iters_done;
-        auto inner_result = ctx.inner_solver->step_n(chunk, inner_opts);
+        auto inner_result = ctx.inner_solver->step_n(chunk, ctx.inner_solve_opts);
         s.inner_iters_done = inner_result.iterations;
         // The inner count restarts with each fresh inner solve and includes its init or reset calls.
         s.evaluations += inner_result.function_evaluations - s.inner_evaluations_done;
@@ -965,6 +944,20 @@ struct augmented_lagrangian_policy
         s.mu = std::max(s.mu * s.opts.mu_decrease, s.opts.mu_min);
         s.omega = s.opts.inner_tolerance_eta * std::pow(s.mu, s.opts.inner_tolerance_alpha);
         return tightened;
+    }
+
+    // The inner solve is gated on its KKT residual, which every supported inner solver reports as the stationarity of its
+    // subproblem (for the moving-asymptotes family, the projected inner-KKT residual of its dual solve): the omega_k -> 0
+    // quantity of the outer schedule, where the raw gradient norm would be the wrong measure.
+    static solver_options<default_convergence<scalar_type>> inner_solve_options(std::uint32_t max_iterations, scalar_type gradient_threshold)
+    {
+        solver_options<default_convergence<scalar_type>> opts;
+        opts.max_iterations = max_iterations;
+        auto& criteria = opts.convergence.criteria;
+        std::get<gradient_tolerance_criterion<scalar_type>>(criteria).threshold = gradient_threshold;
+        std::get<objective_tolerance_criterion<scalar_type>>(criteria).threshold = augmented_lagrangian_defaults<scalar_type>::inner_stall_threshold;
+        std::get<step_tolerance_criterion<scalar_type>>(criteria).threshold = augmented_lagrangian_defaults<scalar_type>::inner_stall_threshold;
+        return opts;
     }
 
     template <typename P>

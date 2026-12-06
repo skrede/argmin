@@ -81,6 +81,7 @@ add_executable(argmin_unit_tests
     test_functions_test.cpp
     filter_nw_sqp_test.cpp
     augmented_lagrangian_test.cpp
+    augmented_lagrangian_chunk_cap_test.cpp
     convergence_policy_test.cpp
     filter_sqp_test.cpp
     zero_copy_test.cpp
