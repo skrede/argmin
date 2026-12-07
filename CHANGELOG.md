@@ -101,6 +101,12 @@ Policies available at HEAD, grouped by problem class:
   `stepper::finished()` is true for any status other than `running`, the old
   meaning of `converged()`: a `while(!st.converged()) st.step();` loop becomes
   `while(!st.finished()) st.step();`.
+- Breaking: a translation unit that includes argmin under `-ffast-math` or
+  `-ffinite-math-only` (GCC and Clang) fails to compile, because those flags
+  let the compiler remove the NaN and Inf checks behind
+  `non_finite_evaluation` and the ranking of returned points. Define
+  `ARGMIN_ALLOW_FINITE_MATH_ASSUMPTIONS` to build anyway. MSVC's `/fp:fast` is
+  not detected.
 - `reset(x0)` and `reset_clear(x0)` return `solver_status` instead of `void`,
   on every policy, solver driver and `basic_solver_group`. A start of the wrong
   length, at construction or on reset, ends with `invalid_problem` instead of
@@ -110,6 +116,12 @@ Policies available at HEAD, grouped by problem class:
   variables in the line-search SQP policies), and an ISRES or CMA-ES
   population option the policy cannot store. The status is latched: `step()`
   and `solve()` return it without evaluating the problem until a valid reset.
+- `reset_clear(x0)` leaves a solver as constructing it at `x0` would, and
+  `reset(x0)` does the same except for the policy's warm set (the curvature
+  pairs, quasi-Newton Hessian, multipliers or trust radii it keeps to start the
+  next solve informed; docs/getting-started.md lists them per policy). Both
+  start the iteration and evaluation counts, the terminal status, the
+  convergence criteria's history, the best point and the random stream afresh.
 - A status that describes the returned point (`converged`, `ftol_reached`,
   `xtol_reached`, `stalled`) is reported only when that point is feasible
   within the feasibility tolerance in force (`constraint_tolerance` when set,
@@ -218,7 +230,6 @@ Policies available at HEAD, grouped by problem class:
   collapsed population reports `objective_stalled` instead of `converged` or
   `ftol_reached`: ISRES reports a NaN gradient norm, which no acceptable level
   admits, so it makes no claim about the point it returns.
-
 - Python names follow the C++ types they bind, with no aliases for the old
   names: `SlsqpSolver` is `KraftSlsqpSolver`, `SlsqpOptions` is
   `KraftSlsqpOptions`, `QpSubproblemOptions` is `QpOptions`, `QpStatus` is
@@ -490,7 +501,6 @@ Policies available at HEAD, grouped by problem class:
   of 0 or 1, and restart exhaustion no longer reports `budget_exhausted`. A
   multistart over a fixed-dimension problem without a box restarts from its
   best run's point instead of a point drawn from unset bounds.
-
 - A reset CMA-ES or ISRES solver behaves like a new one. `reset` and `reset_clear`
   reseed from `options.seed` (or from `std::random_device` when it is unset),
   rebuild the initial covariance scaling and the population, including the
@@ -502,7 +512,6 @@ Policies available at HEAD, grouped by problem class:
   stays reproducible. An unseeded `restarting_policy` draws its base seed from
   `std::random_device` on init and every reset; it previously pinned an unset
   inner seed to 1 and replayed the same run.
-
 - MMA and the GCMMA variants no longer treat an infeasible start as feasible
   when choosing the point to return. A solve that ended without a claim could
   return its start and report a constraint violation of 0.

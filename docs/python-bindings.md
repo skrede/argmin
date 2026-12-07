@@ -58,6 +58,12 @@ own central differences; `CobylaSolver` takes none. The three SQP solvers take
 `num_inequality` counts; `CobylaSolver` takes `constraints` with the same two
 counts but no Jacobian. Inequalities are `g(x) >= 0`.
 
+A terminal status stays until `reset` or `reset_clear`: `step` returns it without
+evaluating the problem, and `step_n` and `solve` continue only from
+`SolverStatus.budget_exhausted`. `reset_clear` makes a solver what constructing
+it at the new start would; `reset` does the same but keeps the method's warm
+set, such as the L-BFGS-B curvature pairs or the SQP quasi-Newton Hessian.
+
 **Bounds.** All five nonlinear solvers apply `lower_bounds` and `upper_bounds`,
 given as arrays or as zero-argument callables returning arrays; an unset side is
 unbounded. On a bowl whose minimum lies beyond a corner of the box, all four
