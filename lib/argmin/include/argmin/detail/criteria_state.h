@@ -2,6 +2,7 @@
 #define HPP_GUARD_ARGMIN_DETAIL_CRITERIA_STATE_H
 
 #include "argmin/result/status.h"
+#include "argmin/result/step_result.h"
 
 #include "argmin/options/convergence_defaults.h"
 
@@ -12,6 +13,21 @@ namespace argmin
 {
 namespace detail
 {
+
+// The violation a claim is judged on and an iterate ranked by, over the constraint rows and the box. A NaN in either
+// leg is the result, so a non-finite iterate never reads as feasible.
+template <typename Scalar>
+constexpr Scalar claim_violation(Scalar rows, Scalar box) noexcept
+{
+    return (box > rows || box != box) ? box : rows;
+}
+
+// Every claim about an iterate includes its primal feasibility, the box included (N&W 2e Definition 12.1).
+template <typename Scalar>
+constexpr bool feasible_within(const step_result<Scalar>& r, Scalar tolerance) noexcept
+{
+    return claim_violation(r.constraint_violation, r.bound_violation) <= tolerance;
+}
 
 template <typename Criterion>
 void reset_criterion(const Criterion& criterion)
@@ -63,17 +79,56 @@ std::uint32_t stall_window_of(const Convergence& convergence)
     return window;
 }
 
-// A caller's options object holds the history of whatever it last ran, so an explicit solve starts it fresh unless the
-// call resumes its own iteration or time budget. The current policy's hints go in first, resumes included, so the
-// capacity check and the solve see the values in force. The core's stored object is reset only by reset and
-// reset_clear. An object over capacity keeps its history: the solve loop rejects it before its first step.
-template <typename Core, typename Convergence>
-void enter_explicit_solve(const Core& core, const Convergence& convergence)
+template <typename Criterion, typename Scalar>
+bool criterion_small_step(const Criterion& criterion, const step_result<Scalar>& r, std::uint32_t iteration)
 {
-    core.write_policy_hints(convergence);
+    if constexpr(requires { criterion.small_step(r, iteration); })
+        return criterion.small_step(r, iteration);
+    else
+        return false;
+}
+
+// Whether a step criterion's own test saw a small step, whatever feasibility then decided about the claim.
+template <typename Convergence, typename Scalar>
+bool takes_small_step(const Convergence& convergence, const step_result<Scalar>& r, std::uint32_t iteration)
+{
+    if constexpr(requires { convergence.criteria; })
+        return std::apply([&](const auto&... each) { return (criterion_small_step(each, r, iteration) || ...); }, convergence.criteria);
+    else
+        return criterion_small_step(convergence, r, iteration);
+}
+
+template <typename Criterion, typename Scalar>
+void bind_criterion_feasibility(const Criterion& criterion, Scalar tolerance)
+{
+    if constexpr(requires { criterion.feasibility_bound; })
+        criterion.feasibility_bound = static_cast<typename Criterion::scalar_type>(tolerance);
+}
+
+// A criterion gates its claims at the feasibility tolerance of the options it is checked under, which the solver core
+// binds at construction for its stored object and at every explicit solve for the caller's.
+template <typename Convergence, typename Scalar>
+void bind_feasibility(const Convergence& convergence, Scalar tolerance)
+{
+    if constexpr(requires { convergence.criteria; })
+        std::apply([&](const auto&... each) { (bind_criterion_feasibility(each, tolerance), ...); }, convergence.criteria);
+    else
+        bind_criterion_feasibility(convergence, tolerance);
+}
+
+// A caller's options object holds the history of whatever it last ran, so an explicit solve starts it fresh unless the
+// call resumes its own iteration or time budget. The current policy's hints and the call's feasibility tolerance go in
+// first, resumes included, so the capacity check and the solve see the values in force. The core's stored object is
+// reset only by reset and reset_clear. An object over capacity keeps its history: the solve loop rejects it before its
+// first step.
+template <typename Core, typename Options>
+void enter_explicit_solve(const Core& core, const Options& opts)
+{
+    core.write_policy_hints(opts.convergence);
+    bind_feasibility(opts.convergence, opts.feasibility_tolerance_in_force());
     const solver_status status = core.status();
-    if(within_capacity(convergence) && status != solver_status::budget_exhausted && status != solver_status::time_limit_reached)
-        reset_criterion(convergence);
+    if(within_capacity(opts.convergence) && status != solver_status::budget_exhausted && status != solver_status::time_limit_reached)
+        reset_criterion(opts.convergence);
 }
 
 }

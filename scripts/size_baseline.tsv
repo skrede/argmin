@@ -26,7 +26,7 @@ file	lib/argmin/include/argmin/detail/nnls.h	-	415
 file	lib/argmin/include/argmin/detail/projected_gn_step.h	-	381
 file	lib/argmin/include/argmin/detail/quadratic_model.h	-	480
 file	lib/argmin/include/argmin/detail/restoration.h	-	371
-file	lib/argmin/include/argmin/detail/solver_core.h	-	535
+file	lib/argmin/include/argmin/detail/solver_core.h	-	518
 file	lib/argmin/include/argmin/detail/sqp_common.h	-	784
 file	lib/argmin/include/argmin/detail/steihaug_cg.h	-	255
 file	lib/argmin/include/argmin/detail/trust_region.h	-	924
@@ -48,7 +48,7 @@ file	lib/argmin/include/argmin/solver/alternative/isres/runarsson_yao_paper_poli
 file	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	-	1016
 file	lib/argmin/include/argmin/solver/bobyqa_policy.h	-	1145
 file	lib/argmin/include/argmin/solver/ccsa_quadratic_policy.h	-	609
-file	lib/argmin/include/argmin/solver/convergence.h	-	351
+file	lib/argmin/include/argmin/solver/convergence.h	-	321
 file	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	-	1255
 file	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	-	1155
 file	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	-	1782
@@ -176,7 +176,7 @@ function	lib/argmin/include/argmin/solver/alternative/isres/runarsson_yao_paper_
 function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	gradient	27
 function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	gradient	30
 function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	init	59
-function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	step	341
+function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	step	335
 function	lib/argmin/include/argmin/solver/bobyqa_policy.h	build_explicit_hessian	34
 function	lib/argmin/include/argmin/solver/bobyqa_policy.h	frobenius_model_reset	76
 function	lib/argmin/include/argmin/solver/bobyqa_policy.h	init	108

@@ -176,3 +176,24 @@ TEST_CASE("the augmented Lagrangian tests feasibility against the solver's toler
     CHECK(in_force(std::nullopt, 1e-9) == 1e-9);
     CHECK(in_force(std::nullopt, std::nullopt) == augmented_lagrangian_defaults<double>::constraint_tolerance);
 }
+
+TEST_CASE("the augmented Lagrangian's feasibility test follows the tolerance of each solve path", "[precedence]")
+{
+    const hs071<> problem{};
+    using al = augmented_lagrangian_policy<lbfgsb_policy<>>;
+    solver_options<> stored;
+    stored.constraint_tolerance = 1e-3;
+    step_budget_solver<al, dynamic_dimension, hs071<>> solver{al{}, problem, problem.initial_point(), stored, al::options_type{.constraint_tolerance = 1e-5}};
+    solver_options<> tight;
+    tight.constraint_tolerance = 1e-9;
+    solver.step_n(1, tight);
+    CHECK(solver.state().constraint_tolerance_in_force == 1e-9);
+    solver.step_n(1, solver_options<>{});
+    CHECK(solver.state().constraint_tolerance_in_force == 1e-5);
+    solver.step_n(1, tight);
+    solver.step();
+    CHECK(solver.state().constraint_tolerance_in_force == 1e-3);
+    solver.step_n(1, tight);
+    solver.step_n(1);
+    CHECK(solver.state().constraint_tolerance_in_force == 1e-3);
+}

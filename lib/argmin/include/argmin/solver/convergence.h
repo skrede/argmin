@@ -38,28 +38,19 @@ struct gradient_tolerance_criterion
     // machine-zero on Rosenbrock and does not trip prematurely on the HS
     // suite's constrained problems.
     S threshold{convergence_defaults<S>::gradient_threshold};
+    // The feasibility tolerance in force, as in every claiming criterion here: written by the solver core at
+    // construction and at every explicit solve, never by the caller, so a criterion checked on its own gates at the
+    // library floor. A looser tolerance does not loosen the composite KKT residual, whose primal legs the stationarity
+    // tests still compare with their own thresholds.
+    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
-    // Stationarity is gated on the composite KKT residual (Lagrangian
-    // stationarity + primal feasibility + dual feasibility +
-    // complementarity) when populated by the policy, with a fallback to
-    // gradient_norm for unconstrained / derivative-free policies that
-    // leave kkt_residual nullopt. Under correct Lagrangian-gradient
-    // reporting on constrained SQP policies, ||grad L|| can vanish at
-    // intermediate iterates that are not yet KKT points (the multiplier
-    // closure can drive the stationarity leg to zero while primal or
-    // dual feasibility legs are still large). Gating on raw gradient_norm
-    // there fires premature converged at non-KKT iterates; the composite
-    // residual is the correct convergence quantity.
-    //
-    // Reference: Nocedal and Wright, "Numerical Optimization" 2e,
-    //            Definition 12.1 (KKT first-order optimality conditions);
-    //            eq. 12.34 (Lagrangian stationarity leg of the
-    //            composite measure).
+    // Stationarity is gated on the composite KKT residual (N&W 2e Definition 12.1, eq. 12.34) when the policy reports
+    // one, else on gradient_norm: a constrained policy's ||grad L|| can vanish at an iterate that is not a KKT point.
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t /*iteration*/) const
     {
         const S kkt = r.kkt_residual.value_or(r.gradient_norm);
-        if(kkt < threshold)
+        if(kkt < threshold && detail::feasible_within(r, feasibility_bound))
             return solver_status::converged;
         return std::nullopt;
     }
@@ -78,25 +69,14 @@ struct objective_tolerance_criterion
     // Empirically swept against Rosenbrock/HS.
     S threshold{convergence_defaults<S>::objective_threshold};
     S stationarity_threshold{convergence_defaults<S>::stationarity_threshold};
-    // Primal feasibility is folded directly into r.kkt_residual via the
-    // full first-order optimality error composition (stationarity + primal
-    // equality + primal inequality + dual feasibility + complementarity).
-    // A separate feasibility knob here would be two-knobs-for-one-test.
-    //
-    // Reference: Nocedal and Wright, "Numerical Optimization" 2e,
-    //            Definition 12.1 (KKT conditions); eq. 12.34 (Lagrangian
-    //            stationarity leg); max-composition across the five
-    //            optimality legs.
+    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
-    // K&W 2e Section 4.4: ftol convergence requires a small objective
-    // change AND a small composite KKT residual (which now carries the
-    // primal-feasibility information). Stationarity is evaluated against
-    // kkt_residual (populated by gradient-aware policies) with a fallback
-    // to gradient_norm for policies that leave kkt_residual nullopt.
+    // K&W 2e Section 4.4: a small objective change claims only with a small first-order measure, the composite KKT
+    // residual where the policy reports one, else gradient_norm.
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
     {
-        if(iteration > 1 && std::abs(r.objective_change) < threshold)
+        if(iteration > 1 && std::abs(r.objective_change) < threshold && detail::feasible_within(r, feasibility_bound))
         {
             const S kkt = r.kkt_residual.value_or(r.gradient_norm);
             if(kkt < stationarity_threshold)
@@ -117,22 +97,25 @@ struct step_tolerance_criterion
     // ANL-80-74; N&W 2e Section 2.2). Empirically swept against
     // Rosenbrock/HS.
     S threshold{convergence_defaults<S>::step_threshold};
+    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
     // A null step (step_size == 0 because the policy intentionally made
     // no move -- SQP zero-step degeneracy, trust-region rho contraction,
     // restoration exhaustion) is not a stall: it is an algorithmic
     // signal that the policy needs more iterations, not fewer.
     //
-    // A small step at an infeasible iterate (an SQP merit function can have
-    // local minima there, N&W 2e Section 18.3) or far from stationarity
-    // makes no claim: the solve loop admits the stall only within the
-    // feasibility tolerance and the acceptable_stationarity level.
+    // The step test alone decides the stop and feasibility decides the claim, as KNITRO separates its xtol stop at a
+    // feasible point (-101) from one at an infeasible point (-201): a small step at an infeasible iterate (an SQP merit
+    // function can have local minima there, N&W 2e Section 18.3) claims nothing but still counts as a refused stop.
+    bool small_step(const step_result<S>& r, std::uint32_t iteration) const
+    {
+        return !r.is_null_step && iteration > 1 && r.step_size < threshold;
+    }
+
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
     {
-        if(r.is_null_step)
-            return std::nullopt;
-        if(iteration > 1 && r.step_size < threshold)
+        if(small_step(r, iteration) && detail::feasible_within(r, feasibility_bound))
             return solver_status::stalled;
         return std::nullopt;
     }
@@ -149,29 +132,16 @@ struct objective_tolerance_rel_criterion
     // opts in via set_objective_threshold_rel(...).
     std::optional<S> threshold{};
     S stationarity_threshold{convergence_defaults<S>::stationarity_threshold};
-    // Primal feasibility is folded directly into r.kkt_residual via the
-    // full first-order optimality error composition (stationarity + primal
-    // equality + primal inequality + dual feasibility + complementarity).
-    // A separate feasibility knob here would be two-knobs-for-one-test.
-    //
-    // Reference: Nocedal and Wright, "Numerical Optimization" 2e,
-    //            Definition 12.1 (KKT conditions); eq. 12.34 (Lagrangian
-    //            stationarity leg); max-composition across the five
-    //            optimality legs.
+    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
-    // K&W 2e Section 4.4: ftol convergence requires a small relative
-    // objective change AND a small composite KKT residual (which now
-    // carries the primal-feasibility information). Stationarity is
-    // evaluated against kkt_residual (populated by gradient-aware
-    // policies) with a fallback to gradient_norm for policies that leave
-    // kkt_residual nullopt.
+    // K&W 2e Section 4.4, as objective_tolerance_criterion on the change relative to the objective.
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
     {
         if(!threshold)
             return std::nullopt;
-        if(iteration > 1 &&
-           std::abs(r.objective_change) / std::max(std::abs(r.objective_value), S(1)) < *threshold)
+        const S relative_change = std::abs(r.objective_change) / std::max(std::abs(r.objective_value), S(1));
+        if(iteration > 1 && relative_change < *threshold && detail::feasible_within(r, feasibility_bound))
         {
             const S kkt = r.kkt_residual.value_or(r.gradient_norm);
             if(kkt < stationarity_threshold)
@@ -187,18 +157,18 @@ struct step_tolerance_rel_criterion
 {
     using scalar_type = S;
     std::optional<S> threshold{};
+    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
-    // Null steps are exempt, and the solve loop admits a claim as for
-    // step_tolerance_criterion.
+    // As step_tolerance_criterion: null steps are exempt, and the step test decides the stop, feasibility the claim.
+    bool small_step(const step_result<S>& r, std::uint32_t iteration) const
+    {
+        return threshold && !r.is_null_step && iteration > 1 && r.step_size / std::max(r.x_norm, S(1)) < *threshold;
+    }
+
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
     {
-        if(!threshold)
-            return std::nullopt;
-        if(r.is_null_step)
-            return std::nullopt;
-        if(iteration > 1 &&
-           r.step_size / std::max(r.x_norm, S(1)) < *threshold)
+        if(small_step(r, iteration) && detail::feasible_within(r, feasibility_bound))
             return solver_status::xtol_reached;
         return std::nullopt;
     }

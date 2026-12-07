@@ -133,6 +133,21 @@ Policies available at HEAD, grouped by problem class:
   stepper and the solver group. `stalled` and `xtol_reached` must also meet
   `acceptable_stationarity`, as the entry above states; feasibility alone no
   longer admits them.
+- Breaking: a solver's `constraint_tolerance` no longer raises the
+  stationarity threshold of its stored `objective_tolerance_criterion` and
+  `objective_tolerance_rel_criterion` to its own value; stationarity is judged
+  against the gradient and stationarity thresholds alone. Instead the gradient,
+  objective, relative objective, step and relative step criteria each gate
+  their claim on the feasibility tolerance in force, bound by the solver at
+  construction and at every explicit `solve(opts)` and `step_n(budget, opts)`.
+  A criterion checked on its own gates at the library floor
+  (`convergence_defaults::feasibility_tolerance`), so it no longer reports
+  `converged` or `ftol_reached` at an infeasible point. The step criteria
+  expose their step test as `small_step()`: a small step their gate keeps from
+  stopping still counts toward the refused small-step cap. A looser
+  `constraint_tolerance` does not loosen the composite KKT residual, whose
+  constraint-violation legs the first-order criteria still compare with their
+  own thresholds.
 - A solve whose status certifies its final iterate returns that iterate.
   Before, an earlier iterate with a lower objective inside the feasibility
   tolerance could be returned under the final iterate's status. Exits that make
@@ -585,7 +600,9 @@ Policies available at HEAD, grouped by problem class:
   and `SolverOptions.stall_window_in_force` reports the window used.
 - Breaking: `augmented_lagrangian_policy`'s `constraint_tolerance` option is
   `std::optional`. The outer feasibility test uses the solver's
-  `constraint_tolerance` when set, then this option, then the default (1e-6).
+  `constraint_tolerance` when set, then this option, then the default (1e-6),
+  on every solve path: an explicit `solve(opts)` or `step_n(budget, opts)` uses
+  the call's options, and a later `solve()` or `step()` the stored ones.
 - The strong Wolfe line search counts every slope evaluation against its
   `max_iterations` budget, in the bracket, the zoom and the approximate Wolfe
   test. It used to check the budget only before an objective evaluation, so a

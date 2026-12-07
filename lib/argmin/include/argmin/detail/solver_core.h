@@ -10,7 +10,6 @@
 #include "argmin/detail/terminal_step.h"
 #include "argmin/detail/criteria_state.h"
 #include "argmin/detail/iterate_values.h"
-#include "argmin/detail/tuple_contains.h"
 #include "argmin/detail/hint_precedence.h"
 #include "argmin/detail/evaluation_count.h"
 #include "argmin/result/step_result.h"
@@ -25,7 +24,6 @@
 
 #include <bit>
 #include <new>
-#include <tuple>
 #include <atomic>
 #include <limits>
 #include <memory>
@@ -33,7 +31,6 @@
 #include <utility>
 #include <concepts>
 #include <optional>
-#include <algorithm>
 #include <type_traits>
 
 namespace argmin
@@ -277,6 +274,7 @@ public:
 
     step_result<scalar_type> step()
     {
+        bind_solve_options(options_);
         if(abort_requested() && status() == solver_status::running)
             last_status_ = solver_status::aborted;
         if(status() != solver_status::running && status() != solver_status::invalid_problem)
@@ -391,27 +389,12 @@ public:
 
     scalar_type seed_best_bv() const { return bound_measure_(state_); }
 
-    // Mapping rule (max-of-two): user-supplied constraint_tolerance now
-    // gates the composite E-measure (N&W 2e Def 12.1) via
-    // stationarity_threshold rather than a separate primal-feasibility
-    // threshold, since kkt_residual now carries the primal-feasibility
-    // legs directly. The max preserves the pre-existing unconstrained
-    // default (1e-8) whenever constraint_tolerance is unset or looser.
-    void forward_solver_hints(const solver_options<Convergence>& opts)
+    // A policy state that tests feasibility itself follows the tolerance of the options each solve runs under.
+    template <typename OptsConvergence>
+    void bind_solve_options(const solver_options<OptsConvergence>& opts)
     {
-        using criteria_tuple = decltype(options_.convergence.criteria);
-        if constexpr(detail::tuple_contains_v<objective_tolerance_criterion<scalar_type>, criteria_tuple>)
-        {
-            auto& ftol = std::get<objective_tolerance_criterion<scalar_type>>(options_.convergence.criteria);
-            if(opts.constraint_tolerance)
-                ftol.stationarity_threshold = std::max(ftol.stationarity_threshold, *opts.constraint_tolerance);
-        }
-        if constexpr(detail::tuple_contains_v<objective_tolerance_rel_criterion<scalar_type>, criteria_tuple>)
-        {
-            auto& ftol_rel = std::get<objective_tolerance_rel_criterion<scalar_type>>(options_.convergence.criteria);
-            if(opts.constraint_tolerance)
-                ftol_rel.stationarity_threshold = std::max(ftol_rel.stationarity_threshold, *opts.constraint_tolerance);
-        }
+        if constexpr(requires { state_.bind_constraint_tolerance(opts); })
+            state_.bind_constraint_tolerance(opts);
     }
 
     template <typename OtherConvergence>
@@ -456,7 +439,7 @@ private:
     {
         options_.convergence.reset();
         write_policy_hints(options_.convergence);
-        forward_solver_hints(opts);
+        detail::bind_feasibility(options_.convergence, options_.feasibility_tolerance_in_force());
     }
 
     // Init gets the constructor's policy options again, so a policy copying them into its state is rebuilt with

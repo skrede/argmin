@@ -62,6 +62,8 @@ add_executable(argmin_unit_tests
     best_iterate_test.cpp
     optimality_claim_test.cpp
     feasibility_claim_test.cpp
+    criteria_feasibility_gate_test.cpp
+    member_feasibility_gate_test.cpp
     box_claim_test.cpp
     box_residual_claim_test.cpp
     acceptable_level_test.cpp

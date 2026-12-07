@@ -28,14 +28,6 @@ constexpr bool stops_on_small_step(solver_status status) noexcept
     return status == solver_status::xtol_reached || status == solver_status::stalled;
 }
 
-// The violation a claim is judged on and an iterate ranked by, over the constraint rows and the box. A NaN in either
-// leg is the result, so a non-finite iterate never reads as feasible.
-template <typename Scalar>
-constexpr Scalar claim_violation(Scalar rows, Scalar box) noexcept
-{
-    return (box > rows || box != box) ? box : rows;
-}
-
 // Every claim about the final iterate includes primal feasibility, the box included, by N&W 2e Definition 12.1. A
 // stationarity threshold above the feasibility tolerance lets a composite KKT residual pass at an infeasible iterate,
 // so the claim is gated on the violation directly, as IPOPT requires constr_viol_tol alongside its overall tol (Ipopt
@@ -81,6 +73,7 @@ constexpr solver_status admit_policy_status(solver_status status, const step_res
 // budget, so as many consecutive rejections as the stall window end the solve without a claim, as Ipopt counts
 // consecutive iterations before its acceptable termination (acceptable_iter, Ipopt options reference, Termination). A
 // policy that ends on its own small-step test is exempt: that stop bounds the run, and it refuses by design meanwhile.
+// A small step a criterion's feasibility gate kept from stopping counts as a refusal too.
 template <typename Scalar, typename Convergence>
 bool rejection_cap_reached(const Convergence& convergence, bool rejected)
 {
@@ -106,7 +99,8 @@ solver_status resolve_step_status(const step_result<Scalar>& r, const Convergenc
     }
     const std::optional<solver_status> stop = convergence.check(r, iteration);
     const std::optional<solver_status> admitted = admit_claim(stop, r, feas_tol, acceptable);
-    if(rejection_cap_reached<Scalar>(convergence, stop && stops_on_small_step(*stop) && !admitted))
+    const bool refused = stop ? stops_on_small_step(*stop) && !admitted : takes_small_step(convergence, r, iteration);
+    if(rejection_cap_reached<Scalar>(convergence, refused))
         return solver_status::objective_stalled;
     return admitted.value_or(solver_status::running);
 }

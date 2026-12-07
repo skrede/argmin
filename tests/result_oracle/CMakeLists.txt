@@ -16,6 +16,7 @@ add_executable(argmin_oracle_tests
     oracle_self_test.cpp
     qp_oracle_self_test.cpp
     state_machine_budget_test.cpp
+    state_machine_constraint_tolerance_test.cpp
     state_machine_group_test.cpp
     state_machine_reset_test.cpp
     state_machine_start_test.cpp

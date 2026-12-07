@@ -90,18 +90,39 @@ TABLE = {
             "gradient_tolerance_criterion",
             1,
             rename=(("threshold", "gradient_threshold"),),
+            unchecked=(
+                (
+                    "feasibility_bound",
+                    "written by the solver from the feasibility tolerance in force, "
+                    "never configured; constraint_tolerance and feasibility_tolerance set it",
+                ),
+            ),
         ),
         Source(
             "solver/convergence.h",
             "objective_tolerance_criterion",
             2,
             rename=(("threshold", "objective_threshold"),),
+            unchecked=(
+                (
+                    "feasibility_bound",
+                    "written by the solver from the feasibility tolerance in force, "
+                    "never configured; constraint_tolerance and feasibility_tolerance set it",
+                ),
+            ),
         ),
         Source(
             "solver/convergence.h",
             "step_tolerance_criterion",
             1,
             rename=(("threshold", "step_threshold"),),
+            unchecked=(
+                (
+                    "feasibility_bound",
+                    "written by the solver from the feasibility tolerance in force, "
+                    "never configured; constraint_tolerance and feasibility_tolerance set it",
+                ),
+            ),
         ),
         Source(
             "solver/convergence.h",

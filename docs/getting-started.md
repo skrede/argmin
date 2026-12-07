@@ -144,7 +144,13 @@ The full concept definitions are in
   `ftol_reached`, `xtol_reached` and `stalled` describe the final iterate and
   are reported only where both its constraint violation and its distance
   outside the bounds are within `constraint_tolerance` (or
-  `feasibility_tolerance` when that is unset). A solver whose own stopping test
+  `feasibility_tolerance` when that is unset). The convergence criteria test
+  that tolerance themselves, so a criterion checked on its own makes no claim
+  at an infeasible point either. A `constraint_tolerance` looser than the
+  default does not loosen the first-order tests: the KKT residual a constrained
+  policy reports includes the constraint violation, which `converged` and
+  `ftol_reached` still compare with the gradient and stationarity thresholds.
+  A solver whose own stopping test
   ends at a point the claim gate rejects (outside that tolerance, or a small
   step outside the acceptable level) reports `objective_stalled`, which claims
   nothing about the point.

@@ -58,6 +58,7 @@ public:
     {
         if constexpr(requires { inner.options; })
             write_hints(m_convergence, inner.options);
+        bind_feasibility(m_convergence, m_tolerance);
         m_convergence.reset();
     }
 

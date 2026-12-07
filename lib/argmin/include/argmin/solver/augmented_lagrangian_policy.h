@@ -231,6 +231,12 @@ struct augmented_lagrangian_policy
         options_type opts;
         scalar_type constraint_tolerance_in_force{};
 
+        template <typename SolverOptions>
+        void bind_constraint_tolerance(const SolverOptions& solver_opts)
+        {
+            constraint_tolerance_in_force = static_cast<scalar_type>(solver_opts.constraint_tolerance.value_or(opts.constraint_tolerance.value_or(augmented_lagrangian_defaults<scalar_type>::constraint_tolerance)));
+        }
+
         // Synthetic subproblem for the inner solver.
         // Stores const P* and penalty state; satisfies differentiable + bound_constrained.
         // Penalty parameter is stored as a pointer to outer state's mu, so
@@ -570,7 +576,7 @@ struct augmented_lagrangian_policy
         s.lambda_eq = Eigen::VectorX<scalar_type>::Zero(s.n_eq);
         s.lambda_ineq = Eigen::VectorX<scalar_type>::Zero(s.n_ineq);
 
-        s.constraint_tolerance_in_force = static_cast<scalar_type>(solver_opts.constraint_tolerance.value_or(s.opts.constraint_tolerance.value_or(augmented_lagrangian_defaults<scalar_type>::constraint_tolerance)));
+        s.bind_constraint_tolerance(solver_opts);
         s.mu = s.opts.mu_init;
         s.prev_viol = detail::constraint_violation(s.c_eq, s.c_ineq);
         s.outer_iter = 0;
@@ -801,9 +807,7 @@ struct augmented_lagrangian_policy
         // solvers we have no objective gradient at hand and leave the KKT residual unset; the convergence criteria then
         // fall back to gradient_norm.value_or(step_norm).
         //
-        // Reference: N&W 2e Section 12.3 / eq. 12.34 (Lagrangian
-        //            stationarity); N&W 2e Section 12.1 (KKT
-        //            conditions).
+        // Reference: N&W 2e Section 12.3 / eq. 12.34 (Lagrangian stationarity); N&W 2e Section 12.1 (KKT conditions).
         scalar_type reported_grad_norm;
         std::optional<scalar_type> kkt{};
         if constexpr(differentiable<P, scalar_type>)
@@ -820,23 +824,19 @@ struct augmented_lagrangian_policy
             }
 
             const int m = s.n_eq + s.n_ineq;
-            // Materialize the constraint Jacobian and its equality /
-            // inequality row-blocks into the hoisted reporting buffers (J_all
-            // reuses the inner-subproblem Jacobian buffer, free now that the
-            // inner solve is complete). The row-blocks are contiguous fixed-N-
-            // column buffers so the kkt_residual / Lagrangian-gradient calls
-            // bind them by Ref with no per-iteration allocation.
+            // Materialize the constraint Jacobian and its equality / inequality row-blocks into the hoisted reporting
+            // buffers (J_all reuses the inner-subproblem Jacobian buffer, free now that the inner solve is complete).
+            // The row-blocks are contiguous fixed-N-column buffers so the kkt_residual / Lagrangian-gradient calls bind
+            // them by Ref with no per-iteration allocation.
             if(m > 0)
                 s.problem->constraint_jacobian(s.x, ctx.J_all_buf);
             ctx.J_eq_report_buf = ctx.J_all_buf.topRows(s.n_eq);
             ctx.J_ineq_report_buf = ctx.J_all_buf.bottomRows(s.n_ineq);
 
-            // kkt_residual is instantiated with the policy's compile-time N
-            // (not fully dynamic) so its Ref parameters bind grad_f
-            // (Vector<Scalar, N>) and the fixed-N-column Jacobian blocks
-            // without conversion copies, and its internal Lagrangian-gradient
-            // vector is fixed-N (stack, not heap) at fixed N. Meq / Mineq stay
-            // dynamic to match the runtime constraint counts.
+            // kkt_residual is instantiated with the policy's compile-time N (not fully dynamic) so its Ref parameters
+            // bind grad_f (Vector<Scalar, N>) and the fixed-N-column Jacobian blocks without conversion copies, and its
+            // internal Lagrangian-gradient vector is fixed-N (stack, not heap) at fixed N. Meq / Mineq stay dynamic to
+            // match the runtime constraint counts.
             if constexpr(lift_equalities_only)
             {
                 // AUGLAG_EQ KKT residual. The equality multipliers are the

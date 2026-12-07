@@ -129,7 +129,7 @@ TEST_CASE("solve returns the iterate the solver holds when its start objective i
     CHECK(r.x[0] == solver.state().x[0]);
 }
 
-TEST_CASE("the stationarity criterion does not accept an infeasible null step", "[known-defect][!shouldfail]")
+TEST_CASE("the stationarity criterion does not accept an infeasible null step", "[status]")
 {
     step_result<double> r;
     r.is_null_step = true;
