@@ -8,6 +8,7 @@ add_executable(argmin_oracle_tests
     moving_asymptote_coverage_test.cpp
     qp_coverage_test.cpp
     sqp_coverage_test.cpp
+    sqp_hs076_claim_test.cpp
     stochastic_coverage_test.cpp
     trust_region_sqp_coverage_test.cpp
     evaluation_count_test.cpp

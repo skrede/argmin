@@ -18,9 +18,8 @@ namespace argmin::cases
 
 inline constexpr std::array<std::string_view, 4> sqp_keys{"kraft_slsqp", "nw_sqp", "filter_slsqp", "filter_nw_sqp"};
 
-// At the hs076 optimum the Newton-system policies end stalled under g++ Debug but run out of iterations
-// under clang -march=native, and kraft_slsqp does the same under g++ -march=native, so their inequality
-// case is hs024, whose verdict every build shares.
+// The trajectory golden is keyed on these rows, so the inequality case of kraft_slsqp, nw_sqp and filter_nw_sqp stays
+// hs024; their hs076 claims are judged by a separate oracle case.
 template <typename Visitor>
 void visit_sqp_cases(Visitor& visitor)
 {
