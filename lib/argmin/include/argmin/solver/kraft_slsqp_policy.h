@@ -162,7 +162,7 @@ struct kraft_slsqp_policy
     //
     // Reference: Bertsekas 1996 §4.2 (stale-multiplier reuse rationale);
     //            N&W 2e §18.3 + Algorithm 18.3 (working-set
-    //            identification, eq. 18.15).
+    //            identification); eq. 18.21 (LS lambda).
     static constexpr std::size_t default_multiplier_reest_every_k = 1;
 
     struct options_type
@@ -481,12 +481,12 @@ struct kraft_slsqp_policy
 
             // Cold-start mu calibration. After the first QP solve, sigma must
             // dominate the multiplier scale to make the SQP direction a descent
-            // direction for the L1 merit (N&W eq. 18.36). Default sigma = 1.0
+            // direction for the L1 merit (N&W 2e eq. 18.32). Default sigma = 1.0
             // underestimates the required penalty on HS071-class problems with
             // large multipliers, causing iter-0 line-search rejection.
             //
             // Adopted from: NLopt slsqp.c iter-0 implicit cold-start from QP lambda.
-            // Reference: N&W 2e eq. 18.36; Kraft 1988 §2.2.6.
+            // Reference: N&W 2e eq. 18.32; Kraft 1988 §2.2.6.
             //            iter-0 cold-start: qp-lambda-driven sigma seed
             //            bounds the first-step rejection rate by ensuring
             //            sigma dominates the multiplier scale at the
@@ -554,7 +554,7 @@ struct kraft_slsqp_policy
             // descent direction for the L1 merit under the linearized
             // KKT conditions. Monotone (never decreases).
             //
-            // Reference: N&W eq. 18.36 (sufficient penalty for descent).
+            // Reference: N&W 2e eq. 18.32 (sufficient penalty for descent).
             const Scalar constraint_viol_0 = detail::constraint_violation(
                 s.c_eq, s.c_ineq);
 
@@ -628,7 +628,7 @@ struct kraft_slsqp_policy
             //
             // Reference: Powell (1978) "A fast algorithm for nonlinearly
             //            constrained optimization calculations", §6;
-            //            N&W 2e Section 18.5 eq. 18.36.
+            //            based on N&W 2e Section 18.3 eq. 18.33.
             //
             // Adopted from: argmin/detail/merit_function.h bump_sigma_for_descent.
             const auto sigma_bump = argmin::detail::bump_sigma_for_descent<Scalar>(
@@ -955,7 +955,7 @@ struct kraft_slsqp_policy
         // easily have s^T y < 0 when the constraint Hessian contribution
         // (A_{k+1} - A_k)^T lam dominates the objective curvature; the
         // dense_ldl_bfgs::push call below applies Powell damping per
-        // N&W eq. 18.22-18.24 internally, but the explicit guard here
+        // N&W 2e eq. 18.15-18.17 internally, but the explicit guard here
         // keeps the policy-step semantics legible and avoids the
         // damping logic for the trivial null-step / non-curvature case.
         //

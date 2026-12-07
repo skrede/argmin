@@ -11,7 +11,7 @@
 // signal with hand-computed values.
 //
 // Reference: Nocedal and Wright, "Numerical Optimization" 2e,
-//            Section 18.3, eq. 18.36 (sufficient penalty for descent);
+//            Section 18.3, eq. 18.32-18.33 (sufficient penalty for descent);
 //            Kraft 1988 DFVLR-FB 88-28, Section 2.2.6 (sigma update);
 //            Powell 1978, Section 6 (penalty cold-bump).
 

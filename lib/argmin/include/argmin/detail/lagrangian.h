@@ -7,8 +7,8 @@
 // and least-squares multiplier estimation.
 //
 // Reference: N&W Section 18.1, eq. 18.2-18.3 (Lagrangian gradient);
-//            N&W eq. 15.24 / 17.44 (constraint violation);
-//            N&W eq. 18.15 (multiplier estimation).
+//            N&W eq. 15.24 (constraint violation);
+//            N&W 2e eq. 18.21 (multiplier estimation).
 
 #include "argmin/detail/kkt_working_set.h"
 #include "argmin/detail/householder_apply.h"
@@ -49,7 +49,7 @@ Eigen::Vector<Scalar, N> lagrangian_gradient(
 // non-negative (c_ineq >= 0 convention). Violated inequalities
 // contribute their negative part.
 //
-// Reference: N&W eq. 15.24 / 17.44 (violation part).
+// Reference: N&W eq. 15.24 (violation part).
 template <typename Scalar, int Meq = argmin::dynamic_dimension, int Mineq = argmin::dynamic_dimension>
 Scalar constraint_violation(
     const Eigen::Vector<Scalar, Meq>& c_eq,
@@ -73,7 +73,7 @@ Scalar constraint_violation(
 // Note: the sibling detail::constraint_violation uses the L1 convention
 // (sum |c_eq[i]| + sum max(-c_ineq[j], 0)) required by filter theory
 // (Fletcher-Leyffer 2002 Section 2 filter dominance ordering) and L1
-// merit functions (N&W eq. 15.24 / 17.44).
+// merit functions (N&W eq. 15.24).
 //
 // Reference: N&W 2e Definition 12.1 (KKT primal feasibility).
 template <typename DerivedEq, typename DerivedIneq>
@@ -97,7 +97,7 @@ typename DerivedEq::Scalar primal_feasibility_inf(
 // lambda = (A A^T)^{-1} A grad_f when A has full row rank.
 // Uses ColPivHouseholderQR for numerical robustness.
 //
-// Reference: N&W eq. 18.15.
+// Reference: N&W 2e eq. 18.21.
 template <typename Scalar, int N = argmin::dynamic_dimension, int M = argmin::dynamic_dimension>
 Eigen::Vector<Scalar, M> estimate_multipliers(
     const Eigen::Vector<Scalar, N>& grad_f,
@@ -130,11 +130,11 @@ void scatter_multipliers(const Rows& rows, Eigen::Index count, const kkt_multipl
 // every other entry is zero. Restricting to the binding rows recovers the textbook active-set multiplier where two
 // parallel inequalities share a gradient and only one binds; a least-squares split between them breaks dual
 // feasibility after the sign projection. A box bound in the band joins the working set as the row e_j, whose free
-// multiplier eliminates from eq. 18.15 exactly: the fit runs over the other coordinates and (g - J^T lambda)_j is left
+// multiplier eliminates from eq. 18.21 exactly: the fit runs over the other coordinates and (g - J^T lambda)_j is left
 // as the bound multiplier, whose sign the projected-gradient stationarity leg checks.
 //
 // Reference: N&W 2e Section 18.3 + Algorithm 18.3 (working-set identification);
-//            eq. 18.15 (least-squares lambda); Section 16.7 (projected gradient);
+//            eq. 18.21 (least-squares lambda); Section 16.7 (projected gradient);
 //            Definition 12.1 (KKT conditions require mu_ineq >= 0 and complementarity);
 //            Kraft 1988 DFVLR-FB 88-28 Section 2.2.4.
 template <typename Scalar,

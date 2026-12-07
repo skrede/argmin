@@ -181,7 +181,7 @@ TEST_CASE("filter_nw_sqp populates kkt_residual and exposes is_null_step",
 // iterations within 1 of baseline.
 //
 // Reference: N&W 2e Section 18.3 + Algorithm 18.3 (working-set);
-//            eq. 18.15 (least-squares lambda);
+//            eq. 18.21 (least-squares lambda);
 //            eq. 12.34 (composite first-order optimality).
 TEST_CASE("filter_nw_sqp HS024 regression guard",
           "[filter_nw_sqp][regression]")

@@ -139,7 +139,7 @@ struct filter_slsqp_policy
     //
     // Reference: Bertsekas 1996 §4.2 (stale-multiplier reuse rationale);
     //            N&W 2e §18.3 + Algorithm 18.3 (working-set
-    //            identification, eq. 18.15).
+    //            identification); eq. 18.21 (LS lambda).
     static constexpr std::size_t default_multiplier_reest_every_k = 1;
 
     struct options_type
@@ -851,7 +851,7 @@ struct filter_slsqp_policy
         // solver returned a full lambda vector; the QP solver returns the
         // KKT multipliers of the SQP subproblem in the canonical
         // [lambda_eq; mu_ineq] layout, which agree with the LS estimate
-        // (N&W eq. 18.15) at the optimum. Fall back to the LS estimate
+        // (N&W 2e eq. 18.21) at the optimum. Fall back to the LS estimate
         // only when the QP multipliers are unavailable (rare failure
         // path; allocation there is acceptable and out of the hot path).
         if constexpr(constrained<P, Scalar>)
@@ -955,7 +955,7 @@ struct filter_slsqp_policy
             h_new = detail::primal_feasibility_inf(s.c_eq, s.c_ineq);
 
         // KKT residual: full first-order optimality error E(x, lambda,
-        // mu) using least-squares multiplier estimates (N&W eq. 18.15).
+        // mu) using least-squares multiplier estimates (N&W 2e eq. 18.21).
         // filter_slsqp uses L-BFGS with no explicit multiplier update
         // from the QP, so s.lambda is the only multiplier source.
         // Active-set multiplier re-estimation at x_{k+1} for the kkt leg:
@@ -969,7 +969,7 @@ struct filter_slsqp_policy
         // Reference: N&W 2e Definition 12.1 (KKT conditions:
         //            stationarity, primal feasibility, dual feasibility,
         //            complementarity); eq. 12.34 (Lagrangian
-        //            stationarity leg); eq. 18.15 (multiplier LS);
+        //            stationarity leg); eq. 18.21 (multiplier LS);
         //            Section 18.3 + Algorithm 18.3 (working-set
         //            identification).
         //

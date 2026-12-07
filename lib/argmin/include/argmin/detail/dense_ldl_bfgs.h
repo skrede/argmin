@@ -9,7 +9,7 @@
 // an n*(n+1)/2 array (column j stores D[j] in slot 0 then L[j+1, j]
 // .. L[n-1, j] in slots 1..n-1-j). On each push() of a curvature
 // pair (s, y) the class computes B*s, applies Powell damping per
-// N&W eq. 18.22-18.24 to ensure positive curvature, and applies
+// N&W eq. 18.15-18.17 to ensure positive curvature, and applies
 // two Fletcher-Powell rank-1 LDL updates: positive 1/(s^T u) * u *
 // u^T (with u the damped y), then negative -1/(s^T B s) * (B s) *
 // (B s)^T. Net effect: B_new = B - (Bs)(Bs)^T / s^T B s + u u^T /
@@ -48,7 +48,7 @@
 //     LDL' factorization. Math. Computation 28, 1067-1078.
 //   Kraft, D. (1988). DFVLR-FB 88-28 Section 2.2.3 (BFGS update);
 //     slsqpb_ subroutine (NLopt slsqp.c lines 2127-2183).
-//   N&W 2e Procedure 18.2, eq. 18.22-18.24 (Powell damping);
+//   N&W 2e Procedure 18.2, eq. 18.15-18.17 (Powell damping);
 //     eq. 8.19 (direct BFGS update); Section 7.2 (limited memory).
 
 #include "argmin/types.h"
@@ -195,7 +195,7 @@ public:
 
         const Scalar h1_raw = s.dot(y);
 
-        // Powell damping (N&W eq. 18.22-18.24).
+        // Powell damping (N&W eq. 18.15-18.17).
         Scalar h1;
         const Scalar h3 = Scalar(0.2) * h2;
         if(h1_raw < h3)

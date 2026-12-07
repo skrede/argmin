@@ -31,7 +31,7 @@
 // update never sees it, sigma stays at the (small) constraint-multiplier
 // scale, and the bump fires.
 //
-// Reference: Nocedal & Wright 2e Section 18.5 eq. 18.36 (penalty
+// Reference: Nocedal & Wright 2e Section 18.3 eq. 18.32-18.33 (penalty
 //            sufficient for L1-merit descent); Section 15.4 (L1 exact
 //            penalty); Kraft 1988 DFVLR-FB 88-28 Section 2.2.6 (penalty
 //            update).

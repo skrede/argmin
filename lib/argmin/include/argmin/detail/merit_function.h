@@ -9,9 +9,9 @@
 // where sigma >= 0 is the penalty weight. Larger sigma penalizes
 // constraint violations more heavily.
 //
-// Reference: N&W Section 18.5, eq. 15.24 (l1 penalty definition);
-//            N&W Section 18.6, eq. 18.36 (directional derivative);
-//            N&W eq. 18.36 (penalty update rule).
+// Reference: N&W 2e Section 15.4, eq. 15.24 (l1 penalty definition);
+//            N&W 2e Section 18.3, eq. 18.29 (directional derivative);
+//            N&W 2e eq. 18.32 (penalty update rule).
 
 #include "argmin/detail/lagrangian.h"
 
@@ -27,7 +27,7 @@ namespace argmin::detail
 //
 // phi_1(x; sigma) = f + sigma * violation(c_eq, c_ineq).
 //
-// Reference: N&W eq. 15.24, Section 18.5.
+// Reference: N&W eq. 15.24, Section 15.4.
 template <typename Scalar, int Meq = argmin::dynamic_dimension, int Mineq = argmin::dynamic_dimension>
 Scalar l1_merit(Scalar f,
                 const Eigen::Vector<Scalar, Meq>& c_eq,
@@ -46,7 +46,7 @@ Scalar l1_merit(Scalar f,
 // The term -sigma * ||c||_1 arises because the QP subproblem linearizes
 // constraints, driving them toward feasibility.
 //
-// Reference: N&W eq. 18.36 (directional derivative condition).
+// Reference: N&W 2e eq. 18.29 (directional derivative).
 template <typename Scalar, int Meq = argmin::dynamic_dimension, int Mineq = argmin::dynamic_dimension>
 Scalar l1_merit_directional_derivative(
     Scalar grad_f_dot_p,
@@ -63,7 +63,7 @@ Scalar l1_merit_directional_derivative(
 // is a descent direction for the l1 merit function. Never decrease
 // sigma (monotone update).
 //
-// Reference: N&W eq. 18.36 (sufficient penalty for descent).
+// Reference: N&W 2e eq. 18.32 (sufficient penalty for descent).
 template <typename Scalar, int M = argmin::dynamic_dimension>
 Scalar update_penalty(Scalar sigma,
                       const Eigen::Vector<Scalar, M>& lambda,
@@ -79,7 +79,7 @@ Scalar update_penalty(Scalar sigma,
 //
 // After the first QP solve at iter 0, sigma must be at least as large
 // as the multiplier scale to ensure the SQP direction is a descent
-// direction for the L1 merit (N&W eq. 18.36). The default cold-start
+// direction for the L1 merit (N&W 2e eq. 18.32). The default cold-start
 // value (1.0) underestimates the required penalty on problems with
 // large multipliers (e.g. HS071), causing the line search to reject
 // the iter-0 step and the policy to park infeasible.
@@ -93,7 +93,7 @@ Scalar update_penalty(Scalar sigma,
 //               (slsqp.c on the iter-0 path uses lambda from the
 //                first QP solve to set the penalty scale before
 //                any merit evaluation).
-// Reference: N&W 2e eq. 18.36 (sigma sufficient for L1-merit descent);
+// Reference: N&W 2e eq. 18.32 (sigma sufficient for L1-merit descent);
 //            Powell 1978 ("A fast algorithm for nonlinearly
 //            constrained optimization calculations") Section 6
 //            (cold-start safety_factor = 1 recommendation);
@@ -149,7 +149,7 @@ ARGMIN_FORCE_INLINE Scalar l1_merit_dphi_h4(
 //               precedent — sigma cold-bump for descent guarantee);
 //               argmin/solver/nw_sqp_policy.h:447-463 (parallel pattern).
 // Reference: Kraft 1988 DFVLR-FB 88-28 §2.2.6;
-//            N&W 2e Section 18.3 (penalty parameter cold-bump).
+//            based on N&W 2e Section 18.3, eq. 18.33.
 //
 // argmin variant: scalar form with sigma_max cap. Idempotent;
 //                 monotone-up: sigma never decreases.

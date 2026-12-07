@@ -254,7 +254,7 @@ TEST_CASE("filter_slsqp populates kkt_residual and exposes is_null_step",
 //
 // Reference: Hock & Schittkowski 1981, Problem 24.
 //            N&W 2e Section 18.3 + Algorithm 18.3 (working-set);
-//            eq. 18.15 (least-squares lambda);
+//            eq. 18.21 (least-squares lambda);
 //            Definition 12.1 (KKT conditions);
 //            eq. 12.34 (composite first-order optimality).
 TEST_CASE("filter_slsqp HS024 regression guard",

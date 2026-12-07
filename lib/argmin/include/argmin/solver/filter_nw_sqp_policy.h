@@ -124,7 +124,7 @@ struct filter_nw_sqp_policy
     // problems with degenerate constraint Jacobians (NLopt-parity
     // headroom).
     //
-    // Reference: N&W 2e §18.3 + Procedure 18.2 (L1-merit penalty cap).
+    // Reference: N&W 2e §18.3 (penalty update); the cap is argmin's own.
     static constexpr Scalar default_sigma_max = line_search_sqp_defaults<Scalar>::sigma_max;
 
     // Active-set Lagrange-multiplier re-estimation stride. The post-step
@@ -137,7 +137,7 @@ struct filter_nw_sqp_policy
     //
     // Reference: Bertsekas 1996 §4.2 (stale-multiplier reuse rationale);
     //            N&W 2e §18.3 + Algorithm 18.3 (working-set
-    //            identification, eq. 18.15).
+    //            identification); eq. 18.21 (LS lambda).
     static constexpr std::size_t default_multiplier_reest_every_k = 1;
 
     struct options_type
@@ -251,7 +251,7 @@ struct filter_nw_sqp_policy
 
         // Automatically-derived penalty for L1 merit acceptance.
         // Unlike nw_sqp_policy, sigma is NOT exposed to users. It is
-        // computed from QP multipliers each step (N&W eq. 18.36).
+        // computed from QP multipliers each step (N&W 2e eq. 18.32).
         Scalar sigma{Scalar(1.0)};
 
         std::uint32_t iteration{0};
@@ -345,7 +345,7 @@ struct filter_nw_sqp_policy
         s.filter.initialize(Scalar(1e4) * std::max(Scalar(1.0), h_0));
         s.filter.set_envelope(options.gamma_f, options.gamma_h);
 
-        // Initial multiplier estimate via least-squares (N&W eq. 18.15).
+        // Initial multiplier estimate via least-squares (N&W 2e eq. 18.21).
         if(m > 0)
         {
             Eigen::Matrix<Scalar, Eigen::Dynamic, N> A_all(m, s.n);
@@ -459,7 +459,7 @@ struct filter_nw_sqp_policy
 
         for(;;)
         {
-        // --- 1. Build and solve QP subproblem (N&W eq. 18.12) ---
+        // --- 1. Build and solve QP subproblem (N&W 2e eq. 18.11) ---
         // Re-bind QP RHS each retry: s.c_eq / s.c_ineq are unchanged
         // (s.x has not moved) but the Hessian has been reset on retry,
         // so the QP direction differs. Linearisation matrices s.J_eq /
@@ -537,12 +537,12 @@ struct filter_nw_sqp_policy
 
         // Cold-start mu calibration. After the first QP solve, sigma must
         // dominate the multiplier scale to make the SQP direction a descent
-        // direction for the L1 merit (N&W eq. 18.36). Default sigma = 1.0
+        // direction for the L1 merit (N&W 2e eq. 18.32). Default sigma = 1.0
         // underestimates required penalty on HS071-class problems with
         // large multipliers, causing iter-0 line-search rejection.
         //
         // Adopted from: NLopt slsqp.c iter-0 implicit cold-start from QP lambda.
-        // Reference: N&W 2e eq. 18.36; Kraft 1988 §2.2.6.
+        // Reference: N&W 2e eq. 18.32; Kraft 1988 §2.2.6.
         //            iter-0 cold-start: qp-lambda-driven sigma seed bounds
         //            the first-step rejection rate by ensuring sigma
         //            dominates the multiplier scale at the start of the
@@ -625,7 +625,7 @@ struct filter_nw_sqp_policy
         else if(m > 0 && qp.lambda.size() > 0)
             lambda_new.head(qp.lambda.size()) = qp.lambda;
 
-        // Auto-derive penalty sigma from QP multipliers (N&W eq. 18.36).
+        // Auto-derive penalty sigma from QP multipliers (N&W 2e eq. 18.32).
         // This replaces the user-tunable penalty of nw_sqp_policy.
         // Additionally increase sigma if the directional derivative of the
         // L1 merit is non-negative, which indicates the penalty is too low
@@ -640,7 +640,7 @@ struct filter_nw_sqp_policy
         // helper here would shift HS043 cv beyond the marker; left inline.
         // The std::min(..., default_sigma_max) cap mirrors the helper's
         // sigma_max ceiling (1e6 fast / 1e10 accurate, N&W §18.3).
-        // Reference: N&W 2e eq. 18.36 (sigma sufficient for L1-merit descent).
+        // Reference: N&W 2e eq. 18.32; the descent bump is based on eq. 18.33.
         s.sigma = detail::update_penalty(s.sigma, lambda_new);
         Scalar h_cur = detail::constraint_violation(s.c_eq, s.c_ineq);
         Scalar dphi_check = s.g.dot(p) - s.sigma * h_cur;
@@ -656,7 +656,7 @@ struct filter_nw_sqp_policy
         // automatically derived penalty sigma.
         //
         // Reference: Wachter & Biegler 2006, Section 2.3;
-        //            N&W Section 18.5 (L1 merit Armijo).
+        //            N&W 2e eq. 18.28 (L1 merit Armijo).
         f_k = s.objective_value;
         h_k = detail::constraint_violation(s.c_eq, s.c_ineq);
         const Scalar grad_f_dot_p = s.g.dot(p);
@@ -1008,12 +1008,12 @@ struct filter_nw_sqp_policy
         // can easily have s^T y < 0 when the constraint Hessian
         // contribution (A_{k+1} - A_k)^T lam dominates the objective
         // curvature; the dense_ldl_bfgs::push call below applies
-        // Powell damping per N&W eq. 18.22-18.24 internally, but the
+        // Powell damping per N&W 2e eq. 18.15-18.17 internally, but the
         // explicit guard here keeps the policy-step semantics legible.
         //
         // On strictly-positive curvature push the BFGS curvature pair
         // (Powell damping applied inside dense_ldl_bfgs::push per N&W eq.
-        // 18.22-18.24); on non-positive curvature drop the pair (the
+        // 18.15-18.17); on non-positive curvature drop the pair (the
         // earlier fast-mode skip-and-count path was removed after
         // empirical evidence showed it lost wall-time and iteration count
         // against the Powell-damped path on every measured cell).
@@ -1025,7 +1025,7 @@ struct filter_nw_sqp_policy
         //
         // Reference: Kraft 1988 DFVLR-FB 88-28 Section 2.2.3;
         //            N&W Procedure 18.2 damping guard;
-        //            N&W eq. 18.22-18.24 (Powell damping).
+        //            N&W 2e eq. 18.15-18.17 (Powell damping).
         const Scalar sTy = sk.dot(yk);
         if(sk.norm() > line_search_sqp_defaults<Scalar>::zero_guard)
         {
@@ -1055,7 +1055,7 @@ struct filter_nw_sqp_policy
         //
         // Reference: N&W 2e Section 18.3 + Algorithm 18.3 (working-set
         //            identification);
-        //            eq. 18.15 (least-squares lambda);
+        //            eq. 18.21 (least-squares lambda);
         //            Definition 12.1 (KKT dual feasibility);
         //            eq. 12.34 (Lagrangian stationarity leg).
         //

@@ -81,7 +81,7 @@ struct step_result
         // 18.2 Powell damping is bypassed in fast mode in favor of leaving
         // the prior B unchanged for wall-time-budgeted contexts).
         //
-        // Reference: N&W 2e eq. 18.22-18.24 (Powell damping; accurate-mode
+        // Reference: N&W 2e eq. 18.15-18.17 (Powell damping; accurate-mode
         //            path is preserved unchanged in dense_ldl_bfgs::push).
         std::size_t bfgs_skip_count{0};
         // Armijo NaN/Inf recovery counter. Increments whenever the

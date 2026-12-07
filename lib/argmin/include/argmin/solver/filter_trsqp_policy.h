@@ -178,10 +178,10 @@ struct filter_trsqp_policy
     // dense_ldl_bfgs helper itself is mode-blind). Fast mode skips the
     // Powell-damping path when s^T y <= 0 and increments
     // diagnostics.bfgs_skip_count; accurate mode lets dense_ldl_bfgs
-    // apply Powell damping per N&W eq. 18.22-18.24.
+    // apply Powell damping per N&W eq. 18.15-18.17.
     //
     // Reference: Nocedal and Wright 2e Procedure 18.2 (damping guard);
-    //            eq. 18.22-18.24 (Powell damping, accurate path).
+    //            eq. 18.15-18.17 (Powell damping, accurate path).
     static constexpr bool default_bfgs_skip_on_nonpositive_curvature =
         (Mode == sqp_mode::fast);
 
@@ -1631,7 +1631,7 @@ struct filter_trsqp_policy
         //
         // Reference: Kraft 1988 DFVLR-FB 88-28 Section 2.2.3;
         //            Nocedal and Wright 2e Procedure 18.2 + eq.
-        //            18.22-18.24.
+        //            18.15-18.17.
         const Scalar sTy = s.joint_sk_buf.dot(s.joint_yk_buf);
         if(s.joint_sk_buf.norm() > trust_region_sqp_defaults<Scalar>::zero_guard)
         {

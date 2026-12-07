@@ -4,7 +4,7 @@
 // damped BFGS and L1 merit function. Tested on problems with equality
 // and mixed constraints that exercise the full QP solver path.
 //
-// Reference: Nocedal & Wright, Chapter 18, Sections 18.1-18.6.
+// Reference: Nocedal & Wright, 2e Chapter 18.
 
 
 #include "bench_micro_gate.h"
@@ -417,13 +417,13 @@ bool probe_regression_hs026()
 
 // Regression probe: nw_sqp HS007 iter bound -- Lagrangian-stationarity
 // tail-drift closure via multiplier re-estimation at x_{k+1} (N&W 2e
-// Section 18.3 eq. 18.15). Reusing QP multipliers produced a stale
+// Section 18.3 eq. 18.21). Reusing QP multipliers produced a stale
 // stationarity leg that oscillated with the remaining problem curvature;
 // the least-squares projection replaces them with the lambda best-
 // explaining grad_f at the current iterate.
 //
 // Reference: N&W 2e Section 18.3 (multiplier re-estimation);
-//            eq. 18.15 (least-squares lambda).
+//            eq. 18.21 (least-squares lambda).
 bool probe_regression_hs007_iter_bound()
 {
     argmin::hs007<> p;

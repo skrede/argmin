@@ -572,7 +572,7 @@ void print_row(std::string_view solver, const timing& t)
 // kkt_residual regression probe.
 //
 // filter_slsqp uses L-BFGS with least-squares multiplier estimates
-// (N&W eq. 18.15), so kkt_residual is populated from those estimates.
+// (N&W 2e eq. 18.21), so kkt_residual is populated from those estimates.
 // This probe runs the policy on HS071 via step_n() with a small
 // budget and confirms the terminal non-restoration step_result
 // carries a populated, non-negative kkt_residual.
@@ -681,7 +681,7 @@ bool probe_regression_hs026()
 //
 // Reference: N&W 2e Definition 12.1 (KKT primal + dual feasibility);
 //            eq. 12.34 (full first-order optimality E-measure);
-//            eq. 18.15 (least-squares lambda). Historical baseline
+//            eq. 18.21 (least-squares lambda). Historical baseline
 //            13 iters; target within 1.
 bool probe_regression_hs024()
 {

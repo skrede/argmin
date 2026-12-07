@@ -27,7 +27,7 @@
 //            Definition 12.1 (KKT conditions: stationarity + primal
 //            feasibility + dual feasibility + complementarity);
 //            eq. 12.34 (Lagrangian stationarity leg);
-//            Section 18.3 + eq. 18.15 (least-squares multiplier
+//            Section 18.3 + eq. 18.21 (least-squares multiplier
 //            re-estimation at the new iterate);
 //            Byrd, Lu, Nocedal, Zhu (1995), "A Limited Memory Algorithm
 //            for Bound Constrained Optimization", SIAM J. Sci. Comput.
@@ -192,7 +192,7 @@ void print_header(std::string_view case_label)
 // lagrangian_gradient_delta) carry the lagrangian-gradient decomposition
 // attributing the stationarity leg to the gradient magnitude, the
 // QP-multiplier contribution, and the re-estimated-multiplier
-// contribution -- per N&W 2e eq. 18.15 (least-squares lambda).
+// contribution -- per N&W 2e eq. 18.21 (least-squares lambda).
 void print_row(std::uint32_t iter,
                double f, double c_eq_norm, double c_ineq_violation,
                const kkt_leg_breakdown& legs,
@@ -240,7 +240,7 @@ void print_row(std::uint32_t iter,
 // re-estimated stack before downstream clamp).
 //
 // Reference: N&W 2e Section 18.3 (multiplier re-estimation);
-//            eq. 18.15 (least-squares lambda).
+//            eq. 18.21 (least-squares lambda).
 template <typename State>
 kkt_leg_breakdown compute_lagrangian_breakdown(
     const kkt_leg_breakdown& existing_legs,

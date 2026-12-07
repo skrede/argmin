@@ -668,13 +668,13 @@ bool probe_regression_hs026()
 
 // Regression probe: filter_nw_sqp HS024 iter bound -- Lagrangian-
 // stationarity closure via multiplier re-estimation at x_{k+1}
-// (N&W 2e Section 18.3 eq. 18.15). Filter internals retain L1 h_k
+// (N&W 2e Section 18.3 eq. 18.21). Filter internals retain L1 h_k
 // per Fletcher-Leyffer 2002 Section 2 dominance ordering;
 // step_result reporting uses the composite kkt_residual (N&W 2e
 // eq. 12.34) with mu_ineq >= 0 projection for dual feasibility.
 //
 // Reference: N&W 2e Section 18.3 (multiplier re-estimation);
-//            eq. 18.15 (least-squares lambda);
+//            eq. 18.21 (least-squares lambda);
 //            eq. 12.34 (full first-order optimality E-measure).
 bool probe_regression_hs024_iter_bound()
 {

@@ -390,7 +390,7 @@ TEST_CASE("kraft_slsqp converges on HS026 (regression guard)", "[kraft_slsqp][re
     auto result = solver.solve(opts);
 
     // Residual iter-count gap: multiplier re-estimation via least-squares
-    // (N&W 2e Section 18.3 / eq. 18.15) closed the Lagrangian-stationarity
+    // (N&W 2e Section 18.3 / eq. 18.21) closed the Lagrangian-stationarity
     // drift mechanism on nw_sqp / filter_slsqp / filter_nw_sqp, but the
     // hs026 kraft_slsqp tail is a null-space gradient property of the
     // problem (grad_f has a component orthogonal to the single-equality

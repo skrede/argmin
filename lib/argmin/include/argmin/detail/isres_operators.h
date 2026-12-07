@@ -212,7 +212,7 @@ Scalar inequality_slack(Scalar c)
 }
 
 // Per column, sum(|c_eq|) + sum(max(0, -c_ineq)) over the first n_eq rows (equalities) and the n_ineq rows after them.
-// Reference: N&W eq. 15.24 / 17.44.
+// Reference: N&W eq. 15.24.
 template <scalar Scalar, int M = argmin::dynamic_dimension, int Lambda = argmin::dynamic_dimension>
 Eigen::Vector<Scalar, Lambda> compute_violations(
     const Eigen::Matrix<Scalar, M, Lambda>& constraints_matrix,
