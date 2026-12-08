@@ -342,7 +342,7 @@ void run_sqp_case(std::string_view case_label, Problem problem, Policy policy)
         // Call it explicitly here so the diagnostic row carries the
         // same fired-criterion index that step_n would report.
         const auto& conv = solver.convergence();
-        auto maybe = conv.check(last, final_iter);
+        auto maybe = conv.check(last, final_iter, opts.feasibility_tolerance_in_force());
         const int fired = first_fired(conv.last_check_results());
 
         const auto& s = solver.state();
@@ -457,7 +457,7 @@ void run_byrd_brown_case()
         final_iter = i + 1;
 
         const auto& conv = solver.convergence();
-        auto maybe = conv.check(last, final_iter);
+        auto maybe = conv.check(last, final_iter, opts.feasibility_tolerance_in_force());
         const int fired = first_fired(conv.last_check_results());
 
         const int policy_status_code = last.policy_status

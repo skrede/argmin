@@ -28,6 +28,8 @@
 
 #include <cmath>
 #include <limits>
+#include <cstdint>
+#include <optional>
 
 using Catch::Approx;
 using namespace argmin;
@@ -885,11 +887,23 @@ TEST_CASE("Solver group: lbfgsb + cmaes racing", "[convergence][solver_group]")
 // Stall detection criterion tests
 // ---------------------------------------------------------------------------
 
-TEST_CASE("stall_tolerance_criterion detects constant objective", "[convergence][stall]")
+namespace
+{
+
+convergence_policy<stall_tolerance_criterion<>> stall_policy(std::optional<double> threshold, std::optional<std::uint16_t> window, std::optional<bool> best_seen = std::nullopt)
 {
     stall_tolerance_criterion<> criterion;
-    criterion.threshold = 1e-10;
-    criterion.window = 5;
+    criterion.threshold = threshold;
+    criterion.window = window;
+    criterion.track_best_seen_feasible = best_seen;
+    return {{criterion}};
+}
+
+}
+
+TEST_CASE("stall_tolerance_criterion detects constant objective", "[convergence][stall]")
+{
+    const auto criterion = stall_policy(1e-10, 5);
 
     for(std::uint32_t i = 0; i < 10; ++i)
     {
@@ -907,9 +921,7 @@ TEST_CASE("stall_tolerance_criterion detects constant objective", "[convergence]
 
 TEST_CASE("stall_tolerance_criterion does not fire on improving objective", "[convergence][stall]")
 {
-    stall_tolerance_criterion<> criterion;
-    criterion.threshold = 1e-10;
-    criterion.window = 5;
+    const auto criterion = stall_policy(1e-10, 5);
 
     for(std::uint32_t i = 0; i < 20; ++i)
     {
@@ -923,9 +935,7 @@ TEST_CASE("stall_tolerance_criterion does not fire on improving objective", "[co
 
 TEST_CASE("stall_tolerance_criterion catches oscillating SQP pattern", "[convergence][stall]")
 {
-    stall_tolerance_criterion<> criterion;
-    criterion.threshold = 1e-10;
-    criterion.window = 10;
+    const auto criterion = stall_policy(1e-10, 10);
 
     for(std::uint32_t i = 0; i < 20; ++i)
     {
@@ -941,8 +951,7 @@ TEST_CASE("stall_tolerance_criterion catches oscillating SQP pattern", "[converg
 
 TEST_CASE("stall detection disabled with nullopt threshold", "[convergence][stall]")
 {
-    stall_tolerance_criterion<> criterion;
-    criterion.threshold = std::nullopt;
+    const auto criterion = stall_policy(std::nullopt, std::nullopt);
 
     for(std::uint32_t i = 0; i < 50; ++i)
     {
@@ -954,15 +963,12 @@ TEST_CASE("stall detection disabled with nullopt threshold", "[convergence][stal
     }
 }
 
-TEST_CASE("a stall criterion after reset() reports what a fresh one reports", "[convergence][stall]")
+TEST_CASE("a stall window after its convergence policy's reset() reports what a fresh one reports", "[convergence][stall]")
 {
     for(const bool best_seen : {false, true})
     {
-        stall_tolerance_criterion<> used;
-        used.threshold = 1e-10;
-        used.window = 5;
-        used.track_best_seen_feasible = best_seen;
-        const stall_tolerance_criterion<> fresh = used;
+        const auto used = stall_policy(1e-10, 5, best_seen);
+        const auto fresh = stall_policy(1e-10, 5, best_seen);
         for(std::uint32_t i = 0; i < 10; ++i)
             (void)used.check(step_result<double>{.objective_value = best_seen ? 0.0 : 1.0, .constraint_violation = 0.0}, i);
         used.reset();
@@ -974,10 +980,8 @@ TEST_CASE("a stall criterion after reset() reports what a fresh one reports", "[
             CHECK(used.check(r, i) == fresh.check(r, i));
         }
     }
-    stall_tolerance_criterion<> used;
-    used.threshold = 1e-10;
-    used.window = 5;
-    const stall_tolerance_criterion<> fresh = used;
+    const auto used = stall_policy(1e-10, 5);
+    const auto fresh = stall_policy(1e-10, 5);
     for(std::uint32_t i = 0; i < 7; ++i)
         (void)used.check(step_result<double>{.objective_value = 1.0, .is_null_step = true, .constraint_violation = 0.0}, i);
     used.reset();
@@ -988,9 +992,7 @@ TEST_CASE("a stall criterion after reset() reports what a fresh one reports", "[
 
 TEST_CASE("a stall window counts moves only: null steps neither fill nor restart it", "[convergence][stall]")
 {
-    stall_tolerance_criterion<> criterion;
-    criterion.threshold = 1e-10;
-    criterion.window = 5;
+    const auto criterion = stall_policy(1e-10, 5);
     const step_result<double> move{.objective_value = 1.0, .constraint_violation = 0.0};
     const step_result<double> null_step{.objective_value = 1.0, .is_null_step = true, .constraint_violation = 0.0};
     std::uint32_t iteration = 0;
@@ -1003,9 +1005,7 @@ TEST_CASE("a stall window counts moves only: null steps neither fill nor restart
 
 TEST_CASE("a null step after the stall window has filled neither fires nor overwrites a move", "[convergence][stall]")
 {
-    stall_tolerance_criterion<> criterion;
-    criterion.threshold = 1e-10;
-    criterion.window = 5;
+    const auto criterion = stall_policy(1e-10, 5);
     const auto move = [](double f) { return step_result<double>{.objective_value = f, .constraint_violation = 0.0}; };
     for(std::uint32_t i = 1; i <= 6; ++i)
         CHECK_FALSE(criterion.check(move(10.0 - static_cast<double>(i)), i).has_value());
@@ -1125,9 +1125,7 @@ TEST_CASE("stall criterion does not regress well-behaved L-BFGS-B convergence", 
 TEST_CASE("stall_tolerance_criterion fires at window=200 not at window=64",
           "[convergence][stall][enlarged]")
 {
-    stall_tolerance_criterion<> crit;
-    crit.threshold = 1e-8;
-    crit.window = 200;
+    const auto crit = stall_policy(1e-8, 200);
 
     // Feed 200 identical step_results (objective=1.0, cv=0.0).
     // Stall should NOT fire before iteration 200.

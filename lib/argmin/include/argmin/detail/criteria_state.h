@@ -1,6 +1,9 @@
 #ifndef HPP_GUARD_ARGMIN_DETAIL_CRITERIA_STATE_H
 #define HPP_GUARD_ARGMIN_DETAIL_CRITERIA_STATE_H
 
+#include "argmin/detail/criteria_run.h"
+#include "argmin/detail/hint_precedence.h"
+
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
 
@@ -8,6 +11,7 @@
 
 #include <tuple>
 #include <cstdint>
+#include <optional>
 
 namespace argmin
 {
@@ -42,11 +46,11 @@ void reset_criteria(const std::tuple<Criteria...>& criteria)
     std::apply([](const auto&... each) { (reset_criterion(each), ...); }, criteria);
 }
 
-template <typename Criterion>
-bool criterion_within_capacity(const Criterion& criterion)
+template <typename Criterion, typename Scalar>
+bool criterion_within_capacity(const Criterion& criterion, const stall_hints<Scalar>& hints)
 {
-    if constexpr(requires { Criterion::capacity; criterion.window_in_force(); })
-        return criterion.window_in_force() <= Criterion::capacity;
+    if constexpr(requires { Criterion::capacity; criterion.window_in_force(hints); })
+        return criterion.window_in_force(hints) <= Criterion::capacity;
     else
         return true;
 }
@@ -55,17 +59,17 @@ bool criterion_within_capacity(const Criterion& criterion)
 template <typename Convergence>
 bool within_capacity(const Convergence& convergence)
 {
-    if constexpr(requires { convergence.criteria; })
-        return std::apply([](const auto&... each) { return (criterion_within_capacity(each) && ...); }, convergence.criteria);
+    if constexpr(requires { convergence.criteria; convergence.criteria_run_; })
+        return std::apply([&](const auto&... each) { return (criterion_within_capacity(each, convergence.criteria_run_.hints()) && ...); }, convergence.criteria);
     else
         return true;
 }
 
-template <typename Criterion>
-void take_window(const Criterion& criterion, std::uint32_t& window)
+template <typename Criterion, typename Scalar>
+void take_window(const Criterion& criterion, const stall_hints<Scalar>& hints, std::uint32_t& window)
 {
-    if constexpr(requires { criterion.window_in_force(); })
-        window = criterion.window_in_force();
+    if constexpr(requires { criterion.window_in_force(hints); })
+        window = criterion.window_in_force(hints);
 }
 
 // The stall window in force, read from the windowed criterion with the caller's setting over the policy's hint; the
@@ -74,8 +78,8 @@ template <typename Scalar, typename Convergence>
 std::uint32_t stall_window_of(const Convergence& convergence)
 {
     std::uint32_t window = convergence_defaults<Scalar>::stall_window;
-    if constexpr(requires { convergence.criteria; })
-        std::apply([&](const auto&... each) { (take_window(each, window), ...); }, convergence.criteria);
+    if constexpr(requires { convergence.criteria; convergence.criteria_run_; })
+        std::apply([&](const auto&... each) { (take_window(each, convergence.criteria_run_.hints(), window), ...); }, convergence.criteria);
     return window;
 }
 
@@ -98,34 +102,27 @@ bool takes_small_step(const Convergence& convergence, const step_result<Scalar>&
         return criterion_small_step(convergence, r, iteration);
 }
 
-template <typename Criterion, typename Scalar>
-void bind_criterion_feasibility(const Criterion& criterion, Scalar tolerance)
-{
-    if constexpr(requires { criterion.feasibility_bound; })
-        criterion.feasibility_bound = static_cast<typename Criterion::scalar_type>(tolerance);
-}
-
-// A criterion gates its claims at the feasibility tolerance of the options it is checked under, which the solver core
-// binds at construction for its stored object and at every explicit solve for the caller's.
+// A convergence, or a criterion used as the whole convergence, gates its claims at the feasibility tolerance in force
+// the solver passes with the check; a convergence with only the two-argument check is called with that.
 template <typename Convergence, typename Scalar>
-void bind_feasibility(const Convergence& convergence, Scalar tolerance)
+std::optional<solver_status> check_at(const Convergence& convergence, const step_result<Scalar>& r, std::uint32_t iteration, Scalar feas_tol)
 {
-    if constexpr(requires { convergence.criteria; })
-        std::apply([&](const auto&... each) { (bind_criterion_feasibility(each, tolerance), ...); }, convergence.criteria);
+    if constexpr(requires { convergence.check(r, iteration, feas_tol); })
+        return convergence.check(r, iteration, feas_tol);
+    else if constexpr(requires { convergence.check(r, iteration, criteria_bindings<Scalar>{.feasibility_bound = feas_tol}); })
+        return convergence.check(r, iteration, criteria_bindings<Scalar>{.feasibility_bound = feas_tol});
     else
-        bind_criterion_feasibility(convergence, tolerance);
+        return convergence.check(r, iteration);
 }
 
 // A caller's options object holds the history of whatever it last ran, so an explicit solve starts it fresh unless the
-// call resumes its own iteration or time budget. The current policy's hints and the call's feasibility tolerance go in
-// first, resumes included, so the capacity check and the solve see the values in force. The core's stored object is
-// reset only by reset and reset_clear. An object over capacity keeps its history: the solve loop rejects it before its
-// first step.
+// call resumes its own iteration or time budget. The current policy's hints go in first, resumes included, so the
+// capacity check and the solve see the values in force. The core's stored object is reset only by reset and
+// reset_clear. An object over capacity keeps its history: the solve loop rejects it before its first step.
 template <typename Core, typename Options>
 void enter_explicit_solve(const Core& core, const Options& opts)
 {
     core.write_policy_hints(opts.convergence);
-    bind_feasibility(opts.convergence, opts.feasibility_tolerance_in_force());
     const solver_status status = core.status();
     if(within_capacity(opts.convergence) && status != solver_status::budget_exhausted && status != solver_status::time_limit_reached)
         reset_criterion(opts.convergence);

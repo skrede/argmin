@@ -138,9 +138,9 @@ Policies available at HEAD, grouped by problem class:
   `objective_tolerance_rel_criterion` to its own value; stationarity is judged
   against the gradient and stationarity thresholds alone. Instead the gradient,
   objective, relative objective, step and relative step criteria each gate
-  their claim on the feasibility tolerance in force, bound by the solver at
-  construction and at every explicit `solve(opts)` and `step_n(budget, opts)`.
-  A criterion checked on its own gates at the library floor
+  their claim on the feasibility tolerance in force, which the solver passes
+  with every check on every solve path, `step()` included. A criterion checked
+  on its own gates at the library floor
   (`convergence_defaults::feasibility_tolerance`), so it no longer reports
   `converged` or `ftol_reached` at an infeasible point. The step criteria
   expose their step test as `small_step()`: a small step their gate keeps from
@@ -148,6 +148,19 @@ Policies available at HEAD, grouped by problem class:
   `constraint_tolerance` does not loosen the composite KKT residual, whose
   constraint-violation legs the first-order criteria still compare with their
   own thresholds.
+- The convergence criteria are configuration only: they hold no run state, so
+  a copied criterion carries its settings and nothing of a run, and
+  `stall_tolerance_criterion` can be built with designated initializers.
+  `stall_tolerance_criterion` keeps no window history and has no `reset()`;
+  its `check` takes the window history and the policy's stall hints that its
+  `convergence_policy` keeps, so check it through a `convergence_policy`. A
+  bare `stall_tolerance_criterion` used as the whole convergence is no longer
+  supported. The gradient, objective, relative objective, step and relative
+  step criteria take the feasibility tolerance as an optional third argument
+  of `check`, and
+  `convergence_policy::check` takes an optional feasibility tolerance; both
+  gate at the library floor when it is omitted. A user criterion with the
+  two-argument `check` is called and reset as before.
 - A solve whose status certifies its final iterate returns that iterate.
   Before, an earlier iterate with a lower objective inside the feasibility
   tolerance could be returned under the final iterate's status. Exits that make
@@ -590,9 +603,10 @@ Policies available at HEAD, grouped by problem class:
 - A policy hint no longer overrides a caller's convergence setting on any solve
   path. Breaking: `stall_tolerance_criterion::window` and
   `track_best_seen_feasible` are `std::optional` (empty when the caller did not
-  set them), and `window_in_force()`, `threshold_in_force()` and
-  `best_seen_feasible_in_force()` report the value used: the caller's, then the
-  current policy's hint, then the library default
+  set them), and `window_in_force(hints)`, `threshold_in_force(hints)` and
+  `best_seen_feasible_in_force(hints)`, given the hints the convergence policy
+  holds (`criteria_run_.hints()`), report the value used: the caller's, then
+  the current policy's hint, then the library default
   (`convergence_defaults::stall_window` is 50). The hints apply at construction
   and at every explicit `solve(opts)` and `step_n(budget, opts)` without being
   written into the caller's fields, so a reused options object carries no hint

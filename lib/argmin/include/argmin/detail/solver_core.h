@@ -439,7 +439,6 @@ private:
     {
         options_.convergence.reset();
         write_policy_hints(options_.convergence);
-        detail::bind_feasibility(options_.convergence, options_.feasibility_tolerance_in_force());
     }
 
     // Init gets the constructor's policy options again, so a policy copying them into its state is rebuilt with

@@ -1,6 +1,7 @@
 #ifndef HPP_GUARD_ARGMIN_SOLVER_CONVERGENCE_H
 #define HPP_GUARD_ARGMIN_SOLVER_CONVERGENCE_H
 
+#include "argmin/detail/criteria_run.h"
 #include "argmin/detail/criteria_state.h"
 #include "argmin/detail/hint_precedence.h"
 
@@ -38,19 +39,16 @@ struct gradient_tolerance_criterion
     // machine-zero on Rosenbrock and does not trip prematurely on the HS
     // suite's constrained problems.
     S threshold{convergence_defaults<S>::gradient_threshold};
-    // The feasibility tolerance in force, as in every claiming criterion here: written by the solver core at
-    // construction and at every explicit solve, never by the caller, so a criterion checked on its own gates at the
-    // library floor. A looser tolerance does not loosen the composite KKT residual, whose primal legs the stationarity
-    // tests still compare with their own thresholds.
-    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
+    // The solver passes the feasibility tolerance in force with every check of a claiming criterion here, so one checked
+    // on its own gates at the library floor. A looser tolerance does not loosen the composite KKT residual, whose primal
+    // legs the stationarity tests still compare with their own thresholds.
     // Stationarity is gated on the composite KKT residual (N&W 2e Theorem 12.1, eq. 12.34) when the policy reports
     // one, else on gradient_norm: a constrained policy's ||grad L|| can vanish at an iterate that is not a KKT point.
-    std::optional<solver_status> check(const step_result<S>& r,
-                                       std::uint32_t /*iteration*/) const
+    std::optional<solver_status> check(const step_result<S>& r, std::uint32_t /*iteration*/, const detail::criteria_bindings<S>& bindings = {}) const
     {
         const S kkt = r.kkt_residual.value_or(r.gradient_norm);
-        if(kkt < threshold && detail::feasible_within(r, feasibility_bound))
+        if(kkt < threshold && detail::feasible_within(r, bindings.feasibility_bound))
             return solver_status::converged;
         return std::nullopt;
     }
@@ -68,14 +66,12 @@ struct objective_tolerance_criterion
     // (eps ~ 2.22e-16). Empirically swept against Rosenbrock/HS.
     S threshold{convergence_defaults<S>::objective_threshold};
     S stationarity_threshold{convergence_defaults<S>::stationarity_threshold};
-    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
     // K&W 2e Section 4.6, eq. 4.15: a small objective change claims only with a small first-order measure, the
     // composite KKT residual where the policy reports one, else gradient_norm.
-    std::optional<solver_status> check(const step_result<S>& r,
-                                       std::uint32_t iteration) const
+    std::optional<solver_status> check(const step_result<S>& r, std::uint32_t iteration, const detail::criteria_bindings<S>& bindings = {}) const
     {
-        if(iteration > 1 && std::abs(r.objective_change) < threshold && detail::feasible_within(r, feasibility_bound))
+        if(iteration > 1 && std::abs(r.objective_change) < threshold && detail::feasible_within(r, bindings.feasibility_bound))
         {
             const S kkt = r.kkt_residual.value_or(r.gradient_norm);
             if(kkt < stationarity_threshold)
@@ -95,7 +91,6 @@ struct step_tolerance_criterion
     // (More, Garbow, Hillstrom 1980, "User Guide for MINPACK-1,"
     // ANL-80-74). Empirically swept against Rosenbrock/HS.
     S threshold{convergence_defaults<S>::step_threshold};
-    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
     // A null step (step_size == 0 because the policy intentionally made
     // no move -- SQP zero-step degeneracy, trust-region rho contraction,
@@ -108,10 +103,9 @@ struct step_tolerance_criterion
     // refused stop.
     bool small_step(const step_result<S>& r, std::uint32_t iteration) const { return !r.is_null_step && iteration > 1 && r.step_size < threshold; }
 
-    std::optional<solver_status> check(const step_result<S>& r,
-                                       std::uint32_t iteration) const
+    std::optional<solver_status> check(const step_result<S>& r, std::uint32_t iteration, const detail::criteria_bindings<S>& bindings = {}) const
     {
-        if(small_step(r, iteration) && detail::feasible_within(r, feasibility_bound))
+        if(small_step(r, iteration) && detail::feasible_within(r, bindings.feasibility_bound))
             return solver_status::stalled;
         return std::nullopt;
     }
@@ -128,16 +122,14 @@ struct objective_tolerance_rel_criterion
     // opts in via set_objective_threshold_rel(...).
     std::optional<S> threshold{};
     S stationarity_threshold{convergence_defaults<S>::stationarity_threshold};
-    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
     // K&W 2e Section 4.6, eq. 4.16, as objective_tolerance_criterion on the change relative to the objective.
-    std::optional<solver_status> check(const step_result<S>& r,
-                                       std::uint32_t iteration) const
+    std::optional<solver_status> check(const step_result<S>& r, std::uint32_t iteration, const detail::criteria_bindings<S>& bindings = {}) const
     {
         if(!threshold)
             return std::nullopt;
         const S relative_change = std::abs(r.objective_change) / std::max(std::abs(r.objective_value), S(1));
-        if(iteration > 1 && relative_change < *threshold && detail::feasible_within(r, feasibility_bound))
+        if(iteration > 1 && relative_change < *threshold && detail::feasible_within(r, bindings.feasibility_bound))
         {
             const S kkt = r.kkt_residual.value_or(r.gradient_norm);
             if(kkt < stationarity_threshold)
@@ -153,15 +145,13 @@ struct step_tolerance_rel_criterion
 {
     using scalar_type = S;
     std::optional<S> threshold{};
-    mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
     // As step_tolerance_criterion: null steps are exempt, and the step test decides the stop, feasibility the claim.
     bool small_step(const step_result<S>& r, std::uint32_t iteration) const { return threshold && !r.is_null_step && iteration > 1 && r.step_size / std::max(r.x_norm, S(1)) < *threshold; }
 
-    std::optional<solver_status> check(const step_result<S>& r,
-                                       std::uint32_t iteration) const
+    std::optional<solver_status> check(const step_result<S>& r, std::uint32_t iteration, const detail::criteria_bindings<S>& bindings = {}) const
     {
-        if(small_step(r, iteration) && detail::feasible_within(r, feasibility_bound))
+        if(small_step(r, iteration) && detail::feasible_within(r, bindings.feasibility_bound))
             return solver_status::xtol_reached;
         return std::nullopt;
     }
@@ -177,61 +167,50 @@ struct stall_tolerance_criterion
     // The largest shipped window (500, ISRES) rounded up to a power of two: 4096 bytes at double. A larger window is
     // rejected with invalid_problem, never shortened.
     static constexpr std::uint16_t capacity = 512;
+    using history_type = detail::stall_history<S, capacity>;
     // An empty field is one the caller did not set: the policy's hint is then in force, else the library default.
     std::optional<S> threshold{};
     std::optional<std::uint16_t> window{};
     std::optional<bool> track_best_seen_feasible{};
     S feasibility_tolerance{convergence_defaults<S>::feasibility_tolerance};
-    // Written by the solver core from the current policy at construction and at every explicit solve, never by the
-    // caller, so a hint never reads back as a caller setting.
-    mutable detail::stall_hints<S> policy_hints{};
 
-    std::optional<S> threshold_in_force() const { return detail::in_force(threshold, policy_hints.threshold); }
+    std::optional<S> threshold_in_force(const detail::stall_hints<S>& hints) const { return detail::in_force(threshold, hints.threshold); }
 
-    std::uint16_t window_in_force() const { return detail::in_force(window, policy_hints.window, convergence_defaults<S>::stall_window); }
+    std::uint16_t window_in_force(const detail::stall_hints<S>& hints) const { return detail::in_force(window, hints.window, convergence_defaults<S>::stall_window); }
 
-    bool best_seen_feasible_in_force() const { return detail::in_force(track_best_seen_feasible, policy_hints.track_best_seen_feasible, false); }
+    bool best_seen_feasible_in_force(const detail::stall_hints<S>& hints) const { return detail::in_force(track_best_seen_feasible, hints.track_best_seen_feasible, false); }
 
-    std::optional<solver_status> check(const step_result<S>& r,
-                                       std::uint32_t iteration) const
+    // The window history and the policy's hints are the convergence policy's run state, so a copy of the criterion
+    // carries its configuration only.
+    std::optional<solver_status> check(const step_result<S>& r, std::uint32_t iteration, const detail::criteria_bindings<S>& bindings, history_type& history) const
     {
-        const std::optional<S> tolerance = threshold_in_force();
-        const std::uint16_t span = window_in_force();
-        null_steps_ += static_cast<std::uint32_t>(r.is_null_step);
+        const std::optional<S> tolerance = threshold_in_force(bindings.hints);
+        const std::uint16_t span = window_in_force(bindings.hints);
+        history.null_steps += static_cast<std::uint32_t>(r.is_null_step);
         if(!tolerance || span > capacity || r.is_null_step)
             return std::nullopt;
-        const std::uint32_t move = iteration - null_steps_;
-        const S metric = metric_of(r);
-        buffer_[move % capacity] = metric;
+        const std::uint32_t move = iteration - history.null_steps;
+        const S metric = metric_of(r, bindings.hints, history);
+        history.buffer[move % capacity] = metric;
         if(move < span)
             return std::nullopt;
-        const S old_metric = buffer_[(move - span + 1) % capacity];
+        const S old_metric = history.buffer[(move - span + 1) % capacity];
         if(std::abs(metric - old_metric) < *tolerance * std::max(std::abs(metric), S(1)))
             return solver_status::stalled;
         return std::nullopt;
     }
 
-    void reset() const
-    {
-        buffer_.fill(S(0));
-        best_seen_feasible_ = std::numeric_limits<S>::infinity();
-        null_steps_ = 0;
-    }
-
 private:
-    mutable std::uint32_t null_steps_{0};
-    mutable std::array<S, capacity> buffer_{};
-    mutable S best_seen_feasible_{std::numeric_limits<S>::infinity()};
-
     // The best-seen feasible objective never increases, so an objective oscillating about an optimum it already
     // reached still stalls (a heuristic for the moving-asymptote family of Svanberg 2002, SIAM J. Optim. 12(2)).
-    S metric_of(const step_result<S>& r) const
+    S metric_of(const step_result<S>& r, const detail::stall_hints<S>& hints, history_type& history) const
     {
-        if(!best_seen_feasible_in_force())
+        if(!best_seen_feasible_in_force(hints))
             return r.objective_value + r.constraint_violation;
-        if(r.constraint_violation <= feasibility_tolerance && r.objective_value < best_seen_feasible_)
-            best_seen_feasible_ = r.objective_value;
-        return best_seen_feasible_;
+        const S best = history.best_seen_feasible.value_or(std::numeric_limits<S>::infinity());
+        if(r.constraint_violation <= feasibility_tolerance && r.objective_value < best)
+            history.best_seen_feasible = r.objective_value;
+        return history.best_seen_feasible.value_or(std::numeric_limits<S>::infinity());
     }
 };
 
@@ -242,25 +221,20 @@ struct convergence_policy
     std::tuple<Criteria...> criteria;
 
     // Public so the struct stays an aggregate for designated-initializer construction through solver_options<>, mutable
-    // because check() is const: the per-criterion statuses of the last check, and the run of consecutive small-step
-    // stops the claim gate rejected, which resets with the criteria, beside the policy's exemption from capping it.
+    // because check() is const: the per-criterion statuses of the last check, the run of consecutive small-step stops
+    // the claim gate rejected beside the policy's exemption from capping it, and the criteria's run state (the stall
+    // history and the policy's stall hints). reset() starts the run and the history over and keeps the hints.
     mutable std::array<std::optional<solver_status>, sizeof...(Criteria)>
         last_check_results_{};
     mutable detail::small_step_refusals small_step_refusals_{};
+    mutable detail::criteria_run<scalar_type, Criteria...> criteria_run_{};
 
     // Populates last_check_results_ with every criterion's per-iteration status, then returns the first-firing one as the
     // reported terminator. Short-circuit semantics for the return value are preserved; per-criterion outcomes are
     // available via last_check_results(). Reference: K&W 2e Section 4.6.
-    std::optional<solver_status> check(const step_result<scalar_type>& r,
-                                       std::uint32_t iteration) const
+    std::optional<solver_status> check(const step_result<scalar_type>& r, std::uint32_t iteration, scalar_type feasibility_bound = convergence_defaults<scalar_type>::feasibility_tolerance) const
     {
-        std::size_t idx = 0;
-        auto call_one = [&](const auto& c) {
-            last_check_results_[idx] = c.check(r, iteration);
-            ++idx;
-        };
-        std::apply([&](const auto&... cs) { (call_one(cs), ...); }, criteria);
-
+        criteria_run_.check(criteria, r, iteration, feasibility_bound, last_check_results_);
         for(const auto& status : last_check_results_)
         {
             if(status)
@@ -272,6 +246,7 @@ struct convergence_policy
     void reset() const
     {
         detail::reset_criteria(criteria);
+        criteria_run_.restart();
         last_check_results_ = {};
         small_step_refusals_.count = 0;
     }

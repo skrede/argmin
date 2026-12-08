@@ -32,6 +32,7 @@
 
 using namespace argmin;
 using argmin::precedence::stall_of;
+using argmin::precedence::stall_window_in_force;
 
 namespace
 {
@@ -100,11 +101,11 @@ TEST_CASE("an options object reused across policies has the current policy's win
     solver_options<> opts;
     opts.max_iterations = 1;
     lbfgsb_hinting(problem, 100, opts).solve(opts);
-    CHECK(stall_of(opts.convergence).window_in_force() == 100);
+    CHECK(stall_window_in_force(opts.convergence) == 100);
     lbfgsb_hinting(problem, 200, opts).solve(opts);
-    CHECK(stall_of(opts.convergence).window_in_force() == 200);
+    CHECK(stall_window_in_force(opts.convergence) == 200);
     step_budget_solver{multistart_policy<lbfgsb_policy<>>{}, problem, problem.initial_point(), opts}.solve(opts);
-    CHECK(stall_of(opts.convergence).window_in_force() == convergence_defaults<double>::stall_window);
+    CHECK(stall_window_in_force(opts.convergence) == convergence_defaults<double>::stall_window);
     CHECK_FALSE(stall_of(opts.convergence).window.has_value());
 }
 

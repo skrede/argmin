@@ -16,6 +16,7 @@
 #include <tuple>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <type_traits>
 
@@ -32,6 +33,24 @@ template <typename Convergence>
 stall_tolerance_criterion<double>& stall_of(Convergence& convergence)
 {
     return std::get<stall_tolerance_criterion<double>>(convergence.criteria);
+}
+
+template <typename Convergence>
+std::uint16_t stall_window_in_force(const Convergence& convergence)
+{
+    return stall_of(convergence).window_in_force(convergence.criteria_run_.hints());
+}
+
+template <typename Convergence>
+std::optional<double> stall_threshold_in_force(const Convergence& convergence)
+{
+    return stall_of(convergence).threshold_in_force(convergence.criteria_run_.hints());
+}
+
+template <typename Convergence>
+bool best_seen_in_force(const Convergence& convergence)
+{
+    return stall_of(convergence).best_seen_feasible_in_force(convergence.criteria_run_.hints());
 }
 
 template <typename Policy>
@@ -99,38 +118,38 @@ private:
         const auto caller_window = static_cast<std::uint16_t>(hint + 7);
         solver_options<> caller = one_iteration(options);
         caller.set_stall_window(caller_window);
-        CHECK(stall_of(build(caller).convergence()).window_in_force() == caller_window);
+        CHECK(stall_window_in_force(build(caller).convergence()) == caller_window);
         auto probe = build(options);
         CHECK_FALSE(stall_of(probe.convergence()).window.has_value());
-        CHECK(stall_of(probe.convergence()).window_in_force() == hint);
+        CHECK(stall_window_in_force(probe.convergence()) == hint);
         solver_options<> unset = one_iteration(options);
         probe.solve(unset);
         CHECK_FALSE(stall_of(unset.convergence).window.has_value());
-        CHECK(stall_of(unset.convergence).window_in_force() == hint);
+        CHECK(stall_window_in_force(unset.convergence) == hint);
         build(options).solve(caller);
         CHECK(stall_of(caller.convergence).window == caller_window);
-        CHECK(stall_of(caller.convergence).window_in_force() == caller_window);
+        CHECK(stall_window_in_force(caller.convergence) == caller_window);
     }
 
     template <typename Build>
     static void check_asymptote(const Build& build, const solver_options<>& options, bool tracks)
     {
-        CHECK(stall_of(build(options).convergence()).threshold_in_force() == convergence_defaults<double>::stall_threshold);
-        CHECK(stall_of(build(options).convergence()).best_seen_feasible_in_force() == tracks);
+        CHECK(stall_threshold_in_force(build(options).convergence()) == convergence_defaults<double>::stall_threshold);
+        CHECK(best_seen_in_force(build(options).convergence()) == tracks);
         solver_options<> caller = one_iteration(options);
         caller.set_stall_threshold(1e-3);
         stall_of(caller.convergence).track_best_seen_feasible = !tracks;
-        CHECK(stall_of(build(caller).convergence()).threshold_in_force() == 1e-3);
-        CHECK(stall_of(build(caller).convergence()).best_seen_feasible_in_force() != tracks);
+        CHECK(stall_threshold_in_force(build(caller).convergence()) == 1e-3);
+        CHECK(best_seen_in_force(build(caller).convergence()) != tracks);
         build(options).solve(caller);
-        CHECK(stall_of(caller.convergence).threshold_in_force() == 1e-3);
-        CHECK(stall_of(caller.convergence).best_seen_feasible_in_force() != tracks);
+        CHECK(stall_threshold_in_force(caller.convergence) == 1e-3);
+        CHECK(best_seen_in_force(caller.convergence) != tracks);
         solver_options<> unset = one_iteration(options);
         build(options).solve(unset);
         CHECK_FALSE(stall_of(unset.convergence).threshold.has_value());
         CHECK_FALSE(stall_of(unset.convergence).track_best_seen_feasible.has_value());
-        CHECK(stall_of(unset.convergence).threshold_in_force() == convergence_defaults<double>::stall_threshold);
-        CHECK(stall_of(unset.convergence).best_seen_feasible_in_force() == tracks);
+        CHECK(stall_threshold_in_force(unset.convergence) == convergence_defaults<double>::stall_threshold);
+        CHECK(best_seen_in_force(unset.convergence) == tracks);
     }
 };
 

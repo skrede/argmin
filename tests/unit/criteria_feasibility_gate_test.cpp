@@ -2,21 +2,18 @@
 
 #include "argmin/solver/options.h"
 #include "argmin/solver/convergence.h"
-#include "argmin/solver/lbfgsb_policy.h"
 #include "argmin/solver/step_budget_solver.h"
 
-#include "argmin/detail/criteria_state.h"
+#include "argmin/detail/criteria_run.h"
+#include "argmin/detail/status_claim.h"
 
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
 
 #include "argmin/options/convergence_defaults.h"
 
-#include "argmin/test_functions/rosenbrock.h"
-
 #include <catch2/catch_test_macros.hpp>
 
-#include <tuple>
 #include <limits>
 #include <optional>
 
@@ -36,8 +33,7 @@ step_result<double> stationary_at(double violation, bool null_step)
 template <typename Criterion>
 std::optional<solver_status> checked_at(const Criterion& criterion, double violation, bool null_step)
 {
-    detail::bind_feasibility(criterion, bound);
-    return criterion.check(stationary_at(violation, null_step), 2);
+    return criterion.check(stationary_at(violation, null_step), 2, detail::criteria_bindings<double>{.feasibility_bound = bound});
 }
 
 template <typename Criterion>
@@ -46,11 +42,6 @@ void check_gate(const Criterion& criterion, bool null_step, solver_status claim)
     CHECK(checked_at(criterion, 2 * bound, null_step) == std::nullopt);
     CHECK(checked_at(criterion, std::numeric_limits<double>::quiet_NaN(), null_step) == std::nullopt);
     CHECK(checked_at(criterion, bound / 2, null_step) == claim);
-}
-
-const double& gradient_bound(const solver_options<>& opts)
-{
-    return std::get<gradient_tolerance_criterion<>>(opts.convergence.criteria).feasibility_bound;
 }
 
 }
@@ -86,22 +77,28 @@ TEST_CASE("a criterion checked without a binding gates at the library feasibilit
     CHECK(gradient_tolerance_criterion<>{}.check(stationary_at(floor_tolerance / 2, true), 2) == solver_status::converged);
 }
 
-TEST_CASE("the solver binds the tolerance in force to its stored criteria and to the caller's", "[convergence][feasibility]")
+// The looser tolerance is the direction that discriminates: the claim gate already refuses a claim above a tighter one.
+TEST_CASE("the criteria gate at the tolerance in force of the stored and of the caller's options", "[convergence][feasibility]")
 {
-    const rosenbrock<double, 2> problem{};
-    solver_options<> stored;
-    stored.constraint_tolerance = bound;
-    step_budget_solver<lbfgsb_policy<double, 2>, 2, rosenbrock<double, 2>> solver{lbfgsb_policy<double, 2>{}, problem, problem.initial_point(), stored, lbfgsb_policy<double, 2>::options_type{}};
-    CHECK(std::get<gradient_tolerance_criterion<>>(solver.convergence().criteria).feasibility_bound == bound);
-    solver_options<> caller;
-    caller.max_iterations = 1;
-    caller.feasibility_tolerance = 1e-4;
-    solver.solve(caller);
-    CHECK(gradient_bound(caller) == 1e-4);
-    caller.constraint_tolerance = 1e-7;
-    solver.step_n(1, caller);
-    CHECK(gradient_bound(caller) == 1e-7);
-    CHECK(std::get<gradient_tolerance_criterion<>>(solver.convergence().criteria).feasibility_bound == bound);
+    const test::scripted_step<double> between{bound / 2, test::passing_kkt<double>, std::nullopt};
+    solver_options<> loose;
+    loose.constraint_tolerance = bound;
+    CHECK(test::make_solver<double>({between, between}, loose).solve().status == solver_status::converged);
+    CHECK(test::make_solver<double>({between, between}).solve().status != solver_status::converged);
+    loose.max_iterations = 3;
+    CHECK(test::make_solver<double>({between, between}).solve(loose).status == solver_status::converged);
+    CHECK(test::make_solver<double>({between, between}).step_n(3, loose).status == solver_status::converged);
+    solver_options<> floor_only;
+    floor_only.max_iterations = 3;
+    CHECK(test::make_solver<double>({between, between}).solve(floor_only).status != solver_status::converged);
+}
+
+TEST_CASE("a criterion used as the whole convergence gates at the tolerance in force", "[convergence][feasibility]")
+{
+    const gradient_tolerance_criterion<> criterion{};
+    const double acceptable = convergence_defaults<double>::acceptable_stationarity;
+    CHECK(detail::resolve_step_status(stationary_at(bound / 2, true), criterion, 2, bound, acceptable) == solver_status::converged);
+    CHECK(detail::resolve_step_status(stationary_at(floor_tolerance / 2, true), criterion, 2, floor_tolerance / 10, acceptable) == solver_status::running);
 }
 
 TEST_CASE("a small step the feasibility gate blocks counts toward the refused small-step cap", "[convergence][feasibility]")

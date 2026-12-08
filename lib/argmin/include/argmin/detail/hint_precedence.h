@@ -3,7 +3,6 @@
 
 #include "argmin/options/convergence_defaults.h"
 
-#include <tuple>
 #include <cstdint>
 #include <optional>
 
@@ -69,13 +68,6 @@ stall_hints<S> stall_hints_of(const PolicyOpts& policy_opts)
     return hints;
 }
 
-template <typename Criterion, typename PolicyOpts>
-void write_criterion_hints(const Criterion& criterion, const PolicyOpts& policy_opts)
-{
-    if constexpr(requires { criterion.policy_hints; })
-        criterion.policy_hints = stall_hints_of<typename Criterion::scalar_type>(policy_opts);
-}
-
 // Every slot is rewritten, empty where the policy gives no hint, so an options object reused with another policy
 // keeps nothing from the previous one.
 template <typename Convergence, typename PolicyOpts>
@@ -83,8 +75,8 @@ void write_hints(const Convergence& convergence, const PolicyOpts& policy_opts)
 {
     if constexpr(requires { convergence.small_step_refusals_; })
         convergence.small_step_refusals_.exempt = ends_on_own_small_step<PolicyOpts>();
-    if constexpr(requires { convergence.criteria; })
-        std::apply([&](const auto&... each) { (write_criterion_hints(each, policy_opts), ...); }, convergence.criteria);
+    if constexpr(requires { convergence.criteria_run_; })
+        convergence.criteria_run_.take_hints(stall_hints_of<typename Convergence::scalar_type>(policy_opts));
 }
 
 }

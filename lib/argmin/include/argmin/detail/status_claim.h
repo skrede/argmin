@@ -97,7 +97,7 @@ solver_status resolve_step_status(const step_result<Scalar>& r, const Convergenc
         rejection_cap_reached<Scalar>(convergence, false);
         return admit_policy_status(*r.policy_status, r, feas_tol, acceptable);
     }
-    const std::optional<solver_status> stop = convergence.check(r, iteration);
+    const std::optional<solver_status> stop = check_at(convergence, r, iteration, feas_tol);
     const std::optional<solver_status> admitted = admit_claim(stop, r, feas_tol, acceptable);
     const bool refused = stop ? stops_on_small_step(*stop) && !admitted : takes_small_step(convergence, r, iteration);
     if(rejection_cap_reached<Scalar>(convergence, refused))

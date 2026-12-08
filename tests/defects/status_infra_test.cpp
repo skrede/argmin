@@ -32,6 +32,11 @@ namespace
 using vector1 = Eigen::Vector<double, 1>;
 using lm_stepper = stepper<lm_policy<double, 1>, 1, defects::sqrt_residual>;
 
+std::uint16_t window_in_force(const default_convergence<double>& convergence)
+{
+    return std::get<stall_tolerance_criterion<double>>(convergence.criteria).window_in_force(convergence.criteria_run_.hints());
+}
+
 lm_stepper stepped_into_nan(const defects::sqrt_residual& problem)
 {
     lm_stepper st{lm_policy<double, 1>{}, problem, vector1{1.0}, solver_options<>{}, lm_policy<double, 1>::options_type{}};
@@ -146,7 +151,7 @@ TEST_CASE("a caller's explicit stall window survives the policy's hint", "[statu
     opts.set_stall_window(7);
     step_budget_solver<lbfgsb_policy<double, 2>, 2, defects::repeat_counting_rosenbrock> solver{lbfgsb_policy<double, 2>{}, problem, Eigen::Vector2d(-1.2, 1.0), opts, lbfgsb_policy<double, 2>::options_type{}};
     CHECK(std::get<stall_tolerance_criterion<double>>(solver.convergence().criteria).window == 7);
-    CHECK(std::get<stall_tolerance_criterion<double>>(solver.convergence().criteria).window_in_force() == 7);
+    CHECK(window_in_force(solver.convergence()) == 7);
 }
 
 TEST_CASE("an explicit solve takes the policy's stall window only where the caller left it unset", "[status]")
@@ -159,12 +164,12 @@ TEST_CASE("an explicit solve takes the policy's stall window only where the call
     const auto& stall = std::get<stall_tolerance_criterion<double>>(opts.convergence.criteria);
     solver.solve(opts);
     CHECK_FALSE(stall.window.has_value());
-    CHECK(stall.window_in_force() == 9);
+    CHECK(window_in_force(opts.convergence) == 9);
     opts.set_stall_window(7);
     solver.reset_clear(Eigen::Vector2d(-1.2, 1.0));
     solver.solve(opts);
     CHECK(stall.window == 7);
-    CHECK(stall.window_in_force() == 7);
+    CHECK(window_in_force(opts.convergence) == 7);
 }
 
 // Two equality residuals of 0.6e-6 each at the start: their L1 sum and their maximum straddle the 1e-6 floor.
