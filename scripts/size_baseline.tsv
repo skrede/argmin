@@ -48,7 +48,7 @@ file	lib/argmin/include/argmin/solver/alternative/isres/runarsson_yao_paper_poli
 file	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	-	1016
 file	lib/argmin/include/argmin/solver/bobyqa_policy.h	-	1145
 file	lib/argmin/include/argmin/solver/ccsa_quadratic_policy.h	-	609
-file	lib/argmin/include/argmin/solver/convergence.h	-	321
+file	lib/argmin/include/argmin/solver/convergence.h	-	313
 file	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	-	1255
 file	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	-	1155
 file	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	-	1782

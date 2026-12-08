@@ -52,10 +52,7 @@ struct holding_member
         return init(problem, x0, opts);
     }
 
-    step_result<double> step(state_type& s)
-    {
-        return {.objective_value = s.objective_value, .gradient_norm = 0.0, .step_size = 1.0, .constraint_violation = violation, .kkt_residual = 0.0};
-    }
+    step_result<double> step(state_type& s) { return {.objective_value = s.objective_value, .gradient_norm = 0.0, .step_size = 1.0, .constraint_violation = violation, .kkt_residual = 0.0}; }
 
     solver_status reset(state_type& s, const Eigen::VectorXd& x0)
     {

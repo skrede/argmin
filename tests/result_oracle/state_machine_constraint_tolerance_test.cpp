@@ -45,10 +45,7 @@ struct holding_policy
         return {x0};
     }
 
-    step_result<double> step(state_type& s)
-    {
-        return {.objective_value = 1.0, .gradient_norm = 0.0, .step_size = 1.0, .constraint_violation = violation, .x_norm = s.x.norm(), .kkt_residual = kkt_residual};
-    }
+    step_result<double> step(state_type& s) { return {.objective_value = 1.0, .gradient_norm = 0.0, .step_size = 1.0, .constraint_violation = violation, .x_norm = s.x.norm(), .kkt_residual = kkt_residual}; }
 
     solver_status reset(state_type& s, const Eigen::VectorXd& x0)
     {

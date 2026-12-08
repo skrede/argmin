@@ -44,7 +44,7 @@ struct gradient_tolerance_criterion
     // tests still compare with their own thresholds.
     mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
-    // Stationarity is gated on the composite KKT residual (N&W 2e Definition 12.1, eq. 12.34) when the policy reports
+    // Stationarity is gated on the composite KKT residual (N&W 2e Theorem 12.1, eq. 12.34) when the policy reports
     // one, else on gradient_norm: a constrained policy's ||grad L|| can vanish at an iterate that is not a KKT point.
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t /*iteration*/) const
@@ -62,17 +62,16 @@ struct objective_tolerance_criterion
     using scalar_type = S;
     // Direct-value literature default: 1e-10 matches the ftol convention
     // of Dennis and Schnabel's machine-precision-scaled function-value
-    // stopping test (reproduced in N&W 2e Section 2.2), consistent with
-    // the MINPACK default-tolerance convention (More, Garbow, Hillstrom
-    // 1980, "User Guide for MINPACK-1," ANL-80-74) of sqrt(machine
-    // epsilon)-to-eps^(2/3) for double precision (eps ~ 2.22e-16).
-    // Empirically swept against Rosenbrock/HS.
+    // stopping test, consistent with the MINPACK default-tolerance
+    // convention (More, Garbow, Hillstrom 1980, "User Guide for MINPACK-1,"
+    // ANL-80-74) of sqrt(machine epsilon)-to-eps^(2/3) for double precision
+    // (eps ~ 2.22e-16). Empirically swept against Rosenbrock/HS.
     S threshold{convergence_defaults<S>::objective_threshold};
     S stationarity_threshold{convergence_defaults<S>::stationarity_threshold};
     mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
-    // K&W 2e Section 4.4: a small objective change claims only with a small first-order measure, the composite KKT
-    // residual where the policy reports one, else gradient_norm.
+    // K&W 2e Section 4.6, eq. 4.15: a small objective change claims only with a small first-order measure, the
+    // composite KKT residual where the policy reports one, else gradient_norm.
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
     {
@@ -94,8 +93,7 @@ struct step_tolerance_criterion
     // of sqrt(machine epsilon) (~1.49e-8 for double precision) used by
     // MINPACK / Dennis and Schnabel-style step-length stopping tests
     // (More, Garbow, Hillstrom 1980, "User Guide for MINPACK-1,"
-    // ANL-80-74; N&W 2e Section 2.2). Empirically swept against
-    // Rosenbrock/HS.
+    // ANL-80-74). Empirically swept against Rosenbrock/HS.
     S threshold{convergence_defaults<S>::step_threshold};
     mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
@@ -105,12 +103,10 @@ struct step_tolerance_criterion
     // signal that the policy needs more iterations, not fewer.
     //
     // The step test alone decides the stop and feasibility decides the claim, as KNITRO separates its xtol stop at a
-    // feasible point (-101) from one at an infeasible point (-201): a small step at an infeasible iterate (an SQP merit
-    // function can have local minima there, N&W 2e Section 18.3) claims nothing but still counts as a refused stop.
-    bool small_step(const step_result<S>& r, std::uint32_t iteration) const
-    {
-        return !r.is_null_step && iteration > 1 && r.step_size < threshold;
-    }
+    // feasible point (-101) from one at an infeasible point (-201): a small step at an infeasible iterate (an l1 merit
+    // function can have an infeasible stationary point, N&W 2e Theorem 17.4) claims nothing but still counts as a
+    // refused stop.
+    bool small_step(const step_result<S>& r, std::uint32_t iteration) const { return !r.is_null_step && iteration > 1 && r.step_size < threshold; }
 
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
@@ -121,7 +117,7 @@ struct step_tolerance_criterion
     }
 };
 
-// Relative function decrease test (N&W 2e Section 2.2; K&W 2e Section 2.3)
+// Relative function decrease test (K&W 2e Section 4.6, eq. 4.16)
 template <scalar S = double>
 struct objective_tolerance_rel_criterion
 {
@@ -134,7 +130,7 @@ struct objective_tolerance_rel_criterion
     S stationarity_threshold{convergence_defaults<S>::stationarity_threshold};
     mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
-    // K&W 2e Section 4.4, as objective_tolerance_criterion on the change relative to the objective.
+    // K&W 2e Section 4.6, eq. 4.16, as objective_tolerance_criterion on the change relative to the objective.
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
     {
@@ -151,7 +147,7 @@ struct objective_tolerance_rel_criterion
     }
 };
 
-// Relative step length test (N&W 2e Section 2.2; K&W 2e Section 2.3)
+// Relative step length test (More, Garbow, Hillstrom 1980, ANL-80-74)
 template <scalar S = double>
 struct step_tolerance_rel_criterion
 {
@@ -160,10 +156,7 @@ struct step_tolerance_rel_criterion
     mutable S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
 
     // As step_tolerance_criterion: null steps are exempt, and the step test decides the stop, feasibility the claim.
-    bool small_step(const step_result<S>& r, std::uint32_t iteration) const
-    {
-        return threshold && !r.is_null_step && iteration > 1 && r.step_size / std::max(r.x_norm, S(1)) < *threshold;
-    }
+    bool small_step(const step_result<S>& r, std::uint32_t iteration) const { return threshold && !r.is_null_step && iteration > 1 && r.step_size / std::max(r.x_norm, S(1)) < *threshold; }
 
     std::optional<solver_status> check(const step_result<S>& r,
                                        std::uint32_t iteration) const
@@ -176,7 +169,7 @@ struct step_tolerance_rel_criterion
 
 // Stall detection: no progress in objective + constraint violation over a rolling window of K moves; a null step leaves
 // the iterate in place, so it neither fills nor restarts the window. The combined metric catches SQP solvers that cycle
-// between feasible and infeasible points, where the objective alone may appear to oscillate. K&W 2e Section 4.4.
+// between feasible and infeasible points, where the objective alone may appear to oscillate. K&W 2e Section 4.6.
 template <scalar S = double>
 struct stall_tolerance_criterion
 {
@@ -257,7 +250,7 @@ struct convergence_policy
 
     // Populates last_check_results_ with every criterion's per-iteration status, then returns the first-firing one as the
     // reported terminator. Short-circuit semantics for the return value are preserved; per-criterion outcomes are
-    // available via last_check_results(). Reference: K&W 2e Section 4.4.
+    // available via last_check_results(). Reference: K&W 2e Section 4.6.
     std::optional<solver_status> check(const step_result<scalar_type>& r,
                                        std::uint32_t iteration) const
     {
@@ -308,8 +301,7 @@ template <scalar S = double> using default_convergence = convergence_policy<
 // as a safety cap -- NLopt relies on its outer max_eval for the same
 // purpose and the stall detector fills the equivalent role here.
 //
-// Reference: K&W 2e Section 4.4 (convergence criteria), N&W 2e Section 2.2
-//            (relative/absolute tolerance tests).
+// Reference: K&W 2e Section 4.6 (termination conditions).
 template <scalar S = double> using slsqp_compatible_convergence = convergence_policy<
     objective_tolerance_rel_criterion<S>,
     step_tolerance_rel_criterion<S>,

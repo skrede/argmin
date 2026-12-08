@@ -150,10 +150,9 @@ The full concept definitions are in
   default does not loosen the first-order tests: the KKT residual a constrained
   policy reports includes the constraint violation, which `converged` and
   `ftol_reached` still compare with the gradient and stationarity thresholds.
-  A solver whose own stopping test
-  ends at a point the claim gate rejects (outside that tolerance, or a small
-  step outside the acceptable level) reports `objective_stalled`, which claims
-  nothing about the point.
+  A solver whose own stopping test ends at a point the claim gate rejects
+  (outside that tolerance, or a small step outside the acceptable level)
+  reports `objective_stalled`, which claims nothing about the point.
 - `result.x` -- the solution vector.
 - `result.objective_value` -- the objective at `result.x`.
 - `result.gradient_norm` -- the gradient-like norm the step that produced
