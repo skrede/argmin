@@ -607,7 +607,7 @@ struct filter_nw_sqp_policy
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                 s.c_eq, s.c_ineq, s.x.norm(), reset_count);
             r.gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s);
-            r.kkt_residual = detail::box_kkt_residual<Scalar, N>(s);
+            detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
             // Mirror the cap-exhausted exit below: surface the
             // accumulated NaN-recovery and BFGS-skip counts so the
             // in-loop null-step return is symmetric with the post-loop
@@ -1099,13 +1099,10 @@ struct filter_nw_sqp_policy
             s.bufs.kkt_lambda_eq_buf.setZero(s.n_eq);
             s.bufs.kkt_mu_ineq_buf.setZero(s.n_ineq);
         }
-        Scalar kkt = detail::box_kkt_residual<Scalar, N>(s);
+        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s);
 
-        // Primal feasibility (L-infinity) reported into step_result for
-        // dimensional consistency with kkt_residual per N&W 2e Definition
-        // 12.1. The loop-local h_trial (L1) above was consumed by
-        // filter.is_acceptable at the line-search step per Fletcher-Leyffer
-        // 2002 Section 2 dominance ordering.
+        // constraint_violation is L-infinity like kkt_residual (N&W 2e Definition 12.1); the filter's h_trial above stays L1
+        // for the Fletcher-Leyffer 2002 Section 2 dominance ordering.
         return step_result<Scalar>{
             .objective_value = s.objective_value,
             .gradient_norm = detail::projected_gradient_norm<Scalar, N>(grad_L_new, s.x, s.lower, s.upper),
@@ -1113,7 +1110,8 @@ struct filter_nw_sqp_policy
             .objective_change = s.objective_value - f_old,
             .improved = s.objective_value < f_old || detail::constraint_violation(s.c_eq, s.c_ineq) < h_k,
             .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
-            .kkt_residual = kkt,
+            .kkt_residual = kkt.residual,
+            .kkt_primal_residual = kkt.primal,
             .diagnostics = {
                 .bfgs_reset_count = reset_count,
                 .bfgs_skip_count = bfgs_skip_count,
@@ -1234,6 +1232,7 @@ private:
         const Scalar h_restored = detail::constraint_violation(s.c_eq, s.c_ineq);
         s.filter.add(s.objective_value, h_restored);
         ++s.iteration;
+        const detail::kkt_parts<Scalar> kkt = detail::estimated_box_kkt_residual<Scalar, N>(s);
         return step_result<Scalar>{
             .objective_value = s.objective_value,
             .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
@@ -1241,7 +1240,8 @@ private:
             .objective_change = s.objective_value - f_k,
             .improved = s.objective_value < f_k || h_restored < h_k,
             .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
-            .kkt_residual = detail::estimated_box_kkt_residual<Scalar, N>(s),
+            .kkt_residual = kkt.residual,
+            .kkt_primal_residual = kkt.primal,
             .diagnostics = diagnostics,
         };
     }

@@ -525,7 +525,7 @@ struct nw_sqp_policy
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                 s.c_eq, s.c_ineq, s.x.norm(), reset_count);
             r.gradient_norm = detail::multiplier_gradient_norm<Scalar, N>(s);
-            r.kkt_residual = detail::box_kkt_residual<Scalar, N>(s);
+            detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
             // Mirror the cap-exhausted exit below: surface the
             // accumulated NaN-recovery and BFGS-skip counts so the
             // in-loop null-step return is symmetric with the post-loop
@@ -877,7 +877,7 @@ struct nw_sqp_policy
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                 s.c_eq, s.c_ineq, s.x.norm(), reset_count);
             r.gradient_norm = detail::multiplier_gradient_norm<Scalar, N>(s);
-            r.kkt_residual = detail::box_kkt_residual<Scalar, N>(s);
+            detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
             // Surface the Armijo NaN-recovery count accumulated across
             // the main hand-rolled LS and the SOC retry within this
             // step() call (null_step_result leaves nan_eval_count at
@@ -1054,13 +1054,12 @@ struct nw_sqp_policy
             s.bufs.kkt_lambda_eq_buf.setZero(s.n_eq);
             s.bufs.kkt_mu_ineq_buf.setZero(s.n_ineq);
         }
-        Scalar kkt = detail::box_kkt_residual<Scalar, N>(s);
+        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s);
 
         // Primal feasibility (L-infinity) reported into
         // step_result.constraint_violation for dimensional consistency
         // with step_result.kkt_residual. The L1-merit local `cv` above
         // keeps L1 per N&W eq. 15.24 (merit function semantics).
-        //
         // Reference: N&W 2e Definition 12.1 (KKT primal feasibility).
         return step_result<Scalar>{
             .objective_value = s.objective_value,
@@ -1070,7 +1069,8 @@ struct nw_sqp_policy
             .improved = phi_new < phi0,
             .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
             .x_norm = s.x.norm(),
-            .kkt_residual = kkt,
+            .kkt_residual = kkt.residual,
+            .kkt_primal_residual = kkt.primal,
             .diagnostics = {
                 .bfgs_reset_count = reset_count,
                 .bfgs_skip_count = bfgs_skip_count,

@@ -2,7 +2,7 @@
 #define HPP_GUARD_ARGMIN_DETAIL_DECORATOR_VERDICT_H
 
 #include "argmin/detail/best_point.h"
-#include "argmin/detail/iterate_rank.h"
+#include "argmin/detail/best_member.h"
 #include "argmin/detail/status_claim.h"
 #include "argmin/detail/bound_measure.h"
 #include "argmin/detail/terminal_step.h"
@@ -17,8 +17,6 @@
 #include "argmin/solver/convergence.h"
 
 #include "argmin/options/convergence_defaults.h"
-
-#include <Eigen/Core>
 
 #include <limits>
 #include <cstdint>
@@ -102,61 +100,6 @@ private:
             return opts.convergence;
         else
             return {};
-    }
-};
-
-// The best member a decorator has run, ranked as a solve ranks its returned iterate, every field it reports taken from
-// that member's last step and state.
-template <typename Vector, typename Scalar>
-class best_member
-{
-public:
-    best_member()
-        : m_x{}
-        , m_status{solver_status::running}
-        , m_step{}
-        , m_c_eq{}
-        , m_c_ineq{}
-    {}
-
-    template <typename State>
-    void offer(solver_status status, const step_result<Scalar>& step, const State& s, Scalar feas_tol)
-    {
-        if(m_status != solver_status::running && !is_better(rank_of(status, step), rank_of(m_status, m_step), feas_tol))
-            return;
-        m_x = s.x;
-        m_status = status;
-        m_step = step;
-        m_c_eq = s.c_eq;
-        m_c_ineq = s.c_ineq;
-    }
-
-    // Puts the member back into the decorator state, so the solve returns its point, and reports its last step.
-    template <typename State>
-    step_result<Scalar> surface(State& s, std::uint32_t evaluations) const
-    {
-        s.x = m_x;
-        s.c_eq = m_c_eq;
-        s.c_ineq = m_c_ineq;
-        if constexpr(requires { s.objective_value; })
-            s.objective_value = m_step.objective_value;
-        return member_end_step(m_step, m_status, evaluations);
-    }
-
-    const Vector& x() const { return m_x; }
-
-    void clear() { m_status = solver_status::running; }
-
-private:
-    Vector m_x;
-    solver_status m_status;
-    step_result<Scalar> m_step;
-    Eigen::VectorX<Scalar> m_c_eq;
-    Eigen::VectorX<Scalar> m_c_ineq;
-
-    static iterate_rank<Scalar> rank_of(solver_status status, const step_result<Scalar>& step)
-    {
-        return {status, step.objective_value, step.constraint_violation, step.bound_violation};
     }
 };
 

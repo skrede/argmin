@@ -185,10 +185,10 @@ function	lib/argmin/include/argmin/solver/byrd_lbfgsb_policy.h	null_direction_st
 function	lib/argmin/include/argmin/solver/ccsa_quadratic_policy.h	init	102
 function	lib/argmin/include/argmin/solver/ccsa_quadratic_policy.h	step	245
 function	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	init	83
-function	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	step	758
+function	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	step	756
 function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	init	87
 function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	reset	32
-function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	step	677
+function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	step	675
 function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	init	160
 function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	reset	43
 function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	step	901

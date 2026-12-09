@@ -545,7 +545,7 @@ struct kraft_slsqp_policy
                     s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                     s.c_eq, s.c_ineq, s.x.norm(), reset_count);
                 r.gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s);
-                r.kkt_residual = detail::box_kkt_residual<Scalar, N>(s);
+                detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
                 return r;
             }
 
@@ -819,7 +819,7 @@ struct kraft_slsqp_policy
                     s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                     s.c_eq, s.c_ineq, s.x.norm(), reset_count);
                 r.gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s);
-                r.kkt_residual = detail::box_kkt_residual<Scalar, N>(s);
+                detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
                 // Surface the Armijo NaN-recovery count accumulated across
                 // the main LS and any SOC retry within this step() call.
                 r.diagnostics.nan_eval_count = nan_eval_count;
@@ -1019,13 +1019,12 @@ struct kraft_slsqp_policy
                     s.bufs.kkt_mu_ineq_buf = qp_res.lambda.segment(s.n_eq, s.n_ineq);
             }
         }
-        Scalar kkt = detail::box_kkt_residual<Scalar, N>(s);
+        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s);
 
         // Primal feasibility (L-infinity) reported into
         // step_result.constraint_violation for dimensional consistency with
         // step_result.kkt_residual. L1-merit internal paths keep L1 per
         // N&W eq. 15.24 (merit semantics distinct from reporting semantics).
-        //
         // Reference: N&W 2e Definition 12.1 (KKT primal feasibility).
         return step_result<Scalar>{
             .objective_value = s.objective_value,
@@ -1035,7 +1034,8 @@ struct kraft_slsqp_policy
             .improved = s.objective_value < old_f,
             .constraint_violation = detail::primal_feasibility_inf(s.c_eq, s.c_ineq),
             .x_norm = s.x.norm(),
-            .kkt_residual = kkt,
+            .kkt_residual = kkt.residual,
+            .kkt_primal_residual = kkt.primal,
             .diagnostics = {
                 .bfgs_reset_count = reset_count,
                 .bfgs_skip_count = 0,

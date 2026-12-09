@@ -41,7 +41,7 @@ TEST_CASE("kkt_residual at KKT point returns near-zero", "[kkt_residual]")
     Eigen::Vector<double, 0> c_ineq;
 
     double r = detail::kkt_residual<double, 2, 1, 0>(
-        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq);
+        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq).residual;
     CHECK(r < 1e-12);
 }
 
@@ -63,7 +63,7 @@ TEST_CASE("kkt_residual away from KKT point reflects stationarity violation",
     Eigen::Vector<double, 0> c_ineq;
 
     double r = detail::kkt_residual<double, 2, 1, 0>(
-        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq);
+        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq).residual;
     CHECK(r == 1.0);
 }
 
@@ -84,7 +84,7 @@ TEST_CASE("kkt_residual captures complementarity violation", "[kkt_residual]")
     Eigen::Vector<double, 1> c_ineq{{0.3}};
 
     double r = detail::kkt_residual<double, 2, 0, 1>(
-        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq);
+        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq).residual;
     // |0.5 * 0.3| = 0.15, stationarity is 0, primal_ineq = max(-0.3, 0) = 0,
     // dual_feas = max(-0.5, 0) = 0; so composite = 0.15.
     CHECK(r == 0.15);
@@ -107,7 +107,7 @@ TEST_CASE("kkt_residual with empty constraints reduces to grad_f norm",
     Eigen::Vector<double, 0> c_ineq;
 
     double r = detail::kkt_residual<double, 3, 0, 0>(
-        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq);
+        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq).residual;
     CHECK(r == 2.0);
 }
 
@@ -128,7 +128,7 @@ TEST_CASE("kkt_residual captures primal equality feasibility violation",
     Eigen::Vector<double, 0> c_ineq;
 
     const double r = detail::kkt_residual<double, 2, 1, 0>(
-        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq);
+        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq).residual;
     CHECK(std::abs(r - 0.2) < 1e-12);
 }
 
@@ -148,7 +148,7 @@ TEST_CASE("kkt_residual captures dual feasibility violation",
     Eigen::Vector<double, 2> c_ineq{{100.0, 100.0}}; // inactive under c_ineq >= 0 feasible
 
     const double r = detail::kkt_residual<double, 2, 0, 2>(
-        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq);
+        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq).residual;
     CHECK(r >= 0.3);   // dual-feas leg at minimum; stationarity may dominate
 }
 
@@ -191,12 +191,12 @@ TEST_CASE("composite kkt_residual with an active box bound: raw overload is "
     Eigen::Vector<double, 2> upper{{inf, inf}};
 
     const double r_raw = detail::kkt_residual<double, 2, 0, 1>(
-        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq);
+        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq).residual;
     CHECK(r_raw == 1.0);
 
     const double r_bound_aware = detail::kkt_residual<double, 2, 0, 1>(
         grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq,
-        x, lower, upper);
+        x, lower, upper).residual;
     CHECK(r_bound_aware < 1e-12);
 }
 
@@ -221,10 +221,10 @@ TEST_CASE("composite kkt_residual bound-aware overload equals the raw "
     Eigen::Vector<double, 2> upper{{10.0, 10.0}};
 
     const double r_raw = detail::kkt_residual<double, 2, 0, 1>(
-        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq);
+        grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq).residual;
     const double r_bound_aware = detail::kkt_residual<double, 2, 0, 1>(
         grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq,
-        x, lower, upper);
+        x, lower, upper).residual;
     CHECK(r_raw == r_bound_aware);
 }
 

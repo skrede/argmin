@@ -40,7 +40,7 @@ Scalar multiplier_gradient_norm(const State& s)
 }
 
 template <typename Scalar, int N, typename State>
-Scalar box_kkt_residual(const State& s)
+kkt_parts<Scalar> box_kkt_residual(const State& s)
 {
     return kkt_residual<Scalar, N, Eigen::Dynamic, Eigen::Dynamic>(s.g, s.J_eq, s.J_ineq, s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                                                                    s.c_eq, s.c_ineq, s.x, s.lower, s.upper);
@@ -49,7 +49,7 @@ Scalar box_kkt_residual(const State& s)
 // The residual above with the multipliers re-estimated at the current iterate, for a return reached away from the
 // step that last estimated them (a restoration, an exhausted retry). The estimate writes only binding entries.
 template <typename Scalar, int N, typename State>
-Scalar estimated_box_kkt_residual(State& s)
+kkt_parts<Scalar> estimated_box_kkt_residual(State& s)
 {
     s.bufs.kkt_lambda_eq_buf.setZero(s.n_eq);
     s.bufs.kkt_mu_ineq_buf.setZero(s.n_ineq);

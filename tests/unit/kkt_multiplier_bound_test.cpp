@@ -30,7 +30,7 @@ bound_estimate estimate_on_row(const Eigen::Vector2d& g, const Eigen::Vector2d& 
     Eigen::VectorXd lam_eq(0);
     Eigen::VectorXd mu_ineq(1);
     argmin::detail::compute_kkt_multipliers_active_set<double, 2>(g, J_eq, J_ineq, c_ineq, x, lower, upper, ws, lam_eq, mu_ineq);
-    return {mu_ineq[0], argmin::detail::kkt_residual<double, 2, Eigen::Dynamic, Eigen::Dynamic>(g, J_eq, J_ineq, lam_eq, mu_ineq, c_eq, c_ineq, x, lower, upper)};
+    return {mu_ineq[0], argmin::detail::kkt_residual<double, 2, Eigen::Dynamic, Eigen::Dynamic>(g, J_eq, J_ineq, lam_eq, mu_ineq, c_eq, c_ineq, x, lower, upper).residual};
 }
 
 }
@@ -63,7 +63,7 @@ TEST_CASE("a bound whose multiplier-slack product exceeds the threshold is not c
     const Eigen::Vector2d lower(0.0, -inf);
     const Eigen::Vector2d upper(inf, inf);
     const auto kkt_at = [&](const Eigen::Vector2d& x) {
-        return argmin::detail::kkt_residual<double, 2, Eigen::Dynamic, Eigen::Dynamic>(g, J, J, none, none, none, none, x, lower, upper);
+        return argmin::detail::kkt_residual<double, 2, Eigen::Dynamic, Eigen::Dynamic>(g, J, J, none, none, none, none, x, lower, upper).residual;
     };
     CHECK(kkt_at(Eigen::Vector2d(1e-10, 0.0)) == (1000.0 - 1e-10) * 1e-10);
     CHECK(kkt_at(Eigen::Vector2d(0.0, 0.0)) == 0.0);

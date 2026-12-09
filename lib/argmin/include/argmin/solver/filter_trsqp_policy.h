@@ -850,7 +850,7 @@ struct filter_trsqp_policy
         // stationarity leg is the box-projected form, so kkt-gated
         // convergence can fire at solutions with an active box bound
         // (the raw leg equals the unmodeled bound multiplier there).
-        auto bound_aware_kkt = [&s]() -> Scalar {
+        auto bound_aware_kkt = [&s]() -> detail::kkt_parts<Scalar> {
             // N-typed so the internal Lagrangian-gradient leg is a fixed-N
             // stack vector, not a per-call heap VectorXd.
             return argmin::detail::kkt_residual<Scalar,
@@ -1477,7 +1477,7 @@ struct filter_trsqp_policy
                     s.c_eq, s.c_ineq, s.x.norm(),
                     /*bfgs_reset_count=*/std::size_t{1},
                     solver_status::running);
-                r.kkt_residual = bound_aware_kkt();
+                detail::report_kkt(r, bound_aware_kkt());
                 r.improved = restoration_f < f_old || restoration_h < h_current;
                 r.diagnostics.bfgs_skip_count = bfgs_skip_count;
                 r.diagnostics.soc_retry_count = soc_retry_count;
@@ -1510,7 +1510,7 @@ struct filter_trsqp_policy
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                 s.c_eq, s.c_ineq, s.x.norm(), /*bfgs_reset_count=*/0,
                 s.restoration_exhausted ? solver_status::inner_solve_failed : solver_status::trust_region_step_rejected);
-            r.kkt_residual = bound_aware_kkt();
+            detail::report_kkt(r, bound_aware_kkt());
             r.diagnostics.bfgs_skip_count = bfgs_skip_count;
             r.diagnostics.soc_retry_count = soc_retry_count;
             r.diagnostics.restoration_iters_used =
@@ -1530,7 +1530,7 @@ struct filter_trsqp_policy
                 s.objective_value, s.g, s.J_eq, s.J_ineq,
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                 s.c_eq, s.c_ineq, s.x.norm(), /*bfgs_reset_count=*/0);
-            r.kkt_residual = bound_aware_kkt();
+            detail::report_kkt(r, bound_aware_kkt());
             r.diagnostics.bfgs_skip_count = bfgs_skip_count;
             r.diagnostics.soc_retry_count = soc_retry_count;
             ++s.iteration;
@@ -1656,11 +1656,10 @@ struct filter_trsqp_policy
         // floored at mu by the +mu slack block at inequality-active
         // solutions and is not a stationarity measure there; at
         // interior points the two coincide).
-        //
         // Reference: Nocedal and Wright 2e Definition 12.1;
         //            Section 12.3 + eq. 12.34;
         //            Section 16.7 (projected-gradient optimality).
-        const Scalar kkt = bound_aware_kkt();
+        const detail::kkt_parts<Scalar> kkt = bound_aware_kkt();
 
         // Re-displace the joint box at the accepted iterate for the
         // projected stationarity report (the Section D box was
@@ -1683,7 +1682,8 @@ struct filter_trsqp_policy
             .constraint_violation = detail::primal_feasibility_inf(
                                         s.c_eq, s.c_ineq),
             .x_norm               = s.x.norm(),
-            .kkt_residual         = kkt,
+            .kkt_residual         = kkt.residual,
+            .kkt_primal_residual  = kkt.primal,
             .diagnostics = {
                 .bfgs_reset_count = 0,
                 .bfgs_skip_count  = bfgs_skip_count,

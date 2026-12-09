@@ -1,21 +1,14 @@
 #ifndef HPP_GUARD_ARGMIN_DETAIL_KKT_RESIDUAL_H
 #define HPP_GUARD_ARGMIN_DETAIL_KKT_RESIDUAL_H
 
-// KKT residual helpers.
+// L-infinity first-order optimality error, zero iff the KKT conditions hold.
 //
-// Computes the L-infinity first-order optimality error for gradient-aware
-// optimization policies so convergence criteria have a single, consistent
-// stationarity quantity to gate on. The value is zero iff all first-order
-// KKT conditions hold.
-//
-// Reference: Nocedal and Wright, "Numerical Optimization" 2e,
-//            Definition 12.1 (KKT conditions: stationarity + primal
-//            feasibility + dual feasibility + complementarity);
-//            eq. 12.34 (Lagrangian stationarity expression);
-//            Section 16.7 (projected gradient optimality for
-//            bound-constrained problems).
+// Reference: Nocedal and Wright, "Numerical Optimization" 2e, Definition 12.1 (KKT conditions); eq. 12.34 (Lagrangian
+//            stationarity); Section 16.7 (projected gradient optimality for bound-constrained problems).
 
 #include "argmin/detail/bound_projection.h"
+
+#include "argmin/result/step_result.h"
 
 #include "argmin/types.h"
 
@@ -26,6 +19,21 @@
 
 namespace argmin::detail
 {
+
+// The composite and its primal-feasibility group, taken from the same leg values so a test can scale the rest alone.
+template <typename Scalar>
+struct kkt_parts
+{
+    Scalar residual;
+    Scalar primal;
+};
+
+template <typename Scalar>
+void report_kkt(step_result<Scalar>& r, const kkt_parts<Scalar>& k)
+{
+    r.kkt_residual = k.residual;
+    r.kkt_primal_residual = k.primal;
+}
 
 // Complementarity max_i |mu_i c_i|, the product form of N&W 2e Definition 12.1 (eq. 12.34e) and of IPOPT's
 // complementarity error at mu = 0 (Waechter and Biegler 2006, eq. 5), unscaled (no s_c). min(|mu_i|, |c_i|) is the
@@ -52,67 +60,42 @@ Scalar bound_complementarity_leg(const Eigen::Ref<const Eigen::Vector<Scalar, N>
     return complementarity_leg(grad_L - projected, projected);
 }
 
-// Legs 2-5 of the composite first-order optimality error (primal
-// equality feasibility, primal inequality feasibility, dual
-// feasibility, complementarity). Shared by the raw-stationarity and
-// bound-aware composite overloads of kkt_residual below so the leg
-// definitions are single-sourced.
+// The std::max argument order decides which NaN leg survives, so the composite keeps it and the primal group is a
+// separate maximum over the same two values.
 template <typename Scalar, int Meq, int Mineq>
-Scalar kkt_feasibility_legs(
+kkt_parts<Scalar> kkt_feasibility_legs(
     const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>& mu_ineq,
     const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&   c_eq,
     const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>& c_ineq)
 {
-    // Leg 2 - Primal equality feasibility: ||c_eq||_inf
     const Scalar primal_eq = c_eq.size() > 0
         ? c_eq.template lpNorm<Eigen::Infinity>()
         : Scalar(0);
 
-    // Leg 3 - Primal inequality feasibility: ||max(-c_ineq, 0)||_inf
     Scalar primal_ineq = Scalar(0);
     for(Eigen::Index i = 0; i < c_ineq.size(); ++i)
         primal_ineq = std::max(primal_ineq, std::max(-c_ineq[i], Scalar(0)));
 
-    // Leg 4 - Dual feasibility: ||max(-mu_ineq, 0)||_inf
     Scalar dual_feas = Scalar(0);
     for(Eigen::Index i = 0; i < mu_ineq.size(); ++i)
         dual_feas = std::max(dual_feas, std::max(-mu_ineq[i], Scalar(0)));
 
-    return std::max({primal_eq, primal_ineq, dual_feas, complementarity_leg(mu_ineq, c_ineq)});
+    return {std::max({primal_eq, primal_ineq, dual_feas, complementarity_leg(mu_ineq, c_ineq)}), std::max(primal_eq, primal_ineq)};
 }
 
-// Composite first-order optimality error E(x, lambda, mu) as the maximum
-// over five KKT legs for the general constrained NLP
+// Composite first-order optimality error for min f(x) s.t. c_eq(x) = 0, c_ineq(x) >= 0: the maximum of the stationarity,
+// primal feasibility, dual feasibility (mu_ineq >= 0) and complementarity legs, unscaled.
 //
-//     min f(x)  s.t.  c_eq(x) = 0,  c_ineq(x) >= 0
-//
-// with multipliers lambda_eq (free sign) and mu_ineq (>= 0 by the KKT
-// dual-feasibility condition). Returns a single Scalar; zero iff KKT
-// conditions hold at (x, lambda_eq, mu_ineq).
-//
-// Reference: Nocedal and Wright, "Numerical Optimization" 2e, Definition
-//            12.1 (KKT conditions: stationarity + primal feasibility +
-//            dual feasibility + complementarity); eq. 12.34 (Lagrangian
-//            stationarity expression). L-infinity norm throughout
-//            (dimension-independent; matches IPOPT / KNITRO convention).
-//            Unscaled composition; IPOPT-style s_d / s_c scaling is a
-//            refactor-milestone follow-up.
-//
-// Sign convention: argmin uses c_ineq(x) >= 0 feasible, matching
-//                  detail/lagrangian.h:42-60 and formulation/concepts.h.
-//                  Primal-inequality violation is c_ineq[i] < 0, captured
-//                  as max(-c_ineq[i], 0). Dual feasibility violates when
-//                  mu_ineq[i] < 0, captured as max(-mu_ineq[i], 0).
+// Reference: N&W 2e Definition 12.1; eq. 12.34.
 template <typename Scalar, int N, int Meq, int Mineq>
-Scalar kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad_f,
-                    const Eigen::Ref<const Eigen::Matrix<Scalar, Meq, N>>&  J_eq,
-                    const Eigen::Ref<const Eigen::Matrix<Scalar, Mineq, N>>& J_ineq,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     lambda_eq,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   mu_ineq,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     c_eq,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   c_ineq)
+kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad_f,
+                               const Eigen::Ref<const Eigen::Matrix<Scalar, Meq, N>>&  J_eq,
+                               const Eigen::Ref<const Eigen::Matrix<Scalar, Mineq, N>>& J_ineq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     lambda_eq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   mu_ineq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     c_eq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   c_ineq)
 {
-    // Leg 1 - Stationarity: ||grad_f - J_eq^T lambda_eq - J_ineq^T mu_ineq||_inf
     Eigen::Vector<Scalar, N> grad_L = grad_f;
     if(J_eq.rows()   > 0) grad_L.noalias() -= J_eq.transpose()   * lambda_eq;
     if(J_ineq.rows() > 0) grad_L.noalias() -= J_ineq.transpose() * mu_ineq;
@@ -120,8 +103,8 @@ Scalar kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad
         ? grad_L.template lpNorm<Eigen::Infinity>()
         : Scalar(0);
 
-    return std::max(stationarity,
-                    kkt_feasibility_legs<Scalar, Meq, Mineq>(mu_ineq, c_eq, c_ineq));
+    const kkt_parts<Scalar> legs = kkt_feasibility_legs<Scalar, Meq, Mineq>(mu_ineq, c_eq, c_ineq);
+    return {std::max(stationarity, legs.residual), legs.primal};
 }
 
 // The composite above with the projected gradient as the stationarity leg and the box's multipliers held to the
@@ -129,16 +112,16 @@ Scalar kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad
 //
 // Reference: N&W 2e Definition 12.1; Section 16.7.
 template <typename Scalar, int N, int Meq, int Mineq>
-Scalar kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad_f,
-                    const Eigen::Ref<const Eigen::Matrix<Scalar, Meq, N>>&  J_eq,
-                    const Eigen::Ref<const Eigen::Matrix<Scalar, Mineq, N>>& J_ineq,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     lambda_eq,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   mu_ineq,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     c_eq,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   c_ineq,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       x,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       lower,
-                    const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       upper)
+kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad_f,
+                               const Eigen::Ref<const Eigen::Matrix<Scalar, Meq, N>>&  J_eq,
+                               const Eigen::Ref<const Eigen::Matrix<Scalar, Mineq, N>>& J_ineq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     lambda_eq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   mu_ineq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     c_eq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   c_ineq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       x,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       lower,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       upper)
 {
     Eigen::Vector<Scalar, N> grad_L = grad_f;
     if(J_eq.rows()   > 0) grad_L.noalias() -= J_eq.transpose()   * lambda_eq;
@@ -147,7 +130,9 @@ Scalar kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad
         ? projected_gradient_inf_norm<Scalar, N>(grad_L, x, lower, upper)
         : Scalar(0);
 
-    return std::max({stationarity, bound_complementarity_leg<Scalar, N>(grad_L, x, lower, upper), kkt_feasibility_legs<Scalar, Meq, Mineq>(mu_ineq, c_eq, c_ineq)});
+    const Scalar bound_complementarity = bound_complementarity_leg<Scalar, N>(grad_L, x, lower, upper);
+    const kkt_parts<Scalar> legs = kkt_feasibility_legs<Scalar, Meq, Mineq>(mu_ineq, c_eq, c_ineq);
+    return {std::max({stationarity, bound_complementarity, legs.residual}), legs.primal};
 }
 
 // KKT residual for bound-constrained problems: the projected step ||P(x - grad_f, lower, upper) - x||_inf, P the
@@ -167,15 +152,9 @@ Scalar kkt_residual_bound(const Eigen::Vector<Scalar, N>& x,
     return std::max(stationarity, bound_complementarity_leg<Scalar, N>(grad_f, x, lower, upper));
 }
 
-// Box-projected stationarity measure in displaced-bound form.
-//
-// Equals kkt_residual_bound(z, grad_L, lower, upper) with the caller
-// supplying the DISPLACED box (lower - z, upper - z): the projected
-// step is P(z - grad_L, lower, upper) - z = clamp(-grad_L,
-// lower - z, upper - z). The TR-SQP policies assemble the displaced
-// joint box for Steihaug-CG anyway, so this form avoids materializing
-// the absolute joint bounds a second time. At interior points the
-// clamp is inactive and the measure collapses to ||grad_L||_inf.
+// kkt_residual_bound(z, grad_L, lower, upper) with the caller supplying the displaced box (lower - z, upper - z), so the
+// projected step is clamp(-grad_L, lower - z, upper - z); the trust-region SQP policies already hold that box for
+// Steihaug-CG.
 //
 // Reference: N&W 2e Section 16.7 (projected gradient optimality).
 template <typename Scalar>

@@ -604,7 +604,7 @@ struct tr_sqp_policy
         // stationarity leg is the box-projected form, so kkt-gated
         // convergence can fire at solutions with an active box bound
         // (the raw leg equals the unmodeled bound multiplier there).
-        auto bound_aware_kkt = [&s]() -> Scalar {
+        auto bound_aware_kkt = [&s]() -> detail::kkt_parts<Scalar> {
             // N-typed so the internal Lagrangian-gradient leg is a fixed-N
             // stack vector, not a per-call heap VectorXd.
             return argmin::detail::kkt_residual<Scalar,
@@ -1015,10 +1015,10 @@ struct tr_sqp_policy
         if(collapsed || !accepted)
         {
             const bool ends = collapsed || within_rounding;
-            const Scalar stale_kkt = bound_aware_kkt();
-            const Scalar kkt = ends && options.multiplier_reest_every_k > 1 ? argmin::detail::estimated_box_kkt_residual<Scalar, N>(s) : stale_kkt;
+            const detail::kkt_parts<Scalar> stale_kkt = bound_aware_kkt();
+            const detail::kkt_parts<Scalar> kkt = ends && options.multiplier_reest_every_k > 1 ? argmin::detail::estimated_box_kkt_residual<Scalar, N>(s) : stale_kkt;
             std::optional<solver_status> status{};
-            if(ends && !(kkt < stale_kkt))
+            if(ends && !(kkt.residual < stale_kkt.residual))
                 status = collapsed ? solver_status::trust_region_step_rejected : solver_status::roundoff_limited;
             auto r = argmin::detail::null_step_result<Scalar, N,
                                                       Eigen::Dynamic,
@@ -1026,7 +1026,7 @@ struct tr_sqp_policy
                 s.objective_value, s.g, s.J_eq, s.J_ineq,
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
                 s.c_eq, s.c_ineq, s.x.norm(), /*bfgs_reset_count=*/0, status);
-            r.kkt_residual = kkt;
+            detail::report_kkt(r, kkt);
             r.diagnostics.bfgs_skip_count = bfgs_skip_count;
             r.diagnostics.soc_retry_count = soc_retry_count;
             ++s.iteration;
@@ -1166,12 +1166,11 @@ struct tr_sqp_policy
         // raw joint norm is floored at mu by the +mu slack block at
         // inequality-active solutions and is not a stationarity
         // measure there; at interior points the two coincide).
-        //
         // Reference: Nocedal and Wright 2e Definition 12.1 (KKT primal
         //            feasibility);
         //            Section 12.3 + eq. 12.34 (Lagrangian stationarity);
         //            Section 16.7 (projected-gradient optimality).
-        const Scalar kkt = bound_aware_kkt();
+        const detail::kkt_parts<Scalar> kkt = bound_aware_kkt();
 
         // Re-displace the joint box at the accepted iterate for the
         // projected stationarity report (the Section D box was
@@ -1201,7 +1200,8 @@ struct tr_sqp_policy
             .constraint_violation = detail::primal_feasibility_inf(
                                         s.c_eq, s.c_ineq),
             .x_norm               = s.x.norm(),
-            .kkt_residual         = kkt,
+            .kkt_residual         = kkt.residual,
+            .kkt_primal_residual  = kkt.primal,
             .diagnostics = {
                 .bfgs_reset_count = 0,
                 .bfgs_skip_count  = bfgs_skip_count,

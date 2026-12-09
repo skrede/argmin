@@ -806,10 +806,9 @@ struct augmented_lagrangian_policy
         // Actual augmented Lagrangian gradient norm at current iterate, and the KKT residual. For derivative-free inner
         // solvers we have no objective gradient at hand and leave the KKT residual unset; the convergence criteria then
         // fall back to gradient_norm.value_or(step_norm).
-        //
         // Reference: N&W 2e Section 12.3 / eq. 12.34 (Lagrangian stationarity); N&W 2e Section 12.1 (KKT conditions).
         scalar_type reported_grad_norm;
-        std::optional<scalar_type> kkt{};
+        std::optional<detail::kkt_parts<scalar_type>> kkt{};
         if constexpr(differentiable<P, scalar_type>)
         {
             constexpr int PD = P::problem_dimension;
@@ -930,7 +929,8 @@ struct augmented_lagrangian_policy
             .is_null_step = failed_in_place,
             .constraint_violation = viol,
             .x_norm = s.x.norm(),
-            .kkt_residual = kkt,
+            .kkt_residual = kkt ? std::optional{kkt->residual} : std::nullopt,
+            .kkt_primal_residual = kkt ? std::optional{kkt->primal} : std::nullopt,
             .policy_status = ends_at_penalty_floor ? std::optional{solver_status::non_finite_evaluation} : std::nullopt,
         };
     }

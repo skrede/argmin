@@ -100,7 +100,7 @@ step_result<Scalar> asymptote_step(const State& s, Scalar f_old, Scalar step_siz
     const Eigen::Matrix<Scalar, 0, N> J_eq_empty(0, s.x.size());
     const Eigen::Vector<Scalar, 0> lambda_eq_empty;
     const Eigen::Vector<Scalar, 0> c_eq_empty;
-    const Scalar kkt = kkt_residual<Scalar, N, 0, State::M>(s.g, J_eq_empty, s.J_ineq, lambda_eq_empty, s.y_dual, c_eq_empty, s.c_ineq, s.x, s.lower, s.upper);
+    const kkt_parts<Scalar> kkt = kkt_residual<Scalar, N, 0, State::M>(s.g, J_eq_empty, s.J_ineq, lambda_eq_empty, s.y_dual, c_eq_empty, s.c_ineq, s.x, s.lower, s.upper);
     return step_result<Scalar>{
         .objective_value = s.f,
         .gradient_norm = s.g.norm(),
@@ -109,7 +109,8 @@ step_result<Scalar> asymptote_step(const State& s, Scalar f_old, Scalar step_siz
         .improved = s.f < f_old,
         .constraint_violation = primal_feasibility_inf(c_eq_empty, s.c_ineq),
         .x_norm = s.x.norm(),
-        .kkt_residual = kkt,
+        .kkt_residual = kkt.residual,
+        .kkt_primal_residual = kkt.primal,
     };
 }
 

@@ -76,7 +76,7 @@ std::optional<solver_status> verdict_on(double mu, double c)
     const Eigen::Vector<double, 1> mu_ineq{{mu}};
     const Eigen::Vector<double, 1> c_ineq{{c}};
     step_result<double> r{};
-    r.kkt_residual = detail::kkt_residual<double, 2, 0, 1>(grad_f, J_eq, J_ineq, none, mu_ineq, none, c_ineq);
+    detail::report_kkt(r, detail::kkt_residual<double, 2, 0, 1>(grad_f, J_eq, J_ineq, none, mu_ineq, none, c_ineq));
     gradient_tolerance_criterion<double> criterion{};
     criterion.threshold = threshold;
     return criterion.check(r, 1);
