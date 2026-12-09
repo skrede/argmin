@@ -68,25 +68,25 @@ class criteria_run
 {
 public:
     criteria_run()
-        : hints_{}
-        , histories_{}
+        : m_hints{}
+        , m_histories{}
     {}
 
-    void restart() { histories_ = {}; }
+    void restart() { m_histories = {}; }
 
-    void take_hints(const stall_hints<S>& hints) { hints_ = hints; }
+    void take_hints(const stall_hints<S>& hints) { m_hints = hints; }
 
-    const stall_hints<S>& hints() const { return hints_; }
+    const stall_hints<S>& hints() const { return m_hints; }
 
     void check(const std::tuple<Criteria...>& criteria, const step_result<S>& r, std::uint32_t iteration, S feasibility_bound, std::array<std::optional<solver_status>, sizeof...(Criteria)>& results)
     {
-        const criteria_bindings<S> bindings{feasibility_bound, hints_};
-        [&]<std::size_t... I>(std::index_sequence<I...>) { ((results[I] = check_criterion(std::get<I>(criteria), r, iteration, bindings, std::get<I>(histories_))), ...); }(std::index_sequence_for<Criteria...>{});
+        const criteria_bindings<S> bindings{feasibility_bound, m_hints};
+        [&]<std::size_t... I>(std::index_sequence<I...>) { ((results[I] = check_criterion(std::get<I>(criteria), r, iteration, bindings, std::get<I>(m_histories))), ...); }(std::index_sequence_for<Criteria...>{});
     }
 
 private:
-    stall_hints<S> hints_;
-    std::tuple<history_of_t<Criteria>...> histories_;
+    stall_hints<S> m_hints;
+    std::tuple<history_of_t<Criteria>...> m_histories;
 };
 
 }
