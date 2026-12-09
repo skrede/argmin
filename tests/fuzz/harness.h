@@ -93,13 +93,6 @@ inline bool active_set_near_singular_hessian(const Eigen::MatrixXd& P)
     return eigenvalues.minCoeff() <= 1e-12 * std::max(1.0, eigenvalues.maxCoeff());
 }
 
-// The ADMM polish is accepted on residuals and objective alone and never checks the signs of its dual, so a polished
-// result can carry a wrong-signed multiplier on a one-sided row it wrongly took as active or shared with a dependent row.
-inline bool polished_dual_sign_unchecked(bool polished)
-{
-    return polished;
-}
-
 // The sparse ADMM warm_start has no error channel and accepts a non-finite seed, after which a solve can claim
 // solved with a non-finite x.
 inline bool sparse_admm_non_finite_seed(const Eigen::VectorXd& x, const Eigen::VectorXd& y)

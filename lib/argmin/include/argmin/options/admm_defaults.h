@@ -3,6 +3,8 @@
 
 #include "argmin/types.h"
 
+#include <cstdint>
+
 namespace argmin
 {
 
@@ -26,6 +28,9 @@ struct admm_defaults<double>
     static constexpr double eq_boost = 1e3;
     static constexpr double eq_tol = 1e-9;
     static constexpr double polish_active_tol = 1e-12;
+    static constexpr double polish_violation_tol = 1e-9;
+    static constexpr std::uint16_t polish_max_corrections = 10;
+    static constexpr std::uint16_t polish_refine_max = 30;
 };
 
 template <>
@@ -47,6 +52,9 @@ struct admm_defaults<float>
     static constexpr float eq_boost = 1e3f;                // dimensionless
     static constexpr float eq_tol = 1e-4f;                 // rule
     static constexpr float polish_active_tol = 5e-6f;      // rule
+    static constexpr float polish_violation_tol = 1e-4f;   // rule
+    static constexpr std::uint16_t polish_max_corrections = 10;  // budget
+    static constexpr std::uint16_t polish_refine_max = 30;       // budget
 };
 
 }

@@ -32,9 +32,9 @@ file	lib/argmin/include/argmin/detail/steihaug_cg.h	-	255
 file	lib/argmin/include/argmin/detail/trust_region.h	-	924
 file	lib/argmin/include/argmin/formulation/concepts.h	-	234
 file	lib/argmin/include/argmin/qp/dense_active_set_qp.h	-	447
-file	lib/argmin/include/argmin/qp/dense_admm_qp.h	-	972
+file	lib/argmin/include/argmin/qp/dense_admm_qp.h	-	971
 file	lib/argmin/include/argmin/qp/detail/sparse_kkt.h	-	251
-file	lib/argmin/include/argmin/qp/sparse_admm_qp.h	-	1041
+file	lib/argmin/include/argmin/qp/sparse_admm_qp.h	-	928
 file	lib/argmin/include/argmin/schedule/basic_solver_group.h	-	359
 file	lib/argmin/include/argmin/solver/alternative/cmaes/no_repair_adaptive_penalty_policy.h	-	898
 file	lib/argmin/include/argmin/solver/alternative/cmaes/pwq_reparameterization_policy.h	-	1005
@@ -154,11 +154,9 @@ function	lib/argmin/include/argmin/qp/dense_admm_qp.h	resolve_into	29
 function	lib/argmin/include/argmin/qp/dense_admm_qp.h	ruiz	54
 function	lib/argmin/include/argmin/qp/dense_admm_qp.h	run_admm	46
 function	lib/argmin/include/argmin/qp/dense_admm_qp.h	seed_iterates	31
-function	lib/argmin/include/argmin/qp/dense_admm_qp.h	try_polish	97
 function	lib/argmin/include/argmin/qp/detail/sparse_kkt.h	analyze	80
 function	lib/argmin/include/argmin/qp/sparse_admm_qp.h	finalize	55
 function	lib/argmin/include/argmin/qp/sparse_admm_qp.h	ruiz	67
-function	lib/argmin/include/argmin/qp/sparse_admm_qp.h	try_polish	137
 function	lib/argmin/include/argmin/solver/alternative/cmaes/no_repair_adaptive_penalty_policy.h	step	645
 function	lib/argmin/include/argmin/solver/alternative/cmaes/pwq_reparameterization_policy.h	geno_to_pheno	48
 function	lib/argmin/include/argmin/solver/alternative/cmaes/pwq_reparameterization_policy.h	init	60

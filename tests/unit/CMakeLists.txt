@@ -55,6 +55,8 @@ add_executable(argmin_unit_tests
     sparse_admm_qp_test.cpp
     sparse_control_qp_test.cpp
     sparse_polish_reuse_test.cpp
+    admm_polish_correction_test.cpp
+    polish_active_set_test.cpp
     sparse_admm_move_test.cpp
     sparse_qp_reference_test.cpp
     maros_meszaros_dense_test.cpp

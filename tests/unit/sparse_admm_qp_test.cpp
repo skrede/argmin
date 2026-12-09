@@ -854,6 +854,15 @@ TEST_CASE("sparse_admm_qp rejects option values outside their domain", "[qp_opti
             CHECK(agrees_with_dense(set));
         }
     }
+    SECTION("polish violation tolerance")
+    {
+        for(const double v : {-1e-9, nan, inf})
+        {
+            const auto set = [v](auto& o) { o.polish_violation_tol = v; };
+            CHECK(rejected(set));
+            CHECK(agrees_with_dense(set));
+        }
+    }
     SECTION("adaptive ratio threshold")
     {
         for(const double v : {0.999, 0.0, nan, inf})
@@ -904,6 +913,7 @@ TEST_CASE("sparse_admm_qp rejects option values outside their domain", "[qp_opti
     {
         const auto unit_threshold = [](auto& o) { o.adaptive_rho_tolerance = 1.0; };
         const auto absolute_only = [](auto& o) { o.eps_rel = 0.0; };
+        const auto strict_violation = [](auto& o) { o.polish_violation_tol = 0.0; };
         const auto coerced = [](auto& o)
         {
             o.check_termination = 0;
@@ -923,6 +933,7 @@ TEST_CASE("sparse_admm_qp rejects option values outside their domain", "[qp_opti
         solves([](auto&) {});
         solves(unit_threshold);
         solves(absolute_only);
+        solves(strict_violation);
         solves(coerced);
     }
 }

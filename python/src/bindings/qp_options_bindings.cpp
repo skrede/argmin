@@ -33,7 +33,10 @@ std::string describe_options(std::string_view name, const Options& opts)
            + format_number(opts.adaptive_rho_interval) + ", adaptive_rho_tolerance="
            + format_number(opts.adaptive_rho_tolerance) + ", scaling="
            + format_number(opts.scaling) + ", polish=" + (opts.polish ? "True" : "False")
-           + ", polish_refine_iter=" + format_number(opts.polish_refine_iter) + ", delta="
+           + ", polish_refine_iter=" + format_number(opts.polish_refine_iter)
+           + ", polish_refine_max=" + format_number(opts.polish_refine_max)
+           + ", polish_max_corrections=" + format_number(opts.polish_max_corrections)
+           + ", polish_violation_tol=" + format_number(opts.polish_violation_tol) + ", delta="
            + format_number(opts.delta) + ", warm_start=" + (opts.warm_start ? "True" : "False")
            + ", validate_convexity=" + (opts.validate_convexity ? "True" : "False") + ")";
 }
@@ -62,6 +65,9 @@ void bind_options(nb::module_& m, const char* name, const char* doc)
         .def_rw("scaling", &Options::scaling)
         .def_rw("polish", &Options::polish)
         .def_rw("polish_refine_iter", &Options::polish_refine_iter)
+        .def_rw("polish_refine_max", &Options::polish_refine_max)
+        .def_rw("polish_max_corrections", &Options::polish_max_corrections)
+        .def_rw("polish_violation_tol", &Options::polish_violation_tol)
         .def_rw("delta", &Options::delta)
         .def_rw("warm_start", &Options::warm_start)
         .def_rw("validate_convexity", &Options::validate_convexity)

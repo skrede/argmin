@@ -6,7 +6,7 @@
 // unchanged active set implies a bit-identical reduced KKT, so the reused-path
 // polished result must equal the always-re-analyzing path bit for bit.
 //
-// This file proves that contract two ways. First, a stable-pattern sequence
+// This file proves that contract three ways. First, a stable-pattern sequence
 // (small initial-condition perturbations that leave the active set fixed): a
 // reuse-enabled and a reuse-disabled solver, driven over an identical recorded
 // problem sequence, must return bit-identical polished x and y at every step,
@@ -16,13 +16,17 @@
 // the two solvers must still return bit-identical polished results, and the
 // reuse-enabled solver's polish-analysis counter must equal the re-analyzing
 // one -- the negative control that a changed active set never silently reuses a
-// stale factor and so never yields a wrong answer.
+// stale factor and so never yields a wrong answer. Third, a rollout under a
+// large linear cost, where the polish corrects its active set and factors
+// several sets within one call: the two solvers must still agree bit for bit.
 //
 // Reference: Stellato, Banjac, Goulart, Bemporad, Boyd (2020), "OSQP: An
 //            operator splitting solver for quadratic programs," Math. Prog.
 //            Comp. 12:637-672, Section 5.3 (polish).
 
 #include "sparse_control_qp_family.h"
+
+#include "oracle/qp_oracle.h"
 
 #include "argmin/qp/qp_types.h"
 #include "argmin/qp/sparse_admm_qp.h"
@@ -101,10 +105,9 @@ std::vector<step_problem> build_stable(const control_qp& cell, int steps)
 // drives the plant past its state bounds, so a different set of constraints
 // binds on every step and the polish active-set pattern churns. The schedule is
 // recorded once here and replayed verbatim to both measured passes.
-std::vector<step_problem> build_churning(const control_qp& cell, int steps)
+std::vector<step_problem> build_churning(const control_qp& cell, int steps, const sparse_qp_options<>& opts = {})
 {
     sparse_admm_qp_solver<double> solver;
-    sparse_qp_options<> opts;
     qp_result<double> out;
 
     Eigen::VectorXd state = cell.x0;
@@ -139,6 +142,7 @@ struct pass_result
 {
     std::vector<Eigen::VectorXd> x;
     std::vector<Eigen::VectorXd> y;
+    std::vector<qp_result<double>> results;
     std::size_t polish_analyses{0};
     std::size_t polish_factorizations{0};
 };
@@ -148,11 +152,10 @@ struct pass_result
 // the lifetime polish counters at the end. The reuse seam is set before posing
 // so the very first polish already obeys it.
 pass_result run_pass(const control_qp& cell, const std::vector<step_problem>& sequence,
-                     bool reuse_enabled)
+                     bool reuse_enabled, const sparse_qp_options<>& opts = {})
 {
     sparse_admm_qp_solver<double> solver;
     solver.set_polish_reuse(reuse_enabled);
-    sparse_qp_options<> opts;
     qp_result<double> out;
 
     solver.solve_into(cell.P, sequence[0].q, cell.A, sequence[0].l, sequence[0].u, out, opts);
@@ -160,12 +163,14 @@ pass_result run_pass(const control_qp& cell, const std::vector<step_problem>& se
     pass_result pass;
     pass.x.push_back(out.x);
     pass.y.push_back(out.y);
+    pass.results.push_back(out);
 
     for(std::size_t k = 1; k < sequence.size(); ++k)
     {
         solver.resolve_into(sequence[k].q, sequence[k].l, sequence[k].u, out, opts);
         pass.x.push_back(out.x);
         pass.y.push_back(out.y);
+        pass.results.push_back(out);
     }
 
     pass.polish_analyses = solver.polish_analyses();
@@ -260,4 +265,34 @@ TEST_CASE("sparse_admm_qp polish reuse -- counter negative control",
     // would hold vacuously: most steps re-analyze, so the analysis count is a
     // large fraction of the step count rather than near one.
     CHECK(churn_off.polish_analyses > static_cast<std::size_t>(churning_steps / 2));
+}
+
+// Under a large linear cost the polish corrects its active set on most steps and so factors several sets within
+// one call; the cache must then serve only the factor of the set being solved, or the reusing pass drifts.
+TEST_CASE("sparse_admm_qp polish reuse -- bit-identity under active-set corrections", "[qp][sparse_polish_reuse]")
+{
+    constexpr int steps = 60;
+    control_qp cell = make_control_qp(10, 2, 1, true, 1000003u);
+    cell.slack_linear = 1e3;
+    sparse_qp_options<> opts;
+    opts.eps_abs = 1e-3;
+    opts.eps_rel = 1e-3;
+    const std::vector<step_problem> sequence = build_churning(cell, steps, opts);
+
+    const pass_result on = run_pass(cell, sequence, true, opts);
+    const pass_result off = run_pass(cell, sequence, false, opts);
+
+    require_all_bit_identical(on, off);
+    CHECK(on.polish_analyses <= off.polish_analyses);
+    CHECK(off.polish_analyses > static_cast<std::size_t>(steps + steps / 2));
+
+    const oracle::qp_tolerances<double> tight(1e-6, 1e-9, 1e-4, 1e-4);
+    for(std::size_t k = 0; k < on.results.size(); ++k)
+    {
+        if(!on.results[k].polished)
+            continue;
+        const oracle::qp_verdict v = oracle::judge_qp(cell.P, sequence[k].q, cell.A, sequence[k].l, sequence[k].u, on.results[k], tight);
+        INFO("step " << k << ": " << v.failing);
+        CHECK(v.ok);
+    }
 }

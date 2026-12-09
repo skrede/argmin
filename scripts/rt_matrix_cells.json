@@ -1084,7 +1084,7 @@
             },
             "bounded-iterations?": {
               "verdict": "excluded",
-              "rationale": "the ADMM outer loop and the fixed reduced-KKT polish refinement are bounded by the caller's max_iterations / polish_refine_iter budgets; no intrinsic inner iterative leaf to gate"
+              "rationale": "the ADMM outer loop is bounded by the caller's max_iterations; the polish solves at most polish_max_corrections + 1 reduced-KKT systems, each refined at most max(polish_refine_iter, polish_refine_max) times, all caller options, and rejects a polish whose active-set correction does not settle within that cap; no intrinsic inner iterative leaf to gate"
             },
             "wall-clock-free?": {
               "verdict": "yes",
@@ -1112,7 +1112,7 @@
             },
             "bounded-iterations?": {
               "verdict": "excluded",
-              "rationale": "the ADMM outer loop and the fixed reduced-KKT polish refinement are bounded by the caller's max_iterations / polish_refine_iter budgets; no intrinsic inner iterative leaf to gate"
+              "rationale": "the ADMM outer loop is bounded by the caller's max_iterations; the polish solves at most polish_max_corrections + 1 reduced-KKT systems, each refined at most max(polish_refine_iter, polish_refine_max) times, all caller options, and rejects a polish whose active-set correction does not settle within that cap; no intrinsic inner iterative leaf to gate"
             },
             "wall-clock-free?": {
               "verdict": "yes",
@@ -1145,7 +1145,7 @@
             },
             "bounded-iterations?": {
               "verdict": "excluded",
-              "rationale": "the ADMM outer loop and the reduced-KKT polish refinement are bounded by the caller's max_iterations / polish_refine_iter budgets; no intrinsic inner iterative leaf to gate"
+              "rationale": "the ADMM outer loop is bounded by the caller's max_iterations; the polish solves at most polish_max_corrections + 1 reduced-KKT systems, each refined at most max(polish_refine_iter, polish_refine_max) times, all caller options, and rejects a polish whose active-set correction does not settle within that cap; no intrinsic inner iterative leaf to gate"
             },
             "wall-clock-free?": {
               "verdict": "yes",

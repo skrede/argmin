@@ -260,6 +260,29 @@ def test_an_option_outside_its_domain_is_its_own_category(argmin, kind):
     assert raised.value.kind == expect(argmin, "invalid_options")
 
 
+@pytest.mark.parametrize("kind", ["dense_admm", "sparse_admm"])
+def test_a_negative_polish_violation_tolerance_is_invalid_options(argmin, kind):
+    P, q, A, l, u = reference_problem()
+    options = argmin.SparseQpOptions() if kind == "sparse_admm" else argmin.DenseQpOptions()
+    options.polish_violation_tol = -1e-9
+    solver = make_solver(argmin, kind)
+    with pytest.raises(argmin.ArgminError) as raised:
+        if kind == "sparse_admm":
+            solver.solve(sp.csc_matrix(P), q, sp.csc_matrix(A), l, u, options)
+        else:
+            solver.solve(P, q, A, l, u, options)
+    assert raised.value.kind == expect(argmin, "invalid_options")
+
+
+@pytest.mark.parametrize("binding_name", ["DenseQpOptions", "SparseQpOptions"])
+@pytest.mark.parametrize("field", ["polish_max_corrections", "polish_refine_max"])
+@pytest.mark.parametrize("value", [-1, 65536])
+def test_a_polish_count_outside_its_integer_type_is_refused(argmin, binding_name, field, value):
+    options = getattr(argmin, binding_name)()
+    with pytest.raises(TypeError):
+        setattr(options, field, value)
+
+
 # With scaling off, an objective of exactly -sigma cancels the regularization and
 # leaves an exactly zero pivot, which the factorization reports deterministically.
 def test_a_failed_factorization_is_its_own_category(argmin):

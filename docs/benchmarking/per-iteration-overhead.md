@@ -99,20 +99,23 @@ tracked concern and is out of scope here.
 
 The one place a localized per-step lever is visibly available is the sparse
 operator-splitting QP polish. The polish re-analyzes and re-factorizes a freshly
-shaped reduced KKT system on every resolve by construction, so its cost is a
-per-call constant. The `micro_sparse_admm_polish` benchmark isolates that cost
+shaped reduced KKT system on every resolve by construction, once for every active
+set it factors while it corrects that set, so its cost is a per-call cost. The `micro_sparse_admm_polish` benchmark isolates that cost
 on the control-shaped linear-MPC family by differencing a polish-on run against a
 polish-off run over an identical problem sequence, in two warm-resolve regimes:
 
 | cell | pertIC polish share | rollout polish share | pertIC hit rate |
 |------|---------------------|----------------------|-----------------|
-| ni=2 N=10 | 39.5% | 14.2% | 63.6% |
-| ni=2 N=20 | 39.0% | 11.7% | 12.1% |
-| ni=3 N=20 | 39.7% | 10.1% | 6.1% |
-| ni=3 N=30 | 39.8% | 11.9% | 12.1% |
+| ni=2 N=10 | 41.2% | 14.9% | 63.0% |
+| ni=2 N=20 | 39.9% | 12.1% | 12.0% |
+| ni=3 N=20 | 40.5% | 10.4% | 6.0% |
+| ni=3 N=30 | 40.8% | 13.1% | 12.0% |
 
-The polish is 39-40% of per-step cost at the termination-check iteration floor
-(the pertIC regime, which stays at 25 iterations) and 10-14% under the closed-
+The hit rate is the fraction of reuse-enabled warm resolves whose polish performed
+no symbolic analysis, read from the solver's own analysis counter.
+
+The polish is 40-41% of per-step cost at the termination-check iteration floor
+(the pertIC regime, which stays at 25 iterations) and 10-15% under the closed-
 loop rollout, where a moving reference balloons the ADMM iteration count so the
 kernel dominates and the polish share falls. These shares replace an older
 headline that put the polish at the overwhelming majority of per-step cost; that
@@ -120,25 +123,26 @@ figure did not reproduce, and the driver behind it is gone, so it is stated here
 only to retire it.
 
 A pattern-gated reuse of the polish factorization — skipping the re-analysis and
-re-factorization when the active-set pattern, the delta and the pose are all
-unchanged from the previous step — is implemented and A/B-measured on this host
+re-factorization when the active set being factored, the delta and the pose all
+match the last factored ones — is implemented and A/B-measured on this host
 by toggling it in-process over an identical problem sequence (`reuse-on` against
 `reuse-off` in the benchmark output). The measured saving is strongly workload-
 and size-dependent. On the smallest, most stable cell (ni=2 N=10 under gentle
 initial-condition noise, where consecutive steps share an active-set pattern most
-often, at a 64% consecutive-pattern rate) the reuse cuts **30.7% of per-step
-cost** — 1.24M down to 0.86M userspace instructions per warm resolve. On the
+often, at a 63% hit rate) the reuse cuts **28.6% of per-step cost** — 1.29M down
+to 0.92M userspace instructions per warm resolve. On the
 larger perturbed-initial-condition cells the pre-polish active set churns enough
 that the reuse almost never fires and the saving is **within 0.03% of zero**;
 under the saturated tracking rollout the hit rate is zero on every cell and the
-saving is **within 0.002% of zero** — the conservative element-wise pattern
+saving is **within 0.01% of zero** — the conservative element-wise pattern
 compare on the miss path is effectively free and never a net per-step regression.
 So this is a conditional lever that pays materially only in a small-and-stable
 regime and is a measured no-op — not a regression — everywhere else on this
 family; it is not a dominant per-step lever. The reuse is bit-identical to the
 re-analyzing path by construction (P, A and delta are frozen across a resolve, so
 an unchanged active set yields a bit-identical reduced KKT), which a committed
-correctness test pins on both a stable-pattern and a pattern-churning sequence.
+correctness test pins on a stable-pattern sequence, a pattern-churning sequence
+and a rollout whose polish corrects its active set.
 
 ## Native versus Python-binding per-solve overhead (measured)
 

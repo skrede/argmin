@@ -141,9 +141,7 @@ bool admitted(const Outcome& outcome, const error_set& justified)
 template <typename Result>
 bool known_admm_failure(const Result& result, const std::string& failing)
 {
-    if(failing.rfind("certificate", 0) == 0)
-        return admm_infeasible_without_certificate(result.status);
-    return failing == "dual_sign_breach" && polished_dual_sign_unchecked(result.polished);
+    return failing.rfind("certificate", 0) == 0 && admm_infeasible_without_certificate(result.status);
 }
 
 template <typename PMatrix, typename AMatrix, typename Result>

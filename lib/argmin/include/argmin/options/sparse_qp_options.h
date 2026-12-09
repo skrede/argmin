@@ -48,7 +48,13 @@ struct sparse_qp_options
     Scalar adaptive_rho_tolerance{admm_defaults<Scalar>::adaptive_rho_tolerance};
     std::uint16_t scaling{10};
     bool polish{true};
+    // Refinement passes that always run, continued while the residual is above round-off and falling; 0 disables refinement.
     std::uint16_t polish_refine_iter{3};
+    // Total refinement passes; polish_refine_iter wins when it is larger.
+    std::uint16_t polish_refine_max{admm_defaults<Scalar>::polish_refine_max};
+    // 0 means the first reduced-KKT solve must already be a fixed point of the active-set correction.
+    std::uint16_t polish_max_corrections{admm_defaults<Scalar>::polish_max_corrections};
+    Scalar polish_violation_tol{admm_defaults<Scalar>::polish_violation_tol};
     Scalar delta{admm_defaults<Scalar>::delta};
     bool warm_start{true};
     bool validate_convexity{true};

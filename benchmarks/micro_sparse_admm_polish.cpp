@@ -21,13 +21,13 @@
 //              falls.
 //
 // For each regime and cell the bench prints the median userspace instruction
-// count with polish on and off, the derived polish share of per-step cost, and
-// the consecutive-step fraction of identical polish active-set patterns (the
-// reuse hit rate a pattern-gated cache would see), derived exactly as the
-// solver derives its own active set from the returned unscaled duals. It then
-// prints the reuse A/B: the per-step median with the reuse seam enabled against
-// disabled and the instruction saving between them, the direct measure of the
-// pattern-gated reuse lever in each regime.
+// count with polish on and off and the derived polish share of per-step cost.
+// It then prints the reuse A/B: the per-step median with the reuse seam enabled
+// against disabled and the instruction saving between them, the direct measure
+// of the pattern-gated reuse lever in each regime, and the hit rate, the
+// fraction of reuse-enabled warm resolves that performed no symbolic polish
+// analysis. A polish may factor more than one active set while it corrects
+// that set, so the hit rate is read from the solver's own analysis counter.
 //
 // This target is INFORMATIVE: it prints numbers and asserts nothing. A gated
 // argmin-only measurement belongs under tests/ for deletability; this ungated
@@ -73,29 +73,6 @@ struct step_problem
     Eigen::VectorXd l;
     Eigen::VectorXd u;
 };
-
-// Per-row active-set tag: 0 inactive, 1 lower active, 2 upper active. The
-// solver's polish reads exactly this off the unscaled duals, so replicating it
-// here gives the pattern a pattern-gated reuse cache would key on.
-using active_pattern = std::vector<std::uint8_t>;
-
-// The polish active-set derivation lifted verbatim from try_polish: a dual
-// magnitude must clear a relative threshold before its sign pins a bound.
-active_pattern pattern_of(const argmin::qp_result<double>& out)
-{
-    const int m = static_cast<int>(out.y.size());
-    const double y_inf = m > 0 ? out.y.cwiseAbs().maxCoeff() : 0.0;
-    const double active_tol = 1e-12 * std::max(1.0, y_inf);
-    active_pattern pattern(static_cast<std::size_t>(m), 0);
-    for(int i = 0; i < m; ++i)
-    {
-        if(out.y[i] < -active_tol)
-            pattern[static_cast<std::size_t>(i)] = 1;
-        else if(out.y[i] > active_tol)
-            pattern[static_cast<std::size_t>(i)] = 2;
-    }
-    return pattern;
-}
 
 // Write the initial-condition bounds (both sides, they are an equality) so a
 // resolve poses x_0 at the supplied state.
@@ -181,10 +158,9 @@ struct measured_pass
 };
 
 // Pose on the first recorded problem, then measure each subsequent warm
-// resolve. The active-set hit rate is derived only on the polish-carrying pass,
-// where the returned duals reflect the polished iterate.
+// resolve. The analysis counter is read outside the measured window.
 measured_pass run_pass(const control_qp& cell, const std::vector<step_problem>& sequence,
-                       bool polish, bool reuse, bool collect_hits)
+                       bool polish, bool reuse)
 {
     argmin::sparse_admm_qp_solver<double> solver;
     solver.set_polish_reuse(reuse);
@@ -198,13 +174,11 @@ measured_pass run_pass(const control_qp& cell, const std::vector<step_problem>& 
     measured_pass pass;
     pass.armed = counter.armed();
 
-    active_pattern previous;
-    bool have_previous = false;
-    std::size_t identical = 0;
-    std::size_t compared = 0;
+    std::size_t hits = 0;
 
     for(std::size_t k = 1; k < sequence.size(); ++k)
     {
+        const std::size_t analyses = solver.polish_analyses();
         const std::int64_t before = counter.read();
         solver.resolve_into(sequence[k].q, sequence[k].l, sequence[k].u, out, opts);
         const std::int64_t after = counter.read();
@@ -214,23 +188,11 @@ measured_pass run_pass(const control_qp& cell, const std::vector<step_problem>& 
             delta = after - before;
         pass.instructions.push_back(delta);
         pass.iterations.push_back(out.iterations);
-
-        if(collect_hits)
-        {
-            active_pattern current = pattern_of(out);
-            if(have_previous)
-            {
-                ++compared;
-                if(current == previous)
-                    ++identical;
-            }
-            previous = std::move(current);
-            have_previous = true;
-        }
+        hits += solver.polish_analyses() == analyses ? 1u : 0u;
     }
 
-    if(collect_hits && compared > 0)
-        pass.hit_rate = static_cast<double>(identical) / static_cast<double>(compared);
+    if(sequence.size() > 1)
+        pass.hit_rate = static_cast<double>(hits) / static_cast<double>(sequence.size() - 1);
     return pass;
 }
 
@@ -257,16 +219,15 @@ void report_regime(const char* label, const control_qp& cell,
     // The polish share isolates the intrinsic re-analyzing polish cost, so it is
     // measured with the reuse seam OFF; the reuse lever is reported separately by
     // report_reuse. This keeps the share independent of the reuse hit rate.
-    const measured_pass on = run_pass(cell, sequence, true, false, true);
-    const measured_pass off = run_pass(cell, sequence, false, false, false);
+    const measured_pass on = run_pass(cell, sequence, true, false);
+    const measured_pass off = run_pass(cell, sequence, false, false);
 
     if(!on.armed || !off.armed)
     {
         std::printf("    %-8s | instruction counter unavailable (raise perf_event_paranoid<=2)\n",
                     label);
-        std::printf("    %-8s | iters med on %.0f off %.0f | hit-rate %5.1f%%\n",
-                    label, median_int(on.iterations), median_int(off.iterations),
-                    100.0 * on.hit_rate);
+        std::printf("    %-8s | iters med on %.0f off %.0f\n",
+                    label, median_int(on.iterations), median_int(off.iterations));
         return;
     }
 
@@ -274,10 +235,8 @@ void report_regime(const char* label, const control_qp& cell,
     const double med_off = median(off.instructions);
     const double share = med_on > 0.0 ? 100.0 * (med_on - med_off) / med_on : 0.0;
 
-    std::printf("    %-8s | on %9.0f | off %9.0f | polish %5.1f%% | "
-                "iters %.0f | hit-rate %5.1f%%\n",
-                label, med_on, med_off, share, median_int(on.iterations),
-                100.0 * on.hit_rate);
+    std::printf("    %-8s | on %9.0f | off %9.0f | polish %5.1f%% | iters %.0f\n",
+                label, med_on, med_off, share, median_int(on.iterations));
 }
 
 // Reuse A/B: polish stays on for both passes; the seam alone differs. reuse-on
@@ -289,12 +248,13 @@ void report_regime(const char* label, const control_qp& cell,
 void report_reuse(const char* label, const control_qp& cell,
                   const std::vector<step_problem>& sequence)
 {
-    const measured_pass on = run_pass(cell, sequence, true, true, false);
-    const measured_pass off = run_pass(cell, sequence, true, false, false);
+    const measured_pass on = run_pass(cell, sequence, true, true);
+    const measured_pass off = run_pass(cell, sequence, true, false);
 
     if(!on.armed || !off.armed)
     {
-        std::printf("    %-8s | reuse A/B: instruction counter unavailable\n", label);
+        std::printf("    %-8s | reuse A/B: instruction counter unavailable | hit-rate %5.1f%%\n",
+                    label, 100.0 * on.hit_rate);
         return;
     }
 
@@ -303,8 +263,8 @@ void report_reuse(const char* label, const control_qp& cell,
     const double saved = med_off - med_on;
     const double pct = med_off > 0.0 ? 100.0 * saved / med_off : 0.0;
 
-    std::printf("    %-8s | reuse-on %9.0f | reuse-off %9.0f | saved %+9.0f (%+5.1f%%)\n",
-                label, med_on, med_off, saved, pct);
+    std::printf("    %-8s | reuse-on %9.0f | reuse-off %9.0f | saved %+9.0f (%+5.1f%%) | hit-rate %5.1f%%\n",
+                label, med_on, med_off, saved, pct, 100.0 * on.hit_rate);
 }
 
 void run_cell(int n_input, int horizon, int steps)
@@ -332,8 +292,9 @@ int main()
     std::printf("Sparse ADMM QP polish micro-benchmark\n");
     std::printf("=====================================\n");
     std::printf("median userspace instructions per warm resolve; polish share is\n");
-    std::printf("(on - off) / on; hit-rate is the consecutive-step identical\n");
-    std::printf("active-set fraction. %d steps per regime, library-default options.\n\n",
+    std::printf("(on - off) / on; hit-rate is the fraction of reuse-on warm resolves\n");
+    std::printf("whose polish performed no symbolic analysis (a polish may factor more\n");
+    std::printf("than one active set). %d steps per regime, library-default options.\n\n",
                 steps);
 
     run_cell(2, 10, steps);

@@ -31,8 +31,8 @@ def entry(*sources):
 # that defines it. A field listed as unchecked carries the reason it cannot be
 # compared here; a field with no entry and no reason fails.
 TABLE = {
-    "DenseQpOptions": entry(Source("options/dense_qp_options.h", "dense_qp_options", 17)),
-    "SparseQpOptions": entry(Source("options/sparse_qp_options.h", "sparse_qp_options", 17)),
+    "DenseQpOptions": entry(Source("options/dense_qp_options.h", "dense_qp_options", 20)),
+    "SparseQpOptions": entry(Source("options/sparse_qp_options.h", "sparse_qp_options", 20)),
     "DenseActiveSetQpOptions": entry(
         Source("options/dense_active_set_qp_options.h", "dense_active_set_qp_options", 3)
     ),

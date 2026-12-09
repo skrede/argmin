@@ -27,9 +27,10 @@
 // UNSCALED residuals. The adaptive-rho schedule triggers on a fixed iteration
 // interval, never on a measured duration, so the solver reads no clock. A
 // delta-regularized reduced-KKT polish sized to the active set (active set from
-// dual signs that clear a relative threshold, iterative refinement against the
-// unregularized system, accepted only when both residuals improve and the
-// objective does not worsen) lifts the accepted iterate.
+// dual signs that clear a relative threshold, corrected to a primal-dual fixed
+// point, iterative refinement against the unregularized system, accepted only
+// when both residuals improve and the objective does not worsen) lifts the
+// accepted iterate.
 //
 // Contract: the factorization is computed once at pose, and pose allocates its
 // storage -- a one-time real-time setup cost. resolve() performs no
@@ -56,6 +57,9 @@
 
 #include "argmin/qp/detail/sparse_kkt.h"
 #include "argmin/qp/detail/polish_accept.h"
+#include "argmin/qp/detail/polish_passes.h"
+#include "argmin/qp/detail/polish_active_set.h"
+#include "argmin/qp/detail/sparse_polish_kkt.h"
 #include "argmin/qp/detail/reset_on_move_flag.h"
 #include "argmin/options/admm_defaults.h"
 #include "argmin/options/sparse_qp_options.h"
@@ -86,7 +90,7 @@ public:
     using index_type = typename sparse_type::StorageIndex;
     using result_type = qp_result<Scalar>;
 
-    sparse_admm_qp_solver() : seed_consumed_(false) {}
+    sparse_admm_qp_solver() : seed_consumed_(false), polish_set_(0) {}
 
     expected<result_type, qp_error>
     solve(const sparse_type& P, const vector<Scalar>& q, const sparse_type& A,
@@ -184,29 +188,30 @@ public:
     // across a resolve() the iteration counts must not move except for the
     // numeric refactorization an accepted adaptive-rho update performs. The
     // polish is counted separately because it reuses its reduced-KKT analysis
-    // and numeric factor whenever the active-set pattern, the delta and the pose
-    // are unchanged, and re-analyzes only when one of those changes or the
+    // and numeric factor whenever the active set it factors, the delta and the
+    // pose are unchanged, and re-analyzes only when one of those changes or the
     // factorization fails, so its counters increment once per analysis actually
-    // performed rather than once per call.
+    // performed rather than once per call; a polish that corrects its active set
+    // analyzes once per set it factors.
     std::size_t iteration_analyses() const { return kkt_.symbolic_analyses(); }
     std::size_t iteration_factorizations() const { return kkt_.numeric_factorizations(); }
-    std::size_t polish_analyses() const { return polish_kkt_.symbolic_analyses(); }
-    std::size_t polish_factorizations() const { return polish_kkt_.numeric_factorizations(); }
+    std::size_t polish_analyses() const { return polish_kkt_.analyses(); }
+    std::size_t polish_factorizations() const { return polish_kkt_.factorizations(); }
 
     // Measurement and test seam, not a solver option: toggles the pattern-gated
     // reuse of the polish reduced-KKT analysis and factor so an in-process A/B
     // and the bit-identity correctness test can compare the reusing path against
     // the always-re-analyzing path. Enabled by default; disabling forces a
     // re-analysis on every polish call, reproducing the pre-reuse behavior.
-    void set_polish_reuse(bool enabled) { polish_reuse_enabled_ = enabled; }
-    bool polish_reuse() const { return polish_reuse_enabled_; }
+    void set_polish_reuse(bool enabled) { polish_kkt_.set_reuse(enabled); }
+    bool polish_reuse() const { return polish_kkt_.reuse(); }
 
 private:
     static constexpr int inaccurate_factor_ = 10;
 
-    // The single site at which symbolic analysis is performed. Pose reaches it
-    // for the iteration KKT and the polish reaches it for its own reduced KKT;
-    // nothing on the resolve path does.
+    // The single site at which the iteration KKT is analyzed, reached only by
+    // pose, so nothing on the resolve path analyzes it; the polish analyzes its
+    // own reduced KKT.
     static bool factor_fresh(detail::sparse_kkt<Scalar>& kkt, const sparse_type& P,
                              const sparse_type& A, Scalar sigma,
                              const std::vector<Scalar>& rho_inv)
@@ -231,12 +236,13 @@ private:
         const auto positive = [](Scalar v) { return std::isfinite(v) && v > Scalar(0); };
         const auto nonnegative = [](Scalar v) { return std::isfinite(v) && v >= Scalar(0); };
         const bool penalties = positive(o.rho) && positive(o.sigma) && positive(o.delta);
+        const bool polish = nonnegative(o.polish_violation_tol);
         const bool relaxation = std::isfinite(o.alpha) && o.alpha > Scalar(0) && o.alpha < Scalar(2);
         const bool adaptive = std::isfinite(o.adaptive_rho_tolerance) && o.adaptive_rho_tolerance >= Scalar(1);
         const bool convergence = nonnegative(o.eps_abs) && nonnegative(o.eps_rel) && (o.eps_abs > Scalar(0) || o.eps_rel > Scalar(0));
         const bool certificates = positive(o.eps_prim_inf) && positive(o.eps_dual_inf);
         const bool budget = o.max_iterations > 0 && o.max_iterations <= static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
-        if(penalties && relaxation && adaptive && convergence && certificates && budget)
+        if(penalties && polish && relaxation && adaptive && convergence && certificates && budget)
             return std::nullopt;
         return qp_error::invalid_options;
     }
@@ -343,7 +349,7 @@ private:
         size_workspaces();
         // A re-pose can change P, A or the shape, so any cached polish factor is
         // no longer bit-identical to a freshly analyzed one: drop it.
-        polish_cache_valid_ = false;
+        polish_kkt_.invalidate();
     }
 
     void size_workspaces()
@@ -364,11 +370,8 @@ private:
         rhs_kkt_.resize(n_ + m_);
         sol_kkt_.resize(n_ + m_);
         rho_inv_.assign(static_cast<std::size_t>(m_), Scalar(1));
-        act_row_.assign(static_cast<std::size_t>(m_), -1);
-        active_lower_.clear();
-        active_upper_.clear();
-        active_lower_.reserve(static_cast<std::size_t>(m_));
-        active_upper_.reserve(static_cast<std::size_t>(m_));
+        polish_set_.resize(m_);
+        polish_kkt_.resize(m_);
     }
 
     // Modified Ruiz equilibration on the stacked KKT form [P A^T; A 0] plus a
@@ -779,147 +782,49 @@ private:
         }
     }
 
-    // Delta-regularized reduced-KKT polish (Stellato et al. 2020, Section 5.3).
-    // The active set comes from the unscaled dual signs and the reduced system
-    // is sized to it. Because P, A and delta are frozen across a resolve, an
-    // unchanged active-set pattern yields a bit-identical reduced KKT, so its
-    // symbolic analysis and numeric factor are reused: the pattern, the delta
-    // and the pose are compared per call and the analysis is redone only when
-    // one of them changes or the factorization fails. The comparison is exact
-    // element-wise index-vector equality, never a hash, so a changed pattern can
-    // never reuse a stale factor. A factorization failure is a rejection of the
-    // polish, not an error.
+    // Delta-regularized reduced-KKT polish (Stellato et al. 2020, Section 5.3)
+    // on the active set read from the unscaled dual signs and corrected to a
+    // primal-dual fixed point. A factorization failure, a non-finite solve or a
+    // correction that does not settle within polish_max_corrections is a
+    // rejection of the polish, not an error.
     //
-    // Two departures from the reference implementation's accept rule, both
-    // forced by the same observed failure: an inactive row whose multiplier is
-    // pure round-off (|y_i| ~ 1e-17 against a dual norm of order one) has an
-    // arbitrary sign, and reading that sign pins the row to a bound it is
-    // nowhere near. The resulting point is still primal feasible and still
-    // solves its own reduced KKT system exactly, so BOTH residuals improve and
-    // a residual-only accept test takes it -- returning a grossly suboptimal
-    // answer labeled solved. So a multiplier must clear a relative threshold
-    // before it is read as a bound assignment, and the polished pair is
-    // additionally required not to worsen the objective.
+    // Two departures from the reference implementation's accept rule answer one observed failure: a multiplier
+    // that is pure round-off (|y_i| ~ 1e-17 against a dual norm of order one) has an arbitrary sign and pins its
+    // row to a bound it is nowhere near, yet the resulting point improves BOTH residuals, so a residual-only test
+    // returned a grossly suboptimal answer labeled solved. So a multiplier must clear a relative threshold before
+    // it is read as a bound assignment, and the polished pair must not worsen the objective.
     bool try_polish(const sparse_qp_options<Scalar>& o, Scalar cur_rp, Scalar cur_rd, Scalar cur_obj)
     {
-        active_lower_.clear();
-        active_upper_.clear();
         const Scalar y_inf = m_ > 0 ? y_unscaled_.cwiseAbs().maxCoeff() : Scalar(0);
         const Scalar active_tol =
             admm_defaults<Scalar>::polish_active_tol * std::max(Scalar(1), y_inf);
-        for(int i = 0; i < m_; ++i)
-        {
-            if(y_unscaled_[i] < -active_tol)
-                active_lower_.push_back(i);
-            else if(y_unscaled_[i] > active_tol)
-                active_upper_.push_back(i);
-        }
-        const int nl = static_cast<int>(active_lower_.size());
-        const int nu = static_cast<int>(active_upper_.size());
-        const int mact = nl + nu;
-        const int dim = n_ + mact;
-        const Scalar delta = static_cast<Scalar>(o.delta);
-
-        // Conservative pattern-gated reuse: an unchanged active-set pattern, an
-        // unchanged delta and an intact cache (no re-pose, no prior factor
-        // failure) mean the reduced KKT is bit-identical to the one already
-        // analyzed and factored, so both the symbolic analysis and the numeric
-        // factor are reused verbatim. The index vectors are compared by exact
-        // element-wise content -- size first, then element by element,
-        // short-circuiting on the first mismatch -- never by a hash or compact
-        // signature, whose collisions could serve a stale factor for a changed
-        // pattern and return a wrong polished answer.
-        const bool reuse = polish_reuse_enabled_ && polish_cache_valid_
-                           && polish_cache_delta_ == delta
-                           && polish_cache_lower_ == active_lower_
-                           && polish_cache_upper_ == active_upper_;
-
-        if(!reuse)
-        {
-            std::fill(act_row_.begin(), act_row_.end(), -1);
-            for(int k = 0; k < nl; ++k)
-                act_row_[static_cast<std::size_t>(active_lower_[static_cast<std::size_t>(k)])] = k;
-            for(int k = 0; k < nu; ++k)
-                act_row_[static_cast<std::size_t>(active_upper_[static_cast<std::size_t>(k)])] =
-                    nl + k;
-
-            A_act_ = std::make_unique<sparse_type>(mact, n_);
-            triplets_.clear();
-            for(int j = 0; j < n_; ++j)
-                for(typename sparse_type::InnerIterator it(*A_, j); it; ++it)
-                {
-                    const int r = act_row_[static_cast<std::size_t>(it.row())];
-                    if(r >= 0)
-                        triplets_.emplace_back(static_cast<index_type>(r),
-                                               static_cast<index_type>(j), it.value());
-                }
-            A_act_->setFromTriplets(triplets_.begin(), triplets_.end());
-            A_act_->makeCompressed();
-
-            polish_delta_.assign(static_cast<std::size_t>(mact), delta);
-            if(!factor_fresh(polish_kkt_, *P_, *A_act_, delta, polish_delta_))
-            {
-                // A failed analysis leaves no reusable factor: drop the cache so
-                // the next call cannot mistake the stale member factor for a hit.
-                polish_cache_valid_ = false;
-                return false;
-            }
-
-            K_unreg_ = std::make_unique<sparse_type>(dim, dim);
-            triplets_.clear();
-            for(int j = 0; j < n_; ++j)
-                for(typename sparse_type::InnerIterator it(*P_, j); it; ++it)
-                    triplets_.emplace_back(static_cast<index_type>(it.row()),
-                                           static_cast<index_type>(j), it.value());
-            for(int j = 0; j < n_; ++j)
-                for(typename sparse_type::InnerIterator it(*A_act_, j); it; ++it)
-                {
-                    const index_type r = static_cast<index_type>(n_ + it.row());
-                    const index_type cj = static_cast<index_type>(j);
-                    triplets_.emplace_back(r, cj, it.value());
-                    triplets_.emplace_back(cj, r, it.value());
-                }
-            K_unreg_->setFromTriplets(triplets_.begin(), triplets_.end());
-            K_unreg_->makeCompressed();
-
-            // The member factor and unregularized reduced KKT now match this
-            // pattern and delta; record them so an unchanged next call reuses
-            // them. Set only past a successful factor_fresh.
-            polish_cache_lower_ = active_lower_;
-            polish_cache_upper_ = active_upper_;
-            polish_cache_delta_ = delta;
-            polish_cache_valid_ = true;
-        }
-
-        rhs_red_.resize(dim);
-        rhs_red_.head(n_) = -q_;
-        for(int k = 0; k < nl; ++k)
-            rhs_red_[n_ + k] = l_[active_lower_[static_cast<std::size_t>(k)]];
-        for(int k = 0; k < nu; ++k)
-            rhs_red_[n_ + nl + k] = u_[active_upper_[static_cast<std::size_t>(k)]];
-
-        polish_kkt_.solve_into(rhs_red_, sol_red_);
-        for(int r = 0; r < static_cast<int>(o.polish_refine_iter); ++r)
-        {
-            refine_res_.noalias() = *K_unreg_ * sol_red_;
-            refine_res_ = rhs_red_ - refine_res_;
-            polish_kkt_.solve_into(refine_res_, refine_corr_);
-            sol_red_ += refine_corr_;
-        }
-        if(!sol_red_.allFinite())
+        polish_set_.select(y_unscaled_, m_, active_tol);
+        const auto pass = [&] { return correction_pass(o, active_tol); };
+        if(!detail::run_polish_passes(pass, o.polish_max_corrections))
             return false;
+        return polish_accepted(o, cur_rp, cur_rd, cur_obj, y_inf);
+    }
 
-        px_x_ = sol_red_.head(n_);
+    detail::polish_pass correction_pass(const sparse_qp_options<Scalar>& o, Scalar active_tol)
+    {
+        if(!polish_kkt_.prepare(*P_, *A_, polish_set_, static_cast<Scalar>(o.delta)))
+            return detail::polish_pass::failed;
+        if(!polish_kkt_.solve(q_, l_, u_, polish_set_, o.polish_refine_iter, o.polish_refine_max))
+            return detail::polish_pass::failed;
+        px_x_ = polish_kkt_.solution().head(n_);
         if(m_ > 0)
         {
-            px_y_.setZero();
-            for(int k = 0; k < nl; ++k)
-                px_y_[active_lower_[static_cast<std::size_t>(k)]] = sol_red_[n_ + k];
-            for(int k = 0; k < nu; ++k)
-                px_y_[active_upper_[static_cast<std::size_t>(k)]] = sol_red_[n_ + nl + k];
+            polish_set_.scatter(polish_kkt_.solution().tail(polish_set_.size()), px_y_, m_);
             Ax_buf_.noalias() = *A_ * px_x_;
             mtmp2_ = Ax_buf_.cwiseMax(l_).cwiseMin(u_);
         }
+        if(polish_set_.correct(px_y_, Ax_buf_, l_, u_, m_, active_tol, o.polish_violation_tol, admm_defaults<Scalar>::eq_tol))
+            return detail::polish_pass::corrected;
+        return detail::polish_pass::settled;
+    }
+
+    bool polish_accepted(const sparse_qp_options<Scalar>& o, Scalar cur_rp, Scalar cur_rd, Scalar cur_obj, Scalar y_inf)
+    {
         Scalar rpn = Scalar(0);
         Scalar rdn = Scalar(0);
         Scalar ps = Scalar(0);
@@ -1012,26 +917,8 @@ private:
     qp_solve_status status_{qp_solve_status::solved};
     int iters_{0};
 
-    detail::sparse_kkt<Scalar> polish_kkt_;
-    std::unique_ptr<sparse_type> A_act_;
-    std::unique_ptr<sparse_type> K_unreg_;
-    std::vector<Eigen::Triplet<Scalar, index_type>> triplets_;
-    std::vector<Scalar> polish_delta_;
-    std::vector<int> act_row_;
-    std::vector<int> active_lower_;
-    std::vector<int> active_upper_;
-    // Pattern-gated polish-reuse cache: the previous call's active-set index
-    // vectors and delta, plus a validity flag reset by a re-pose or a factor
-    // failure. A hit reuses polish_kkt_ and K_unreg_ without re-analyzing.
-    std::vector<int> polish_cache_lower_;
-    std::vector<int> polish_cache_upper_;
-    Scalar polish_cache_delta_{Scalar(0)};
-    detail::reset_on_move_flag polish_cache_valid_{false};
-    bool polish_reuse_enabled_{true};
-    vector<Scalar> rhs_red_;
-    vector<Scalar> sol_red_;
-    vector<Scalar> refine_res_;
-    vector<Scalar> refine_corr_;
+    detail::polish_active_set<Scalar> polish_set_;
+    detail::sparse_polish_kkt<Scalar> polish_kkt_;
     vector<Scalar> px_x_;
     vector<Scalar> px_y_;
 };

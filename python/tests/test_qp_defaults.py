@@ -19,8 +19,8 @@ HEADERS = {
         "dense_active_set_qp_options",
         3,
     ),
-    "DenseQpOptions": ("options/dense_qp_options.h", "dense_qp_options", 18),
-    "SparseQpOptions": ("options/sparse_qp_options.h", "sparse_qp_options", 18),
+    "DenseQpOptions": ("options/dense_qp_options.h", "dense_qp_options", 21),
+    "SparseQpOptions": ("options/sparse_qp_options.h", "sparse_qp_options", 21),
 }
 
 
@@ -132,3 +132,13 @@ def test_the_repr_carries_every_field(argmin, repository_root, binding_name):
     assert text.startswith(binding_name + "(")
     for name in recovered:
         assert name + "=" in text, f"{name} is missing from {text}"
+
+
+# A second check beside the header parsing: the polish correction budget and tolerance are read from the
+# binding and compared with literals, so a parser that resolved the wrong table row cannot hide a drift.
+@pytest.mark.parametrize("binding_name", ["DenseQpOptions", "SparseQpOptions"])
+def test_the_polish_correction_defaults_are_exposed(argmin, binding_name):
+    options = getattr(argmin, binding_name)()
+    assert options.polish_max_corrections == 10
+    assert options.polish_refine_max == 30
+    assert options.polish_violation_tol == 1e-9

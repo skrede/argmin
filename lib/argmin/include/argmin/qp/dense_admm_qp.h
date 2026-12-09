@@ -17,9 +17,9 @@
 // adaptive-rho schedule triggers on a fixed iteration interval, never on a
 // measured duration, so the solver reads no clock. A delta-regularized
 // reduced-KKT polish (active set from dual signs that clear a relative
-// threshold, Eigen::PartialPivLU with iterative refinement, accepted only when
-// both residuals improve and the objective does not worsen) lifts the accepted
-// iterate toward ~1e-10.
+// threshold, corrected to a primal-dual fixed point, Eigen::PartialPivLU with
+// iterative refinement, accepted only when both residuals improve and the
+// objective does not worsen) lifts the accepted iterate toward ~1e-10.
 //
 // Allocation contract: every buffer and decomposition object is a member sized
 // at construction; no allocation occurs inside resolve() after construction at
@@ -39,6 +39,8 @@
 //            K = 10, OSQP's convention on the iteration cap.
 
 #include "argmin/qp/detail/polish_accept.h"
+#include "argmin/qp/detail/polish_passes.h"
+#include "argmin/qp/detail/polish_active_set.h"
 #include "argmin/qp/qp_types.h"
 #include "argmin/options/admm_defaults.h"
 #include "argmin/options/dense_qp_options.h"
@@ -122,14 +124,13 @@ public:
         , sol_red_(n + m)
         , refine_res_(n + m)
         , refine_corr_(n + m)
+        , polish_set_(m)
         , px_x_(n)
         , px_y_(m)
     {
-        active_lower_.reserve(static_cast<std::size_t>(m));
-        active_upper_.reserve(static_cast<std::size_t>(m));
     }
 
-    dense_admm_qp_solver() : seed_consumed_(false), ws_y_len_(0) {}
+    dense_admm_qp_solver() : seed_consumed_(false), ws_y_len_(0), polish_set_(0) {}
 
     expected<result_type, qp_error>
     solve(const matrix<Scalar, N, N>& P, const vector<Scalar, N>& q,
@@ -251,12 +252,13 @@ private:
         const auto positive = [](Scalar v) { return std::isfinite(v) && v > Scalar(0); };
         const auto nonnegative = [](Scalar v) { return std::isfinite(v) && v >= Scalar(0); };
         const bool penalties = positive(o.rho) && positive(o.sigma) && positive(o.delta);
+        const bool polish = nonnegative(o.polish_violation_tol);
         const bool relaxation = std::isfinite(o.alpha) && o.alpha > Scalar(0) && o.alpha < Scalar(2);
         const bool adaptive = std::isfinite(o.adaptive_rho_tolerance) && o.adaptive_rho_tolerance >= Scalar(1);
         const bool convergence = nonnegative(o.eps_abs) && nonnegative(o.eps_rel) && (o.eps_abs > Scalar(0) || o.eps_rel > Scalar(0));
         const bool certificates = positive(o.eps_prim_inf) && positive(o.eps_dual_inf);
         const bool budget = o.max_iterations > 0 && o.max_iterations <= static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
-        if(penalties && relaxation && adaptive && convergence && certificates && budget)
+        if(penalties && polish && relaxation && adaptive && convergence && certificates && budget)
             return std::nullopt;
         return qp_error::invalid_options;
     }
@@ -758,68 +760,65 @@ private:
         }
     }
 
-    // Delta-regularized reduced-KKT polish (Stellato et al. 2020, Section 5.3).
-    // The active set comes from the unscaled dual signs; the reduced system is
-    // assembled into the leading block of a constant (n + m_cap) padded shape
-    // with an identity trailing block, so PartialPivLU always factors the same
-    // size (no reallocation). Contingency: partial pivoting CAN select a pivot
-    // from the identity trailing block; a padded-vs-unpadded equivalence test
-    // guards this, and if it ever fails the fallback is a fixed shape at exactly
-    // (n + m) with every row present and the inactive rows delta-slacked.
+    // Delta-regularized reduced-KKT polish (Stellato et al. 2020, Section 5.3)
+    // on the active set read from the unscaled dual signs and corrected to a
+    // primal-dual fixed point. The reduced system is assembled into the leading
+    // block of a constant (n + m_cap) padded shape with an identity trailing
+    // block, so PartialPivLU always factors the same size (no reallocation).
+    // Contingency: partial pivoting CAN select a pivot from the identity
+    // trailing block; a padded-vs-unpadded equivalence test guards this, and if
+    // it ever fails the fallback is a fixed shape at exactly (n + m) with every
+    // row present and the inactive rows delta-slacked.
     //
-    // Two departures from the reference implementation's accept rule, both
-    // forced by the same observed failure: an inactive row whose multiplier is
-    // pure round-off (|y_i| ~ 1e-17 against a dual norm of order one) has an
-    // arbitrary sign, and reading that sign pins the row to a bound it is
-    // nowhere near. The resulting point is still primal feasible and still
-    // solves its own reduced KKT system exactly, so BOTH residuals improve and
-    // a residual-only accept test takes it -- returning a grossly suboptimal
-    // answer labeled solved. So a multiplier must clear a relative threshold
-    // before it is read as a bound assignment, and the polished pair is
-    // additionally required not to worsen the objective.
+    // Two departures from the reference implementation's accept rule answer one observed failure: a multiplier
+    // that is pure round-off (|y_i| ~ 1e-17 against a dual norm of order one) has an arbitrary sign and pins its
+    // row to a bound it is nowhere near, yet the resulting point improves BOTH residuals, so a residual-only test
+    // returned a grossly suboptimal answer labeled solved. So a multiplier must clear a relative threshold before
+    // it is read as a bound assignment, and the polished pair must not worsen the objective.
     bool try_polish(const dense_qp_options<Scalar>& o, Scalar cur_rp, Scalar cur_rd, Scalar cur_obj)
     {
-        active_lower_.clear();
-        active_upper_.clear();
         const Scalar y_inf = m_ > 0 ? y_unscaled_.head(m_).cwiseAbs().maxCoeff() : Scalar(0);
         const Scalar active_tol = admm_defaults<Scalar>::polish_active_tol * std::max(Scalar(1), y_inf);
-        for(int i = 0; i < m_; ++i)
-        {
-            if(y_unscaled_[i] < -active_tol)
-                active_lower_.push_back(i);
-            else if(y_unscaled_[i] > active_tol)
-                active_upper_.push_back(i);
-        }
-        const int nl = static_cast<int>(active_lower_.size());
-        const int nu = static_cast<int>(active_upper_.size());
-        const int mact = nl + nu;
-        const int dim = n_ + mact;
-        const int pad = n_ + m_cap_;
-        const Scalar delta = static_cast<Scalar>(o.delta);
+        polish_set_.select(y_unscaled_.head(m_), m_, active_tol);
+        const auto pass = [&] { return correction_pass(o, active_tol); };
+        if(!detail::run_polish_passes(pass, o.polish_max_corrections))
+            return false;
+        return polish_accepted(o, cur_rp, cur_rd, cur_obj, y_inf);
+    }
 
+    detail::polish_pass correction_pass(const dense_qp_options<Scalar>& o, Scalar active_tol)
+    {
+        assemble_polish_kkt(static_cast<Scalar>(o.delta));
+        if(!solve_polish_kkt(o))
+            return detail::polish_pass::failed;
+        px_x_.head(n_) = sol_red_.head(n_);
+        if(m_ > 0)
+        {
+            polish_set_.scatter(sol_red_.segment(n_, polish_set_.size()), px_y_, m_);
+            // Scratched before the box projection, as in seed_iterates, so the cwise chain does not allocate.
+            Ax_buf_.head(m_).noalias() = A_.topRows(m_) * px_x_.head(n_);
+            mtmp2_.head(m_) = Ax_buf_.head(m_).cwiseMax(l_.head(m_)).cwiseMin(u_.head(m_));
+        }
+        if(polish_set_.correct(px_y_.head(m_), Ax_buf_.head(m_), l_.head(m_), u_.head(m_), m_, active_tol, o.polish_violation_tol,
+                               admm_defaults<Scalar>::eq_tol))
+            return detail::polish_pass::corrected;
+        return detail::polish_pass::settled;
+    }
+
+    void assemble_polish_kkt(Scalar delta)
+    {
+        const int dim = n_ + polish_set_.size();
+        const int pad = n_ + m_cap_;
         K_red_.topLeftCorner(pad, pad).setZero();
         K_red_.topLeftCorner(n_, n_) = P_;
-        for(int k = 0; k < nl; ++k)
-        {
-            const int i = active_lower_[static_cast<std::size_t>(k)];
-            K_red_.block(n_ + k, 0, 1, n_) = A_.row(i).head(n_);
-            K_red_.block(0, n_ + k, n_, 1) = A_.row(i).head(n_).transpose();
-        }
-        for(int k = 0; k < nu; ++k)
-        {
-            const int i = active_upper_[static_cast<std::size_t>(k)];
-            K_red_.block(n_ + nl + k, 0, 1, n_) = A_.row(i).head(n_);
-            K_red_.block(0, n_ + nl + k, n_, 1) = A_.row(i).head(n_).transpose();
-        }
+        place_polish_rows(polish_set_.lower(), n_);
+        place_polish_rows(polish_set_.upper(), n_ + static_cast<int>(polish_set_.lower().size()));
         for(int j = dim; j < pad; ++j)
             K_red_(j, j) = Scalar(1);
 
         rhs_red_.head(pad).setZero();
         rhs_red_.head(n_) = -q_.head(n_);
-        for(int k = 0; k < nl; ++k)
-            rhs_red_[n_ + k] = l_[active_lower_[static_cast<std::size_t>(k)]];
-        for(int k = 0; k < nu; ++k)
-            rhs_red_[n_ + nl + k] = u_[active_upper_[static_cast<std::size_t>(k)]];
+        polish_set_.fill_bounds(rhs_red_.segment(n_, polish_set_.size()), l_.head(m_), u_.head(m_));
 
         K_red_reg_.topLeftCorner(pad, pad) = K_red_.topLeftCorner(pad, pad);
         for(int j = 0; j < n_; ++j)
@@ -827,36 +826,37 @@ private:
         for(int j = n_; j < dim; ++j)
             K_red_reg_(j, j) -= delta;
         lu_.compute(K_red_reg_.topLeftCorner(pad, pad));
+    }
 
-        sol_red_.head(pad) = lu_.solve(rhs_red_.head(pad));
-        for(int r = 0; r < static_cast<int>(o.polish_refine_iter); ++r)
+    void place_polish_rows(const std::vector<std::int32_t>& rows, int offset)
+    {
+        for(std::size_t k = 0; k < rows.size(); ++k)
         {
-            refine_res_.head(pad).noalias() =
-                rhs_red_.head(pad) - K_red_.topLeftCorner(pad, pad) * sol_red_.head(pad);
+            const int r = offset + static_cast<int>(k);
+            K_red_.block(r, 0, 1, n_) = A_.row(rows[k]).head(n_);
+            K_red_.block(0, r, n_, 1) = A_.row(rows[k]).head(n_).transpose();
+        }
+    }
+
+    bool solve_polish_kkt(const dense_qp_options<Scalar>& o)
+    {
+        const int pad = n_ + m_cap_;
+        sol_red_.head(pad) = lu_.solve(rhs_red_.head(pad));
+        const auto residual = [this, pad] {
+            refine_res_.head(pad).noalias() = rhs_red_.head(pad) - K_red_.topLeftCorner(pad, pad) * sol_red_.head(pad);
+            return refine_res_.head(pad).cwiseAbs().maxCoeff();
+        };
+        const auto apply = [this, pad] {
             refine_corr_.head(pad) = lu_.solve(refine_res_.head(pad));
             sol_red_.head(pad) += refine_corr_.head(pad);
-        }
+        };
+        const Scalar floor = std::numeric_limits<Scalar>::epsilon() * std::max(Scalar(1), rhs_red_.head(pad).cwiseAbs().maxCoeff());
+        detail::refine_polish(residual, apply, o.polish_refine_iter, o.polish_refine_max, floor);
+        return sol_red_.head(pad).allFinite();
+    }
 
-        px_x_.head(n_) = sol_red_.head(n_);
-        if(m_ > 0)
-        {
-            px_y_.head(m_).setZero();
-            for(int k = 0; k < nl; ++k)
-                px_y_[active_lower_[static_cast<std::size_t>(k)]] = sol_red_[n_ + k];
-            for(int k = 0; k < nu; ++k)
-                px_y_[active_upper_[static_cast<std::size_t>(k)]] = sol_red_[n_ + nl + k];
-        }
-
-        if(m_ > 0)
-        {
-            // Scratch the A*x product before the box projection; see the note in
-            // seed_iterates on the cwise-chain allocation. Ax_buf_ is overwritten
-            // by the residual_norms call below.
-            Ax_buf_.head(m_).noalias() = A_.topRows(m_) * px_x_.head(n_);
-            mtmp2_.head(m_) = Ax_buf_.head(m_)
-                                  .cwiseMax(l_.head(m_))
-                                  .cwiseMin(u_.head(m_));
-        }
+    bool polish_accepted(const dense_qp_options<Scalar>& o, Scalar cur_rp, Scalar cur_rd, Scalar cur_obj, Scalar y_inf)
+    {
         Scalar rpn = Scalar(0);
         Scalar rdn = Scalar(0);
         Scalar ps = Scalar(0);
@@ -961,8 +961,7 @@ private:
     vector<Scalar> sol_red_;
     vector<Scalar> refine_res_;
     vector<Scalar> refine_corr_;
-    std::vector<int> active_lower_;
-    std::vector<int> active_upper_;
+    detail::polish_active_set<Scalar> polish_set_;
     vector<Scalar, N> px_x_;
     vector<Scalar> px_y_;
 };

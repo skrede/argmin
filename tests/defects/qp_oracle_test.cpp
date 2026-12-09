@@ -105,7 +105,7 @@ TEST_CASE("dense ADMM solves the duplicated-row QP at the shared bound", "[qp]")
     CHECK(std::abs(outcome->x[0] - 2.0) < 1e-6);
 }
 
-TEST_CASE("dense ADMM polish keeps a multiplier off the one-sided row of a duplicated bound", "[known-defect][!shouldfail]")
+TEST_CASE("dense ADMM polish keeps a multiplier off the one-sided row of a duplicated bound", "[qp]")
 {
     const qp_data d = duplicated_row_qp();
     dense_admm_qp_solver<double> solver(1, 2);
@@ -114,7 +114,7 @@ TEST_CASE("dense ADMM polish keeps a multiplier off the one-sided row of a dupli
     CHECK(v.ok);
 }
 
-TEST_CASE("sparse ADMM polish keeps a multiplier off the one-sided row of a duplicated bound", "[known-defect][!shouldfail]")
+TEST_CASE("sparse ADMM polish keeps a multiplier off the one-sided row of a duplicated bound", "[qp]")
 {
     const qp_data d = duplicated_row_qp();
     sparse_admm_qp_solver<double> solver;

@@ -61,6 +61,14 @@ Policies available at HEAD, grouped by problem class:
   `step_and_time_budget_solver` and `stepper`, and
   `step_result::bound_violation`: the largest distance of the iterate outside
   the box. The accessor is NaN for a rejected problem.
+- `sparse_qp_options` and `dense_qp_options` gain three polish options:
+  `polish_max_corrections` (default 10), the number of active-set corrections a
+  polish may make before it is rejected; `polish_refine_max` (default 30), the
+  total number of iterative-refinement passes per reduced solve; and
+  `polish_violation_tol` (default 1e-9, 1e-4 in `float`), the relative violation
+  past which an inactive row joins the active set. A negative or non-finite
+  `polish_violation_tol` is refused with `invalid_options`. Python's
+  `SparseQpOptions` and `DenseQpOptions` expose all three.
 
 ### Changed
 
@@ -629,6 +637,17 @@ Policies available at HEAD, grouped by problem class:
   The augmented Lagrangian, BOBYQA and CMA-ES policies hint the library default
   of 50 instead of 100 and 200. A hinted window acts only when the caller sets a
   stall threshold.
+- The sparse and dense ADMM QP polish corrects its active set to a primal-dual
+  fixed point (Hintermueller, Ito and Kunisch 2002) before it is accepted. A
+  polished point no longer keeps a wrong-signed multiplier, and under a large
+  linear cost the polish no longer drops a weakly active bound, which used to
+  get the polish rejected and return the unpolished iterate. A correction that
+  has not settled within `polish_max_corrections` is rejected, and refinement
+  continues past `polish_refine_iter` passes while the residual is above
+  round-off and falling, up to `polish_refine_max`. In `float`, under a linear
+  cost large next to `float` precision, a settled polish can still be rejected
+  by the acceptance rule's primal-residual comparison, and the unpolished
+  iterate is returned.
 
 ### Notes
 

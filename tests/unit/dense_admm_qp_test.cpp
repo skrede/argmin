@@ -1144,6 +1144,11 @@ TEST_CASE("dense_admm_qp rejects option values outside their domain", "[qp_optio
         for(const double v : {0.0, -1e-6, nan, inf})
             CHECK(rejected(with(&dense_qp_options<>::delta, v)));
     }
+    SECTION("polish violation tolerance")
+    {
+        for(const double v : {-1e-9, nan, inf})
+            CHECK(rejected(with(&dense_qp_options<>::polish_violation_tol, v)));
+    }
     SECTION("adaptive ratio threshold")
     {
         for(const double v : {0.999, 0.0, nan, inf})
@@ -1176,10 +1181,12 @@ TEST_CASE("dense_admm_qp rejects option values outside their domain", "[qp_optio
         unit_threshold.adaptive_rho_tolerance = 1.0;
         dense_qp_options<> absolute_only;
         absolute_only.eps_rel = 0.0;
+        dense_qp_options<> strict_violation;
+        strict_violation.polish_violation_tol = 0.0;
         dense_qp_options<> coerced;
         coerced.check_termination = 0;
         coerced.adaptive_rho_interval = 0;
-        for(const dense_qp_options<>& opts : {dense_qp_options<>{}, unit_threshold, absolute_only, coerced})
+        for(const dense_qp_options<>& opts : {dense_qp_options<>{}, unit_threshold, absolute_only, strict_violation, coerced})
         {
             dense_admm_qp_solver<double> solver(3, 4);
             const auto result = solver.solve(p.P, p.q, p.A, p.l, p.u, opts);
