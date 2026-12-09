@@ -134,14 +134,14 @@ TEST_CASE("the stall history starts over on reset and reset_clear as a fresh sol
         const auto again = used.solve();
         CHECK(again.status == solver_status::converged);
         CHECK(again.iterations == (clear ? 20u : 14u));
-        CHECK(std::get<stall_tolerance_criterion<>>(used.convergence().criteria).window_in_force(used.convergence().criteria_run_.hints()) == 3);
+        CHECK(std::get<stall_tolerance_criterion<>>(used.convergence().criteria).window_in_force(used.convergence().policy_hints()) == 3);
     }
 }
 
 TEST_CASE("library convergence criteria are aggregates that carry no run state", "[convergence][stateless]")
 {
-    static_assert(configuration_only<gradient_tolerance_criterion<>, objective_tolerance_criterion<>, step_tolerance_criterion<>,
-                                     objective_tolerance_rel_criterion<>, step_tolerance_rel_criterion<>, stall_tolerance_criterion<>>);
+    static_assert(
+        configuration_only<gradient_tolerance_criterion<>, objective_tolerance_criterion<>, step_tolerance_criterion<>, objective_tolerance_rel_criterion<>, step_tolerance_rel_criterion<>, stall_tolerance_criterion<>>);
     const gradient_tolerance_criterion<> gradient{.threshold = 1e-4};
     const objective_tolerance_criterion<> objective{.threshold = 1e-9, .stationarity_threshold = 1e-6};
     const stall_tolerance_criterion<> stall{.threshold = 1e-9, .window = 7};

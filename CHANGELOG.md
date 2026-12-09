@@ -154,13 +154,16 @@ Policies available at HEAD, grouped by problem class:
   `stall_tolerance_criterion` keeps no window history and has no `reset()`;
   its `check` takes the window history and the policy's stall hints that its
   `convergence_policy` keeps, so check it through a `convergence_policy`. A
-  bare `stall_tolerance_criterion` used as the whole convergence is no longer
-  supported. The gradient, objective, relative objective, step and relative
-  step criteria take the feasibility tolerance as an optional third argument
-  of `check`, and
-  `convergence_policy::check` takes an optional feasibility tolerance; both
-  gate at the library floor when it is omitted. A user criterion with the
-  two-argument `check` is called and reset as before.
+  bare `stall_tolerance_criterion` used as the whole convergence no longer
+  compiles. The gradient, objective, relative objective, step and relative
+  step criteria take an optional third `check` argument, an
+  `argmin::criteria_bindings` aggregate (in `argmin/solver/criteria_bindings.h`)
+  whose `feasibility_bound` is the feasibility tolerance in force and whose
+  `hints` are the policy's `argmin::stall_hints`, so a caller writes
+  `criterion.check(r, iteration, {.feasibility_bound = 1e-3})`.
+  `convergence_policy::check` takes the feasibility tolerance as an optional
+  scalar third argument. Both gate at the library floor when it is omitted. A
+  user criterion with the two-argument `check` is called and reset as before.
 - A solve whose status certifies its final iterate returns that iterate.
   Before, an earlier iterate with a lower objective inside the feasibility
   tolerance could be returned under the final iterate's status. Exits that make
@@ -605,8 +608,8 @@ Policies available at HEAD, grouped by problem class:
   `track_best_seen_feasible` are `std::optional` (empty when the caller did not
   set them), and `window_in_force(hints)`, `threshold_in_force(hints)` and
   `best_seen_feasible_in_force(hints)`, given the hints the convergence policy
-  holds (`criteria_run_.hints()`), report the value used: the caller's, then
-  the current policy's hint, then the library default
+  holds (`convergence_policy::policy_hints()`), report the value used: the
+  caller's, then the current policy's hint, then the library default
   (`convergence_defaults::stall_window` is 50). The hints apply at construction
   and at every explicit `solve(opts)` and `step_n(budget, opts)` without being
   written into the caller's fields, so a reused options object carries no hint

@@ -40,40 +40,25 @@ void bind_line_search_options(nb::module_& m)
 
 void bind_driver_options(nb::module_& m)
 {
-    nb::class_<driver_options>(m, "SolverOptions",
-                              "Read-only view of the driver configuration shared by every "
-                              "bound nonlinear method: the iteration budget, the feasibility "
-                              "tolerances and the convergence thresholds. Construct one to "
-                              "read the library defaults; pass values as keyword arguments "
-                              "to a solver to change them.")
+    nb::class_<driver_options>(m,
+                               "SolverOptions",
+                               "Read-only view of the driver configuration shared by every "
+                               "bound nonlinear method: the iteration budget, the feasibility "
+                               "tolerances and the convergence thresholds. Construct one to "
+                               "read the library defaults; pass values as keyword arguments "
+                               "to a solver to change them.")
         .def(nb::init<>())
         .def_ro("max_iterations", &driver_options::max_iterations)
         .def_ro("constraint_tolerance", &driver_options::constraint_tolerance)
         .def_ro("feasibility_tolerance", &driver_options::feasibility_tolerance)
         .def_ro("acceptable_stationarity", &driver_options::acceptable_stationarity)
-        .def_prop_ro("gradient_threshold",
-                     [](const driver_options& opts)
-                     { return criterion_of<gradient_tolerance_criterion<>>(opts).threshold; })
-        .def_prop_ro("objective_threshold",
-                     [](const driver_options& opts)
-                     { return criterion_of<objective_tolerance_criterion<>>(opts).threshold; })
-        .def_prop_ro("stationarity_threshold",
-                     [](const driver_options& opts) {
-                         return criterion_of<objective_tolerance_criterion<>>(opts)
-                             .stationarity_threshold;
-                     })
-        .def_prop_ro("step_threshold",
-                     [](const driver_options& opts)
-                     { return criterion_of<step_tolerance_criterion<>>(opts).threshold; })
-        .def_prop_ro("stall_threshold",
-                     [](const driver_options& opts)
-                     { return criterion_of<stall_tolerance_criterion<>>(opts).threshold; })
-        .def_prop_ro("stall_window",
-                     [](const driver_options& opts)
-                     { return criterion_of<stall_tolerance_criterion<>>(opts).window; })
-        .def_prop_ro("stall_window_in_force",
-                     [](const driver_options& opts)
-                     { return criterion_of<stall_tolerance_criterion<>>(opts).window_in_force(opts.convergence.criteria_run_.hints()); })
+        .def_prop_ro("gradient_threshold", [](const driver_options& opts) { return criterion_of<gradient_tolerance_criterion<>>(opts).threshold; })
+        .def_prop_ro("objective_threshold", [](const driver_options& opts) { return criterion_of<objective_tolerance_criterion<>>(opts).threshold; })
+        .def_prop_ro("stationarity_threshold", [](const driver_options& opts) { return criterion_of<objective_tolerance_criterion<>>(opts).stationarity_threshold; })
+        .def_prop_ro("step_threshold", [](const driver_options& opts) { return criterion_of<step_tolerance_criterion<>>(opts).threshold; })
+        .def_prop_ro("stall_threshold", [](const driver_options& opts) { return criterion_of<stall_tolerance_criterion<>>(opts).threshold; })
+        .def_prop_ro("stall_window", [](const driver_options& opts) { return criterion_of<stall_tolerance_criterion<>>(opts).window; })
+        .def_prop_ro("stall_window_in_force", [](const driver_options& opts) { return criterion_of<stall_tolerance_criterion<>>(opts).window_in_force(opts.convergence.policy_hints()); })
         .def("__repr__", &describe_driver_options);
 }
 

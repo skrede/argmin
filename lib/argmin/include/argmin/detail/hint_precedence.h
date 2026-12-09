@@ -1,6 +1,8 @@
 #ifndef HPP_GUARD_ARGMIN_DETAIL_HINT_PRECEDENCE_H
 #define HPP_GUARD_ARGMIN_DETAIL_HINT_PRECEDENCE_H
 
+#include "argmin/solver/criteria_bindings.h"
+
 #include "argmin/options/convergence_defaults.h"
 
 #include <cstdint>
@@ -10,14 +12,6 @@ namespace argmin
 {
 namespace detail
 {
-
-template <typename S>
-struct stall_hints
-{
-    std::optional<S> threshold;
-    std::optional<std::uint16_t> window;
-    std::optional<bool> track_best_seen_feasible;
-};
 
 struct no_policy_hints
 {

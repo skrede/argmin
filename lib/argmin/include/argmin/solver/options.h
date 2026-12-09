@@ -31,6 +31,11 @@ struct solver_options
     using convergence_type = Convergence;
     using scalar_type = typename Convergence::scalar_type;
 
+    static_assert(
+        !requires { typename Convergence::history_type; },
+        "a criterion that keeps a window history, such as stall_tolerance_criterion, cannot be the whole convergence: "
+        "wrap it in a convergence_policy, as in convergence_policy<stall_tolerance_criterion<>>");
+
     std::uint32_t max_iterations{1000};
     std::optional<scalar_type> constraint_tolerance{};
     // Threshold used by step_budget_solver's best-seen feasibility-first

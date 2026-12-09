@@ -2,9 +2,9 @@
 
 #include "argmin/solver/options.h"
 #include "argmin/solver/convergence.h"
+#include "argmin/solver/criteria_bindings.h"
 #include "argmin/solver/step_budget_solver.h"
 
-#include "argmin/detail/criteria_run.h"
 #include "argmin/detail/status_claim.h"
 
 #include "argmin/result/status.h"
@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <limits>
+#include <cstdint>
 #include <optional>
 
 using namespace argmin;
@@ -33,8 +34,21 @@ step_result<double> stationary_at(double violation, bool null_step)
 template <typename Criterion>
 std::optional<solver_status> checked_at(const Criterion& criterion, double violation, bool null_step)
 {
-    return criterion.check(stationary_at(violation, null_step), 2, detail::criteria_bindings<double>{.feasibility_bound = bound});
+    return criterion.check(stationary_at(violation, null_step), 2, {.feasibility_bound = bound});
 }
+
+// A mixed-precision criterion: it judges a float step in double.
+struct double_precision_gate
+{
+    using scalar_type = double;
+
+    std::optional<solver_status> check(const step_result<float>& r, std::uint32_t /*iteration*/, const criteria_bindings<double>& bindings = {}) const
+    {
+        if(static_cast<double>(r.constraint_violation) <= bindings.feasibility_bound)
+            return solver_status::converged;
+        return std::nullopt;
+    }
+};
 
 template <typename Criterion>
 void check_gate(const Criterion& criterion, bool null_step, solver_status claim)
@@ -99,6 +113,23 @@ TEST_CASE("a criterion used as the whole convergence gates at the tolerance in f
     const double acceptable = convergence_defaults<double>::acceptable_stationarity;
     CHECK(detail::resolve_step_status(stationary_at(bound / 2, true), criterion, 2, bound, acceptable) == solver_status::converged);
     CHECK(detail::resolve_step_status(stationary_at(floor_tolerance / 2, true), criterion, 2, floor_tolerance / 10, acceptable) == solver_status::running);
+}
+
+TEST_CASE("a caller checks a criterion at its own feasibility tolerance", "[convergence][feasibility]")
+{
+    const gradient_tolerance_criterion<> crit{};
+    const step_result<double> r = stationary_at(bound / 2, true);
+    const std::uint32_t it = 2;
+    CHECK(crit.check(r, it, {.feasibility_bound = 1e-3}) == solver_status::converged);
+    CHECK(crit.check(r, it, {.feasibility_bound = 1e-4}) == std::nullopt);
+}
+
+TEST_CASE("a criterion of another scalar type than the solve's is bound at the tolerance in force", "[convergence][feasibility]")
+{
+    const step_result<float> between{.gradient_norm = 0.0f, .constraint_violation = 5e-4f, .kkt_residual = 0.0f};
+    const float acceptable = convergence_defaults<float>::acceptable_stationarity;
+    CHECK(detail::resolve_step_status(between, double_precision_gate{}, 2, 1e-3f, acceptable) == solver_status::converged);
+    CHECK(detail::resolve_step_status(between, double_precision_gate{}, 2, 1e-4f, acceptable) == solver_status::running);
 }
 
 TEST_CASE("a small step the feasibility gate blocks counts toward the refused small-step cap", "[convergence][feasibility]")

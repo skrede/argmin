@@ -6,7 +6,7 @@
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
 
-#include "argmin/options/convergence_defaults.h"
+#include "argmin/solver/criteria_bindings.h"
 
 #include <array>
 #include <tuple>
@@ -19,13 +19,6 @@ namespace argmin
 {
 namespace detail
 {
-
-template <typename S>
-struct criteria_bindings
-{
-    S feasibility_bound{convergence_defaults<S>::feasibility_tolerance};
-    stall_hints<S> hints{};
-};
 
 // An empty best_seen_feasible reads as the +infinity no objective has improved on yet.
 template <typename S, std::uint16_t Capacity>
@@ -88,9 +81,7 @@ public:
     void check(const std::tuple<Criteria...>& criteria, const step_result<S>& r, std::uint32_t iteration, S feasibility_bound, std::array<std::optional<solver_status>, sizeof...(Criteria)>& results)
     {
         const criteria_bindings<S> bindings{feasibility_bound, hints_};
-        [&]<std::size_t... I>(std::index_sequence<I...>) {
-            ((results[I] = check_criterion(std::get<I>(criteria), r, iteration, bindings, std::get<I>(histories_))), ...);
-        }(std::index_sequence_for<Criteria...>{});
+        [&]<std::size_t... I>(std::index_sequence<I...>) { ((results[I] = check_criterion(std::get<I>(criteria), r, iteration, bindings, std::get<I>(histories_))), ...); }(std::index_sequence_for<Criteria...>{});
     }
 
 private:

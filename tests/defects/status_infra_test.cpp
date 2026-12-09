@@ -34,7 +34,7 @@ using lm_stepper = stepper<lm_policy<double, 1>, 1, defects::sqrt_residual>;
 
 std::uint16_t window_in_force(const default_convergence<double>& convergence)
 {
-    return std::get<stall_tolerance_criterion<double>>(convergence.criteria).window_in_force(convergence.criteria_run_.hints());
+    return std::get<stall_tolerance_criterion<double>>(convergence.criteria).window_in_force(convergence.policy_hints());
 }
 
 lm_stepper stepped_into_nan(const defects::sqrt_residual& problem)

@@ -7,6 +7,8 @@
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
 
+#include "argmin/solver/criteria_bindings.h"
+
 #include "argmin/options/convergence_defaults.h"
 
 #include <tuple>
@@ -49,7 +51,10 @@ void reset_criteria(const std::tuple<Criteria...>& criteria)
 template <typename Criterion, typename Scalar>
 bool criterion_within_capacity(const Criterion& criterion, const stall_hints<Scalar>& hints)
 {
-    if constexpr(requires { Criterion::capacity; criterion.window_in_force(hints); })
+    if constexpr(requires {
+                     Criterion::capacity;
+                     criterion.window_in_force(hints);
+                 })
         return criterion.window_in_force(hints) <= Criterion::capacity;
     else
         return true;
@@ -59,7 +64,10 @@ bool criterion_within_capacity(const Criterion& criterion, const stall_hints<Sca
 template <typename Convergence>
 bool within_capacity(const Convergence& convergence)
 {
-    if constexpr(requires { convergence.criteria; convergence.criteria_run_; })
+    if constexpr(requires {
+                     convergence.criteria;
+                     convergence.criteria_run_;
+                 })
         return std::apply([&](const auto&... each) { return (criterion_within_capacity(each, convergence.criteria_run_.hints()) && ...); }, convergence.criteria);
     else
         return true;
@@ -78,7 +86,10 @@ template <typename Scalar, typename Convergence>
 std::uint32_t stall_window_of(const Convergence& convergence)
 {
     std::uint32_t window = convergence_defaults<Scalar>::stall_window;
-    if constexpr(requires { convergence.criteria; convergence.criteria_run_; })
+    if constexpr(requires {
+                     convergence.criteria;
+                     convergence.criteria_run_;
+                 })
         std::apply([&](const auto&... each) { (take_window(each, convergence.criteria_run_.hints(), window), ...); }, convergence.criteria);
     return window;
 }
@@ -102,6 +113,13 @@ bool takes_small_step(const Convergence& convergence, const step_result<Scalar>&
         return criterion_small_step(convergence, r, iteration);
 }
 
+// A criterion is bound in its own scalar type, which need not be the step's.
+template <typename Criterion, typename Scalar>
+criteria_bindings<typename Criterion::scalar_type> bindings_for(Scalar feas_tol)
+{
+    return {.feasibility_bound = static_cast<typename Criterion::scalar_type>(feas_tol)};
+}
+
 // A convergence, or a criterion used as the whole convergence, gates its claims at the feasibility tolerance in force
 // the solver passes with the check; a convergence with only the two-argument check is called with that.
 template <typename Convergence, typename Scalar>
@@ -109,8 +127,8 @@ std::optional<solver_status> check_at(const Convergence& convergence, const step
 {
     if constexpr(requires { convergence.check(r, iteration, feas_tol); })
         return convergence.check(r, iteration, feas_tol);
-    else if constexpr(requires { convergence.check(r, iteration, criteria_bindings<Scalar>{.feasibility_bound = feas_tol}); })
-        return convergence.check(r, iteration, criteria_bindings<Scalar>{.feasibility_bound = feas_tol});
+    else if constexpr(requires { convergence.check(r, iteration, bindings_for<Convergence>(feas_tol)); })
+        return convergence.check(r, iteration, bindings_for<Convergence>(feas_tol));
     else
         return convergence.check(r, iteration);
 }

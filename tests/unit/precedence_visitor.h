@@ -38,19 +38,19 @@ stall_tolerance_criterion<double>& stall_of(Convergence& convergence)
 template <typename Convergence>
 std::uint16_t stall_window_in_force(const Convergence& convergence)
 {
-    return stall_of(convergence).window_in_force(convergence.criteria_run_.hints());
+    return stall_of(convergence).window_in_force(convergence.policy_hints());
 }
 
 template <typename Convergence>
 std::optional<double> stall_threshold_in_force(const Convergence& convergence)
 {
-    return stall_of(convergence).threshold_in_force(convergence.criteria_run_.hints());
+    return stall_of(convergence).threshold_in_force(convergence.policy_hints());
 }
 
 template <typename Convergence>
 bool best_seen_in_force(const Convergence& convergence)
 {
-    return stall_of(convergence).best_seen_feasible_in_force(convergence.criteria_run_.hints());
+    return stall_of(convergence).best_seen_feasible_in_force(convergence.policy_hints());
 }
 
 template <typename Policy>
