@@ -782,17 +782,14 @@ private:
         }
     }
 
-    // Delta-regularized reduced-KKT polish (Stellato et al. 2020, Section 5.3)
-    // on the active set read from the unscaled dual signs and corrected to a
-    // primal-dual fixed point. A factorization failure, a non-finite solve or a
-    // correction that does not settle within polish_max_corrections is a
-    // rejection of the polish, not an error.
-    //
-    // Two departures from the reference implementation's accept rule answer one observed failure: a multiplier
-    // that is pure round-off (|y_i| ~ 1e-17 against a dual norm of order one) has an arbitrary sign and pins its
-    // row to a bound it is nowhere near, yet the resulting point improves BOTH residuals, so a residual-only test
-    // returned a grossly suboptimal answer labeled solved. So a multiplier must clear a relative threshold before
-    // it is read as a bound assignment, and the polished pair must not worsen the objective.
+    // Delta-regularized reduced-KKT polish (Stellato et al. 2020, Section 5.3) on the active set read from the unscaled
+    // dual signs and corrected to a primal-dual fixed point. A factorization failure, a non-finite solve or a
+    // correction that does not settle within polish_max_corrections is a rejection of the polish, not an error.
+    // Two departures from the reference implementation's accept rule answer one observed failure: a multiplier that is
+    // pure round-off (|y_i| ~ 1e-17 against a dual norm of order one) has an arbitrary sign and pins its row to a bound
+    // it is nowhere near, yet the resulting point improves BOTH residuals, so a residual-only test returned a grossly
+    // suboptimal answer labeled solved. So a multiplier must clear a relative threshold before it is read as a bound
+    // assignment, and the polished pair must not worsen the objective.
     bool try_polish(const sparse_qp_options<Scalar>& o, Scalar cur_rp, Scalar cur_rd, Scalar cur_obj)
     {
         const Scalar y_inf = m_ > 0 ? y_unscaled_.cwiseAbs().maxCoeff() : Scalar(0);

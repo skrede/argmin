@@ -4,7 +4,6 @@
 // The active set of the reduced-KKT polish. It is first read from the ADMM multipliers, then corrected by the
 // primal-dual active-set strategy: after each reduced solve a row whose multiplier has the wrong sign leaves the
 // set and an inactive row the solution violates joins it, until the set is a fixed point.
-//
 // Reference: M. Hintermueller, K. Ito, K. Kunisch, "The primal-dual active set strategy as a semismooth Newton
 //            method", SIAM J. Optim. 13(3):865-888, 2002.
 
@@ -90,7 +89,9 @@ public:
     }
 
     const std::vector<std::int32_t>& lower() const { return m_lower; }
+
     const std::vector<std::int32_t>& upper() const { return m_upper; }
+
     std::int32_t size() const { return static_cast<std::int32_t>(m_lower.size() + m_upper.size()); }
 
 private:

@@ -760,21 +760,17 @@ private:
         }
     }
 
-    // Delta-regularized reduced-KKT polish (Stellato et al. 2020, Section 5.3)
-    // on the active set read from the unscaled dual signs and corrected to a
-    // primal-dual fixed point. The reduced system is assembled into the leading
-    // block of a constant (n + m_cap) padded shape with an identity trailing
-    // block, so PartialPivLU always factors the same size (no reallocation).
-    // Contingency: partial pivoting CAN select a pivot from the identity
-    // trailing block; a padded-vs-unpadded equivalence test guards this, and if
-    // it ever fails the fallback is a fixed shape at exactly (n + m) with every
-    // row present and the inactive rows delta-slacked.
-    //
-    // Two departures from the reference implementation's accept rule answer one observed failure: a multiplier
-    // that is pure round-off (|y_i| ~ 1e-17 against a dual norm of order one) has an arbitrary sign and pins its
-    // row to a bound it is nowhere near, yet the resulting point improves BOTH residuals, so a residual-only test
-    // returned a grossly suboptimal answer labeled solved. So a multiplier must clear a relative threshold before
-    // it is read as a bound assignment, and the polished pair must not worsen the objective.
+    // Delta-regularized reduced-KKT polish (Stellato et al. 2020, Section 5.3) on the active set read from the unscaled
+    // dual signs and corrected to a primal-dual fixed point. The reduced system is assembled into the leading block of
+    // a constant (n + m_cap) padded shape with an identity trailing block, so PartialPivLU always factors the same size
+    // (no reallocation). Contingency: partial pivoting CAN select a pivot from the identity trailing block; a
+    // padded-vs-unpadded equivalence test guards this, and if it ever fails the fallback is a fixed shape at exactly
+    // (n + m) with every row present and the inactive rows delta-slacked.
+    // Two departures from the reference implementation's accept rule answer one observed failure: a multiplier that is
+    // pure round-off (|y_i| ~ 1e-17 against a dual norm of order one) has an arbitrary sign and pins its row to a bound
+    // it is nowhere near, yet the resulting point improves BOTH residuals, so a residual-only test returned a grossly
+    // suboptimal answer labeled solved. So a multiplier must clear a relative threshold before it is read as a bound
+    // assignment, and the polished pair must not worsen the objective.
     bool try_polish(const dense_qp_options<Scalar>& o, Scalar cur_rp, Scalar cur_rd, Scalar cur_obj)
     {
         const Scalar y_inf = m_ > 0 ? y_unscaled_.head(m_).cwiseAbs().maxCoeff() : Scalar(0);
