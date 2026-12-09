@@ -48,7 +48,7 @@ AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 IndentCaseLabels: false
 NamespaceIndentation: None
-FixNamespaceComments: true
+FixNamespaceComments: false
 MaxEmptyLinesToKeep: 2
 EmptyLineBeforeAccessModifier: Always
 SeparateDefinitionBlocks: Leave
