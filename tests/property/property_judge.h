@@ -64,9 +64,9 @@ void judge_solve(const Policy& policy, const Problem& problem, const solver_opti
 }
 
 template <typename Generator, typename Policy>
-void check_judged(const std::string& description, const Generator& generator, const Policy& policy, const solver_options<>& options, oracle::claim cap = oracle::claim::optimality)
+void check_judged(const std::string& description, const Generator& generator, const Policy& policy, const solver_options<>& options, oracle::claim cap = oracle::claim::optimality, std::int32_t debug_share = 1)
 {
-    check(description, [&] { judge_solve(policy, *generator, options, cap); });
+    check(description, [&] { judge_solve(policy, *generator, options, cap); }, debug_share);
 }
 
 }

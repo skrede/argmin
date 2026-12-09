@@ -44,11 +44,11 @@ TEST_CASE("a second solve on one options object equals the first for the moving-
 TEST_CASE("a second solve on one options object equals the first for the stochastic solvers and the restarting decorator", "[property]")
 {
     const solver_options<> options = short_stochastic_options();
-    check_second_solve("cmaes_repair_l2_penalty", bound_quadratic(), seeded(alternative::cmaes::repair_l2_penalty_policy<>{}), options);
-    check_second_solve("cmaes_pwq_reparameterization", bound_quadratic(), seeded(alternative::cmaes::pwq_reparameterization_policy<>{}), options);
-    check_second_solve("cmaes_no_repair_adaptive_penalty", bound_quadratic(), seeded(alternative::cmaes::no_repair_adaptive_penalty_policy<>{}), options);
-    check_second_solve("restarting_cmaes", bound_quadratic(), restarting_cmaes_that_restarts(), options);
-    check_second_solve("isres_nlopt_faithful", inequality_quadratic(), seeded(alternative::isres::nlopt_faithful_policy<>{}), options);
-    check_second_solve("isres_original_argmin", inequality_quadratic(), seeded(alternative::isres::original_argmin_policy<>{}), options);
-    check_second_solve("isres_runarsson_yao_paper", inequality_quadratic(), seeded(alternative::isres::runarsson_yao_paper_policy<>{}), options);
+    check_second_solve("cmaes_repair_l2_penalty", bound_quadratic(), seeded(alternative::cmaes::repair_l2_penalty_policy<>{}), options, stochastic_debug_share);
+    check_second_solve("cmaes_pwq_reparameterization", bound_quadratic(), seeded(alternative::cmaes::pwq_reparameterization_policy<>{}), options, stochastic_debug_share);
+    check_second_solve("cmaes_no_repair_adaptive_penalty", bound_quadratic(), seeded(alternative::cmaes::no_repair_adaptive_penalty_policy<>{}), options, stochastic_debug_share);
+    check_second_solve("restarting_cmaes", bound_quadratic(), restarting_cmaes_that_restarts(), options, stochastic_debug_share);
+    check_second_solve("isres_nlopt_faithful", inequality_quadratic(), seeded(alternative::isres::nlopt_faithful_policy<>{}), options, stochastic_debug_share);
+    check_second_solve("isres_original_argmin", inequality_quadratic(), seeded(alternative::isres::original_argmin_policy<>{}), options, stochastic_debug_share);
+    check_second_solve("isres_runarsson_yao_paper", inequality_quadratic(), seeded(alternative::isres::runarsson_yao_paper_policy<>{}), options, stochastic_debug_share);
 }

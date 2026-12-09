@@ -67,14 +67,14 @@ void check_reset_equals_fresh(const Policy& policy, const Problem& problem, cons
 }
 
 template <typename Generator, typename Policy>
-void check_reset(const std::string& key, const Generator& generator, const Policy& policy, const solver_options<>& options, reset_kind kind = reset_kind::clearing)
+void check_reset(const std::string& key, const Generator& generator, const Policy& policy, const solver_options<>& options, reset_kind kind = reset_kind::clearing, std::int32_t debug_share = 1)
 {
     const std::string description = key + (kind == reset_kind::clearing ? " reset_clear equals fresh" : " reset equals fresh");
-    check(description, [&] { check_reset_equals_fresh(policy, *generator, options, kind); });
+    check(description, [&] { check_reset_equals_fresh(policy, *generator, options, kind); }, debug_share);
 }
 
 template <typename Generator, typename Policy>
-void check_second_solve(const std::string& key, const Generator& generator, const Policy& policy, const solver_options<>& base)
+void check_second_solve(const std::string& key, const Generator& generator, const Policy& policy, const solver_options<>& base, std::int32_t debug_share = 1)
 {
     check(key + " second solve on one options object equals the first",
           [&]
@@ -85,7 +85,8 @@ void check_second_solve(const std::string& key, const Generator& generator, cons
               const solve_result<double> first_result = first.solve(options);
               step_budget_solver second{policy, problem, problem.initial_point(), options};
               RC_ASSERT(same_bits(first_result, second.solve(options)));
-          });
+          },
+          debug_share);
 }
 
 template <typename Policy, typename Problem>

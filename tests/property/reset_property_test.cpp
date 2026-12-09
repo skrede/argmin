@@ -47,13 +47,13 @@ TEST_CASE("reset_clear equals a fresh solve for the moving-asymptote solvers", "
 TEST_CASE("reset_clear equals a fresh solve for the stochastic solvers and the restarting decorator", "[property]")
 {
     const solver_options<> options = short_stochastic_options();
-    check_reset("cmaes_repair_l2_penalty", bound_quadratic(), seeded(alternative::cmaes::repair_l2_penalty_policy<>{}), options);
-    check_reset("cmaes_pwq_reparameterization", bound_quadratic(), seeded(alternative::cmaes::pwq_reparameterization_policy<>{}), options);
-    check_reset("cmaes_no_repair_adaptive_penalty", bound_quadratic(), seeded(alternative::cmaes::no_repair_adaptive_penalty_policy<>{}), options);
-    check_reset("restarting_cmaes", bound_quadratic(), restarting_cmaes_that_restarts(), options);
-    check_reset("isres_nlopt_faithful", inequality_quadratic(), seeded(alternative::isres::nlopt_faithful_policy<>{}), options);
-    check_reset("isres_original_argmin", inequality_quadratic(), seeded(alternative::isres::original_argmin_policy<>{}), options);
-    check_reset("isres_runarsson_yao_paper", inequality_quadratic(), seeded(alternative::isres::runarsson_yao_paper_policy<>{}), options);
+    check_reset("cmaes_repair_l2_penalty", bound_quadratic(), seeded(alternative::cmaes::repair_l2_penalty_policy<>{}), options, reset_kind::clearing, stochastic_debug_share);
+    check_reset("cmaes_pwq_reparameterization", bound_quadratic(), seeded(alternative::cmaes::pwq_reparameterization_policy<>{}), options, reset_kind::clearing, stochastic_debug_share);
+    check_reset("cmaes_no_repair_adaptive_penalty", bound_quadratic(), seeded(alternative::cmaes::no_repair_adaptive_penalty_policy<>{}), options, reset_kind::clearing, stochastic_debug_share);
+    check_reset("restarting_cmaes", bound_quadratic(), restarting_cmaes_that_restarts(), options, reset_kind::clearing, stochastic_debug_share);
+    check_reset("isres_nlopt_faithful", inequality_quadratic(), seeded(alternative::isres::nlopt_faithful_policy<>{}), options, reset_kind::clearing, stochastic_debug_share);
+    check_reset("isres_original_argmin", inequality_quadratic(), seeded(alternative::isres::original_argmin_policy<>{}), options, reset_kind::clearing, stochastic_debug_share);
+    check_reset("isres_runarsson_yao_paper", inequality_quadratic(), seeded(alternative::isres::runarsson_yao_paper_policy<>{}), options, reset_kind::clearing, stochastic_debug_share);
 }
 
 TEST_CASE("reset and reset_clear equal a fresh solve for the least-squares and derivative-free solvers", "[property]")

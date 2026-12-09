@@ -38,7 +38,7 @@ void check_cmaes(const std::string& key, const Policy& policy, oracle::claim bou
 template <typename Policy>
 void check_isres(const std::string& key, const Policy& policy, oracle::claim cap)
 {
-    property::check_judged(key + " bound", property::rowless_bound_quadratic(), cases::seeded(policy, cases::stochastic_seed), cases::stochastic_options(), cap);
+    property::check_judged(key + " bound", property::rowless_bound_quadratic(), cases::seeded(policy, cases::stochastic_seed), cases::stochastic_options(), cap, property::stochastic_debug_share);
 }
 
 // Excluded claims on generated boxes: the converged and ftol_reached statuses of these variants come from the
