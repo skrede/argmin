@@ -54,12 +54,13 @@ result_type solve_gated(const Problem& problem, std::string_view method,
                         std::optional<double> objective_threshold,
                         std::optional<double> step_threshold,
                         std::optional<double> stall_threshold, std::optional<int> stall_window,
-                        std::optional<double> acceptable_stationarity)
+                        std::optional<double> acceptable_stationarity,
+                        std::optional<stationarity_scaling_mode> stationarity_scaling)
 {
     const solver_options<> opts =
         configure({max_iterations, feasibility_tolerance, constraint_tolerance,
                    gradient_threshold, objective_threshold, step_threshold, stall_threshold,
-                   stall_window, acceptable_stationarity});
+                   stall_window, acceptable_stationarity, stationarity_scaling});
     return dispatch(problem, method, start_point(problem, x0), opts);
 }
 
@@ -74,7 +75,8 @@ void def_solve_native(nb::module_& gated, const char* doc)
               nb::arg("objective_threshold") = nb::none(),
               nb::arg("step_threshold") = nb::none(), nb::arg("stall_threshold") = nb::none(),
               nb::arg("stall_window") = nb::none(),
-              nb::arg("acceptable_stationarity") = nb::none(), doc);
+              nb::arg("acceptable_stationarity") = nb::none(),
+              nb::arg("stationarity_scaling") = nb::none(), doc);
 }
 
 }

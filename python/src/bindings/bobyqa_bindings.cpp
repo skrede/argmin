@@ -110,7 +110,8 @@ void bind_bobyqa_solver(nb::module_& m)
            std::optional<double> gradient_threshold,
            std::optional<double> objective_threshold, std::optional<double> step_threshold,
            std::optional<double> stall_threshold, std::optional<int> stall_window,
-           std::optional<double> acceptable_stationarity)
+           std::optional<double> acceptable_stationarity,
+           std::optional<stationarity_scaling_mode> stationarity_scaling)
         {
             check_positive_dimension(static_cast<int>(x0.size()), "x0");
             check_all_finite(x0, "x0");
@@ -119,7 +120,7 @@ void bind_bobyqa_solver(nb::module_& m)
             const solver_options<> opts =
                 configure({max_iterations, feasibility_tolerance, constraint_tolerance,
                            gradient_threshold, objective_threshold, step_threshold,
-                           stall_threshold, stall_window, acceptable_stationarity});
+                           stall_threshold, stall_window, acceptable_stationarity, stationarity_scaling});
 
             bobyqa_options policy_opts;
             if(initial_trust_radius)
@@ -152,6 +153,7 @@ void bind_bobyqa_solver(nb::module_& m)
         nb::arg("step_threshold") = nb::none(), nb::arg("stall_threshold") = nb::none(),
         nb::arg("stall_window") = nb::none(),
         nb::arg("acceptable_stationarity") = nb::none(),
+        nb::arg("stationarity_scaling") = nb::none(),
         "Powell's bound-constrained trust-region method over a quadratic interpolation "
         "model, requiring objective values only (Powell 2009, DAMTP 2009/NA06).");
     def_solver_methods(cls, "BobyqaSolver");

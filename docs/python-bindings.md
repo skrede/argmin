@@ -153,6 +153,16 @@ consecutive small-step stops have been refused as the stall window in force
 where it ends `SolverStatus.objective_stalled`. `CobylaSolver` and `BobyqaSolver`
 end on their own final trust radius and are exempt.
 
+The `stationarity_scaling` keyword takes a `StationarityScalingMode`:
+`initial_gradient` measures the first-order tests on the start point's gradient
+scale, and `absolute` against the tolerances as given (the current default).
+`SolverOptions.stationarity_scaling` reports the mode in force, and
+`SolveResult.stationarity_scale` the scale a solve was judged on, which is
+always 1 for `CobylaSolver`, `BobyqaSolver` and `CmaesSolver`. Every nonlinear
+solver and every `solve_native()` entry point takes the keyword. The scale, what
+it multiplies and its sources are defined under "Reading the result" in
+`docs/getting-started.md`.
+
 **Compiled test problems.** `Rosenbrock` and `ConstrainedTestProblem` are the
 same problems compiled into the extension, each with a `solve_native()` entry
 point that runs a solve with no interpreter callback in the loop. They exist so

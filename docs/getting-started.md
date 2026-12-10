@@ -160,6 +160,32 @@ The full concept definitions are in
   evaluated one.
 - `result.constraint_violation` -- the infinity-norm of the constraint residual
   at `result.x`; bounds are not constraint rows and are not included.
+- `result.stationarity_scale` -- the scale the first-order tests were measured
+  on: 1 unless the solve opted into the start-gradient scale below.
+
+The first-order tests can be measured on the problem's own gradient scale. With
+`solver_options::stationarity_scaling` set to
+`stationarity_scaling_mode::initial_gradient`, the gradient threshold, the
+stationarity threshold of the objective tests and `acceptable_stationarity` are
+each multiplied by `max(1, ||grad f(x0)||_inf)`, the largest magnitude of the
+objective gradient at the start point, capped at
+`convergence_defaults<Scalar>::stationarity_scale_cap`. The cap is argmin's own
+bound; it keeps a very steep start from loosening the tests without limit. The
+scale is fixed for a solve, and `reset` and `reset_clear` recompute it at their
+new start; least-squares methods take it from `J^T r` at the start. It
+multiplies only the first-order part of the KKT residual (stationarity, dual
+feasibility and complementarity): primal feasibility stays on the unscaled
+`constraint_tolerance`, or `feasibility_tolerance` when that is unset.
+Derivative-free methods (COBYLA, BOBYQA, CMA-ES and ISRES) evaluate no gradient
+and always use a scale of 1. `result.gradient_norm` and a step's `kkt_residual`
+are reported unscaled; `result.stationarity_scale` is the scale in force, so the
+test can be repeated from the reported values. The scaled test has the shape of
+Knitro's scaled optimality test (Knitro user guide, "Termination criteria"),
+which evaluates that gradient at the current iterate; argmin fixes it at the
+start point, as Ipopt's default gradient-based NLP scaling computes its factors
+at the starting point (Ipopt options reference, `nlp_scaling_method`).
+`stationarity_scaling_mode::absolute` measures the tests against the tolerances
+as given, and is the current default.
 
 For a constrained solve, the driver also exposes
 `solver.constraint_violation()` (the infinity-norm of the constraint

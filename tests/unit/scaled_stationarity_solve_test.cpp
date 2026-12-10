@@ -19,12 +19,15 @@
 #include "argmin/solver/byrd_lbfgsb_policy.h"
 #include "argmin/solver/kraft_slsqp_policy.h"
 #include "argmin/solver/step_budget_solver.h"
+#include "argmin/solver/time_budget_solver.h"
 #include "argmin/solver/filter_slsqp_policy.h"
+#include "argmin/solver/time_budget_options.h"
 #include "argmin/solver/filter_nw_sqp_policy.h"
 #include "argmin/solver/filter_trsqp_policy.h"
 #include "argmin/solver/projected_gn_policy.h"
 #include "argmin/solver/ccsa_quadratic_policy.h"
 #include "argmin/solver/augmented_lagrangian_policy.h"
+#include "argmin/solver/step_and_time_budget_solver.h"
 
 #include "argmin/detail/halton.h"
 #include "argmin/detail/stationarity_scale.h"
@@ -47,6 +50,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <chrono>
 #include <limits>
 #include <vector>
 #include <cstdint>
@@ -70,6 +74,14 @@ solver_options<> with_mode(stationarity_scaling_mode mode)
 
 const solver_options<> scaled = with_mode(stationarity_scaling_mode::initial_gradient);
 const solver_options<> absolute = with_mode(stationarity_scaling_mode::absolute);
+
+time_budget_options<> timed_scaled()
+{
+    time_budget_options<> opts;
+    opts.core = scaled;
+    opts.max_time = std::chrono::hours(1);
+    return opts;
+}
 
 double expected_scale(double start_gradient_inf)
 {
@@ -356,6 +368,24 @@ TEST_CASE("the default options solve exactly as the explicit absolute mode", "[s
     check_same_solve(d, a);
     CHECK(d.function_evaluations == a.function_evaluations);
     CHECK(d.stationarity_scale == 1.0);
+}
+
+TEST_CASE("the time-budget driver reports the start gradient's scale", "[scaled_stationarity]")
+{
+    const rosenbrock<double, 2> problem;
+    const Eigen::Vector2d x0 = problem.initial_point();
+    time_budget_solver solver{lbfgsb2{}, problem, x0, timed_scaled()};
+    CHECK(solver.stationarity_scale() == gradient_scale(problem, x0));
+    CHECK(solver.solve().stationarity_scale == solver.stationarity_scale());
+}
+
+TEST_CASE("the step-and-time-budget driver reports the start gradient's scale", "[scaled_stationarity]")
+{
+    const rosenbrock<double, 2> problem;
+    const Eigen::Vector2d x0 = problem.initial_point();
+    step_and_time_budget_solver solver{lbfgsb2{}, problem, x0, timed_scaled()};
+    CHECK(solver.stationarity_scale() == gradient_scale(problem, x0));
+    CHECK(solver.solve().stationarity_scale == solver.stationarity_scale());
 }
 
 TEST_CASE("a least-squares solve is judged on the scale of J^T r at the start", "[scaled_stationarity]")

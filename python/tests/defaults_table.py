@@ -83,11 +83,6 @@ TABLE = {
                     "a template parameter with no literal of its own; its criteria "
                     "are swept below as separate sources",
                 ),
-                (
-                    "stationarity_scaling",
-                    "not on the bound surface: the Python driver options do not "
-                    "expose the scaling mode",
-                ),
             ),
         ),
         Source(

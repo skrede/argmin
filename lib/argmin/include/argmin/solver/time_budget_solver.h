@@ -45,7 +45,6 @@ namespace argmin
 // Every ctor and both reset entry points take x0 as a deduced
 // Eigen::MatrixBase<Derived> so a fixed-N caller vector binds without a heap
 // materialization.
-//
 // Reference: K&W Section 4.4 (convergence criteria), N&W Section 3.1.
 
 template <typename Policy, int N = dynamic_dimension, typename Problem = void,
@@ -182,6 +181,7 @@ public:
     scalar_type constraint_violation() const { return core_.constraint_violation(); }
 
     scalar_type bound_violation() const { return core_.bound_violation(); }
+    scalar_type stationarity_scale() const { return core_.stationarity_scale(); }
     void abort() { core_.abort(); }
 
     template <typename Derived>

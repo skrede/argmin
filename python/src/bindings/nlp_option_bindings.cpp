@@ -38,13 +38,25 @@ void bind_line_search_options(nb::module_& m)
         .def("__repr__", &describe_line_search);
 }
 
+void bind_stationarity_scaling(nb::module_& m)
+{
+    nb::enum_<stationarity_scaling_mode>(m, "StationarityScalingMode",
+                                         "Which scale the first-order stopping tests measure the "
+                                         "stationarity residual against.")
+        .value("initial_gradient", stationarity_scaling_mode::initial_gradient,
+               "The tolerance is multiplied by the largest magnitude of the objective gradient at "
+               "the starting point, floored at one and capped.")
+        .value("absolute", stationarity_scaling_mode::absolute,
+               "The tolerance is compared against the residual as it is.");
+}
+
 void bind_driver_options(nb::module_& m)
 {
     nb::class_<driver_options>(m,
                                "SolverOptions",
                                "Read-only view of the driver configuration shared by every "
                                "bound nonlinear method: the iteration budget, the feasibility "
-                               "tolerances and the convergence thresholds. Construct one to "
+                               "tolerances, the convergence thresholds and the stationarity scaling. Construct one to "
                                "read the library defaults; pass values as keyword arguments "
                                "to a solver to change them.")
         .def(nb::init<>())
@@ -52,6 +64,7 @@ void bind_driver_options(nb::module_& m)
         .def_ro("constraint_tolerance", &driver_options::constraint_tolerance)
         .def_ro("feasibility_tolerance", &driver_options::feasibility_tolerance)
         .def_ro("acceptable_stationarity", &driver_options::acceptable_stationarity)
+        .def_ro("stationarity_scaling", &driver_options::stationarity_scaling)
         .def_prop_ro("gradient_threshold", [](const driver_options& opts) { return criterion_of<gradient_tolerance_criterion<>>(opts).threshold; })
         .def_prop_ro("objective_threshold", [](const driver_options& opts) { return criterion_of<objective_tolerance_criterion<>>(opts).threshold; })
         .def_prop_ro("stationarity_threshold", [](const driver_options& opts) { return criterion_of<objective_tolerance_criterion<>>(opts).stationarity_threshold; })
@@ -83,6 +96,7 @@ void bind_qp_subproblem_options(nb::module_& m)
 void register_nlp_options(nb::module_& m)
 {
     bind_line_search_options(m);
+    bind_stationarity_scaling(m);
     bind_driver_options(m);
     bind_qp_subproblem_options(m);
 }

@@ -35,6 +35,7 @@ struct driver_keywords
     std::optional<double> stall_threshold{};
     std::optional<int> stall_window{};
     std::optional<double> acceptable_stationarity{};
+    std::optional<stationarity_scaling_mode> stationarity_scaling{};
 };
 
 // A bare cast would wrap an out-of-range Python integer into a different,
@@ -94,6 +95,8 @@ inline solver_options<> configure(const driver_keywords& keywords)
         check_non_negative(*keywords.acceptable_stationarity, "acceptable_stationarity");
         opts.acceptable_stationarity = *keywords.acceptable_stationarity;
     }
+    if(keywords.stationarity_scaling)
+        opts.stationarity_scaling = *keywords.stationarity_scaling;
     return opts;
 }
 

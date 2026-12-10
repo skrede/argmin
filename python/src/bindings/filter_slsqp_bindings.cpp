@@ -119,7 +119,8 @@ void construct_filter_slsqp(filter_wrapper* self, nb::object objective, const ve
                             std::optional<double> objective_threshold,
                             std::optional<double> step_threshold,
                             std::optional<double> stall_threshold, std::optional<int> stall_window,
-                            std::optional<double> acceptable_stationarity)
+                            std::optional<double> acceptable_stationarity,
+                            std::optional<stationarity_scaling_mode> stationarity_scaling)
 {
     constrained_callables calls{std::move(objective),    std::move(gradient),
                                 std::move(constraints),  std::move(constraint_jacobian),
@@ -128,7 +129,7 @@ void construct_filter_slsqp(filter_wrapper* self, nb::object objective, const ve
     const driver_options opts =
         configure({max_iterations, feasibility_tolerance, constraint_tolerance, gradient_threshold,
                    objective_threshold, step_threshold, stall_threshold, stall_window,
-                   acceptable_stationarity});
+                   acceptable_stationarity, stationarity_scaling});
     const filter_options policy_opts = filter_policy_options(policy_stall_window);
     auto adapter = make_constrained_problem(
         x0, constrained_callback_set(std::move(calls), num_equality, num_inequality));
@@ -151,6 +152,7 @@ void bind_filter_solver(nb::module_& m)
             nb::arg("objective_threshold") = nb::none(), nb::arg("step_threshold") = nb::none(),
             nb::arg("stall_threshold") = nb::none(), nb::arg("stall_window") = nb::none(),
             nb::arg("acceptable_stationarity") = nb::none(),
+            nb::arg("stationarity_scaling") = nb::none(),
             filter_solver_doc);
     def_solver_methods(cls, "FilterSlsqpSolver");
 }

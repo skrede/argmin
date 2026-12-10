@@ -55,6 +55,7 @@ CPP_TYPE = {
     "SolverStatus": "solver_status",
     "SparseAdmmQpSolver": "sparse_admm_qp_solver",
     "SparseQpOptions": "sparse_qp_options",
+    "StationarityScalingMode": "stationarity_scaling_mode",
     "TrSqpOptions": "tr_sqp_policy::options_type",
     "TrSqpSolver": "tr_sqp_policy",
     "TrustRegionOptions": "trust_region_options",

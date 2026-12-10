@@ -115,6 +115,12 @@ POLICY_ENUMS = {
         "FilterSlsqpOptions",
         "restoration",
     ),
+    "StationarityScalingMode": (
+        "options/stationarity_scaling.h",
+        "stationarity_scaling_mode",
+        "SolverOptions",
+        "stationarity_scaling",
+    ),
 }
 
 

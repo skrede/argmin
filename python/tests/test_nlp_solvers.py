@@ -8,14 +8,18 @@ import numpy as np
 import pytest
 
 import argmin
+import argmin.experimental as experimental
 
 from nlp_factories import (
     BOUNDED,
     CONSTRAINED,
     FACTORIES,
+    X0,
+    make_bobyqa,
     make_cmaes,
     make_lbfgsb,
     rosenbrock,
+    rosenbrock_gradient,
     unit_disk,
 )
 
@@ -104,6 +108,78 @@ def test_the_acceptable_stationarity_keyword_decides_a_small_step_claim():
 def test_a_default_solve_reports_the_stationarity_scale_in_force(method):
     assert FACTORIES[method]().solve().stationarity_scale == 1.0
     assert argmin.SolveResult(stationarity_scale=3.0).stationarity_scale == 3.0
+
+
+def start_scale(gradient):
+    cap = 1.0 / np.sqrt(np.finfo(float).eps)
+    return max(1.0, min(cap, float(np.max(np.abs(gradient)))))
+
+
+SCALING_MODES = pytest.mark.parametrize(
+    "mode", sorted(argmin.StationarityScalingMode.__members__.values(), key=lambda mode: mode.name)
+)
+INITIAL_GRADIENT = argmin.StationarityScalingMode.initial_gradient
+
+
+def test_an_opted_in_solve_reports_the_start_gradient_scale():
+    scaled = make_lbfgsb(stationarity_scaling=INITIAL_GRADIENT).solve()
+    assert scaled.stationarity_scale == start_scale(rosenbrock_gradient(X0))
+    assert scaled.stationarity_scale > 1.0
+    unset = make_lbfgsb()
+    assert unset.solve().stationarity_scale == 1.0
+    assert unset.options().stationarity_scaling == argmin.SolverOptions().stationarity_scaling
+
+
+def test_the_stationarity_scaling_keyword_refuses_a_value_outside_the_enumeration():
+    with pytest.raises(TypeError):
+        make_lbfgsb(stationarity_scaling="initial_gradient")
+
+
+@ALL_METHODS
+@SCALING_MODES
+def test_the_stationarity_scaling_keyword_is_the_mode_in_force(method, mode):
+    assert FACTORIES[method](stationarity_scaling=mode).options().stationarity_scaling == mode
+    assert (
+        FACTORIES[method]().options().stationarity_scaling
+        == argmin.SolverOptions().stationarity_scaling
+    )
+
+
+def test_a_derivative_free_solve_is_judged_on_scale_one():
+    assert make_bobyqa(stationarity_scaling=INITIAL_GRADIENT).solve().stationarity_scale == 1.0
+
+
+def native_rosenbrock_scale():
+    problem = argmin.Rosenbrock(2)
+    return start_scale(problem.gradient(problem.initial_point()))
+
+
+def native_constrained_scale():
+    x0 = argmin.ConstrainedTestProblem().initial_point()
+    return start_scale([2.0 * (x0[0] - 1.0), 0.0])
+
+
+NATIVE = {
+    "rosenbrock": (
+        lambda **kw: argmin.Rosenbrock(2).solve_native("lbfgsb", **kw),
+        native_rosenbrock_scale,
+    ),
+    "constrained": (
+        lambda **kw: argmin.ConstrainedTestProblem().solve_native("kraft_slsqp", **kw),
+        native_constrained_scale,
+    ),
+    "experimental": (
+        lambda **kw: experimental.solve_native(argmin.Rosenbrock(2), "bobyqa", **kw),
+        lambda: 1.0,
+    ),
+}
+
+
+@pytest.mark.parametrize("entry", sorted(NATIVE))
+def test_the_native_entry_points_take_the_stationarity_scaling_keyword(entry):
+    solve, expected = NATIVE[entry]
+    assert solve(stationarity_scaling=INITIAL_GRADIENT).stationarity_scale == expected()
+    assert solve().stationarity_scale == 1.0
 
 
 # Every policy bound here carries its own stall window. It is a hint: the

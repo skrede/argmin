@@ -28,6 +28,11 @@ std::string describe_optional(const std::optional<T>& value)
     return value ? format_number(*value) : std::string("None");
 }
 
+inline std::string describe_scaling(stationarity_scaling_mode mode)
+{
+    return mode == stationarity_scaling_mode::initial_gradient ? "initial_gradient" : "absolute";
+}
+
 inline std::string describe_line_search(const line_search_options<>& opts)
 {
     return "LineSearchOptions(c1=" + format_number(opts.c1) + ", c2=" + format_number(opts.c2)
@@ -44,6 +49,7 @@ inline std::string describe_driver_options(const driver_options& opts)
            + (tolerance ? format_number(*tolerance) : std::string("None"))
            + ", feasibility_tolerance=" + format_number(opts.feasibility_tolerance)
            + ", acceptable_stationarity=" + format_number(opts.acceptable_stationarity)
+           + ", stationarity_scaling=" + describe_scaling(opts.stationarity_scaling)
            + ", gradient_threshold="
            + format_number(criterion_of<gradient_tolerance_criterion<>>(opts).threshold)
            + ", objective_threshold="

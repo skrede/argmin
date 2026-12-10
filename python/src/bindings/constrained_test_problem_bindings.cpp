@@ -109,12 +109,13 @@ void bind_constrained_problem(nb::module_& m)
                std::optional<double> gradient_threshold,
                std::optional<double> objective_threshold, std::optional<double> step_threshold,
                std::optional<double> stall_threshold, std::optional<int> stall_window,
-               std::optional<double> acceptable_stationarity)
+               std::optional<double> acceptable_stationarity,
+               std::optional<stationarity_scaling_mode> stationarity_scaling)
             {
                 const solver_options<> opts =
                     configure({max_iterations, feasibility_tolerance, constraint_tolerance,
                                gradient_threshold, objective_threshold, step_threshold,
-                               stall_threshold, stall_window, acceptable_stationarity});
+                               stall_threshold, stall_window, acceptable_stationarity, stationarity_scaling});
                 return solve_constrained_native(problem, method, x0, opts);
             },
             nb::arg("method"), nb::arg("x0") = nb::none(),
@@ -125,7 +126,8 @@ void bind_constrained_problem(nb::module_& m)
             nb::arg("objective_threshold") = nb::none(),
             nb::arg("step_threshold") = nb::none(), nb::arg("stall_threshold") = nb::none(),
             nb::arg("stall_window") = nb::none(),
-            nb::arg("acceptable_stationarity") = nb::none())
+            nb::arg("acceptable_stationarity") = nb::none(),
+            nb::arg("stationarity_scaling") = nb::none())
         .def("__repr__",
              [](const constrained_test_problem&) { return "ConstrainedTestProblem()"; });
 }
