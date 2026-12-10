@@ -169,8 +169,9 @@ The first-order tests can be measured on the problem's own gradient scale. With
 stationarity threshold of the objective tests and `acceptable_stationarity` are
 each multiplied by `max(1, ||grad f(x0)||_inf)`, the largest magnitude of the
 objective gradient at the start point, capped at
-`convergence_defaults<Scalar>::stationarity_scale_cap`. The cap is argmin's own
-bound; it keeps a very steep start from loosening the tests without limit. The
+`convergence_defaults<Scalar>::stationarity_scale_cap`, 1000 in every scalar type,
+the ratio of Knitro's default absolute and relative optimality tolerances; it keeps
+a very steep start from loosening the tests without limit. The
 scale is fixed for a solve, and `reset` and `reset_clear` recompute it at their
 new start; least-squares methods take it from `J^T r` at the start. It
 multiplies only the first-order part of the KKT residual (stationarity, dual

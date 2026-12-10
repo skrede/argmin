@@ -210,7 +210,7 @@ struct two_basins
     Eigen::VectorXd upper_bounds() const { return Eigen::VectorXd::Constant(2, 2.0); }
 };
 
-// A member whose objective never improves, at a first-order residual of 2, from a start gradient of 1e4: the residual
+// A member whose objective never improves, at a first-order residual of 0.2, from a start gradient of 500: the residual
 // is within the acceptable level only on that start's scale.
 struct steep_flat_member
 {
@@ -235,10 +235,10 @@ struct steep_flat_member
     template <typename Problem, typename Convergence>
     state_type init(const Problem& problem, const Eigen::VectorXd& x0, const solver_options<Convergence>&)
     {
-        return {x0, Eigen::VectorXd::Constant(x0.size(), 1e4), problem.value(x0)};
+        return {x0, Eigen::VectorXd::Constant(x0.size(), 500.0), problem.value(x0)};
     }
 
-    step_result<double> step(state_type& s) { return {.objective_value = s.objective_value, .gradient_norm = 2.0, .step_size = 1.0, .kkt_residual = 2.0}; }
+    step_result<double> step(state_type& s) { return {.objective_value = s.objective_value, .gradient_norm = 0.2, .step_size = 1.0, .kkt_residual = 0.2}; }
 
     solver_status reset(state_type& s, const Eigen::VectorXd& x0)
     {
@@ -590,7 +590,7 @@ TEST_CASE("an objective scaled by k scales the start scale by k and keeps the ve
     const solve_result<double, 4> expected = reference.solve();
     REQUIRE(expected.stationarity_scale == s0);
     REQUIRE(first_order_claim(expected.status));
-    for(const double k : {1e-2, 1e2})
+    for(const double k : {1e-2, 8.0})
     {
         INFO("k = " << k);
         REQUIRE(k * s0 >= 1.0);
@@ -659,7 +659,7 @@ TEST_CASE("a member stall admitted on the member's scale is not refused by the s
     step_budget_solver<multistart_policy<steep_flat_member>, dynamic_dimension, test::line<double>> raw{policy, problem, x0, absolute};
     const solve_result<double, dynamic_dimension> result = opted_in.solve();
     CHECK(result.status == solver_status::stalled);
-    CHECK(result.stationarity_scale == 1e4);
+    CHECK(result.stationarity_scale == 500.0);
     CHECK(raw.solve().status == solver_status::objective_stalled);
 }
 

@@ -76,7 +76,7 @@ Policies available at HEAD, grouped by problem class:
   stationarity and acceptable-level tests is compared against the tolerance
   times `max(1, ||grad f(x0)||_inf)`, fixed per solve at the start point,
   recomputed by `reset` and `reset_clear`, and capped at
-  `convergence_defaults::stationarity_scale_cap`; least-squares methods use
+  `convergence_defaults::stationarity_scale_cap` (1000); least-squares methods use
   `J^T r` at the start, and derivative-free methods use 1. The
   primal-feasibility part of the measure stays on the unscaled tolerance.
   `solve_result::stationarity_scale` and `step_result::stationarity_scale`

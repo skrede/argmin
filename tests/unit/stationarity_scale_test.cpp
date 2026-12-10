@@ -91,11 +91,9 @@ TEMPLATE_TEST_CASE("the scale is the start gradient floored at 1 and capped", "[
     CHECK(detail::stationarity_scale_from(cap<S> * S(4)) == cap<S>);
 }
 
-TEMPLATE_TEST_CASE("the cap is one over the square root of the scalar's epsilon", "[stationarity_scale]", double, float)
+TEMPLATE_TEST_CASE("the cap is one thousand in every scalar", "[stationarity_scale]", double, float)
 {
-    using S = TestType;
-    const S expected = S(1) / std::sqrt(std::numeric_limits<S>::epsilon());
-    CHECK(std::abs(cap<S> - expected) <= std::nextafter(expected, std::numeric_limits<S>::infinity()) - expected);
+    CHECK(cap<TestType> == TestType(1000));
 }
 
 TEST_CASE("every first-order verdict is invariant under a common scaling of the measure and the scale", "[stationarity_scale]")
@@ -107,7 +105,7 @@ TEST_CASE("every first-order verdict is invariant under a common scaling of the 
             const double primal = v.tol / 2.0;
             const bool at_unit = v.claims(synthetic<double>(margin * v.tol * base_scale, primal, base_scale));
             CHECK(at_unit == (margin < 1.0));
-            for(const double k : {1e-3, 1.0, 1e2, 1e6})
+            for(const double k : {1e-3, 1.0, 4.0, 20.0})
             {
                 if(base_scale * k < 1.0)
                     continue;
