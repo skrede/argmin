@@ -84,7 +84,10 @@ Policies available at HEAD, grouped by problem class:
   `step_result::kkt_primal_residual` reports the primal-feasibility part of
   `kkt_residual`; `kkt_residual` and `gradient_norm` stay unscaled.
   `step_budget_solver`, `time_budget_solver` and `step_and_time_budget_solver`
-  report it through `stationarity_scale()`. Python takes the mode as the
+  report it through `stationarity_scale()`; under `multistart_policy` and
+  `restarting_policy` that is the scale of the run whose point the solver
+  holds, the returned run's once the solve ends, and a solver group reports
+  each member's scale the same way. Python takes the mode as the
   `stationarity_scaling` keyword on every nonlinear solver and `solve_native()`
   entry point, as a `StationarityScalingMode`, and reports it through
   `SolverOptions.stationarity_scaling`.

@@ -50,6 +50,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <tuple>
 #include <chrono>
 #include <limits>
 #include <vector>
@@ -672,6 +673,67 @@ TEST_CASE("a solver group reports its best member's scale", "[scaled_stationarit
     CHECK(result.stationarity_scale == gradient_scale(problem, x0));
     CHECK(group.results()[0].stationarity_scale == gradient_scale(problem, x0));
     CHECK(group.results()[1].stationarity_scale == gradient_scale(problem, x0));
+}
+
+TEST_CASE("a multistart driver reports the scale of the run its state holds", "[scaled_stationarity][multistart]")
+{
+    const rosenbrock<double, 2> problem;
+    multistart_policy<lbfgsb2> single;
+    single.options.max_restarts = 0;
+    step_budget_solver solver{single, problem, problem.initial_point(), scaled};
+    CHECK(solver.stationarity_scale() == start_scale_of(problem));
+    const double reported = solver.solve().stationarity_scale;
+    CHECK(solver.stationarity_scale() == reported);
+    time_budget_solver timed{single, problem, problem.initial_point(), timed_scaled()};
+    CHECK(timed.stationarity_scale() == start_scale_of(problem));
+
+    const two_basins basins;
+    const Eigen::VectorXd x0 = Eigen::VectorXd::Constant(2, 1.5);
+    multistart_policy<lbfgsb_policy<>> several;
+    several.options.max_restarts = 3;
+    step_budget_solver restarted{several, basins, x0, scaled};
+    CHECK(restarted.stationarity_scale() == gradient_scale(basins, x0));
+    const double returned = restarted.solve().stationarity_scale;
+    REQUIRE(returned != gradient_scale(basins, x0));
+    CHECK(restarted.stationarity_scale() == returned);
+}
+
+TEST_CASE("a restarting driver reports the scale of the run its state holds", "[scaled_stationarity][restarting]")
+{
+    const rosenbrock<double, 2> problem;
+    step_budget_solver solver{restarting_policy<lbfgsb2>{}, problem, problem.initial_point(), scaled};
+    CHECK(solver.stationarity_scale() == start_scale_of(problem));
+    const double reported = solver.solve().stationarity_scale;
+    CHECK(solver.stationarity_scale() == reported);
+}
+
+TEST_CASE("a solver group reports a multistart member's returned run on that run's own scale", "[scaled_stationarity][group][multistart]")
+{
+    using multistart = multistart_policy<lbfgsb_policy<>>;
+    const two_basins problem;
+    const Eigen::VectorXd x0 = Eigen::VectorXd::Constant(2, 1.5);
+    multistart::options_type multistart_opts;
+    multistart_opts.max_restarts = 3;
+    multistart alone_policy;
+    alone_policy.options = multistart_opts;
+    step_budget_solver alone{alone_policy, problem, x0, scaled};
+    const double returned = alone.solve().stationarity_scale;
+    REQUIRE(returned != gradient_scale(problem, x0));
+    basic_solver_group<round_robin_schedule, dynamic_dimension, two_basins, multistart, lbfgsb_policy<>> group{problem, x0, scaled, std::tuple{multistart_opts, lbfgsb_policy<>::options_type{}}};
+    const solve_result<double, dynamic_dimension> result = group.solve();
+    REQUIRE(result.x.maxCoeff() < 0.0);
+    CHECK(group.results()[0].stationarity_scale == returned);
+    CHECK(group.results()[1].stationarity_scale == gradient_scale(problem, x0));
+    CHECK(result.stationarity_scale == returned);
+}
+
+TEST_CASE("an augmented-Lagrangian driver reports its captured scale after a solve", "[scaled_stationarity][augmented_lagrangian]")
+{
+    const hs071<> problem;
+    step_budget_solver solver{al_lbfgsb{}, problem, problem.initial_point(), scaled};
+    const double reported = solver.solve().stationarity_scale;
+    CHECK(reported == start_scale_of(problem));
+    CHECK(solver.stationarity_scale() == reported);
 }
 
 TEST_CASE("an augmented-Lagrangian solve is judged on its start gradient's scale, as are its inner solves", "[scaled_stationarity][augmented_lagrangian]")

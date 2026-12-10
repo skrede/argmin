@@ -125,6 +125,17 @@ private:
     stationarity_scaling_mode m_mode;
 };
 
+// A decorator judges each member on that member's own start, so its state, not the driver, holds the scale of the run
+// whose point it carries.
+template <typename Scalar, typename State>
+Scalar scale_in_force(const stationarity_scale<Scalar>& scale, const State& s)
+{
+    if constexpr(requires { s.judge.scale_in_force(); })
+        return s.judge.scale_in_force();
+    else
+        return scale.in_force();
+}
+
 // The primal legs stay on the unscaled tolerance. At scale 1 the primal test is implied by the composite one, since
 // the composite is at least its primal group, and a NaN primal leg is ignored as the composite ignores it.
 template <typename Scalar>

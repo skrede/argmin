@@ -26,6 +26,7 @@ public:
         , m_step{}
         , m_c_eq{}
         , m_c_ineq{}
+        , m_scale_start{Scalar(1)}
     {}
 
     template <typename State>
@@ -38,15 +39,18 @@ public:
         m_step = step;
         m_c_eq = s.c_eq;
         m_c_ineq = s.c_ineq;
+        m_scale_start = s.judge.scale_start();
     }
 
-    // Puts the member back into the decorator state, so the solve returns its point, and reports its last step.
+    // Puts the member back into the decorator state, so the solve returns its point and its scale, and reports its
+    // last step.
     template <typename State>
     step_result<Scalar> surface(State& s, std::uint32_t evaluations) const
     {
         s.x = m_x;
         s.c_eq = m_c_eq;
         s.c_ineq = m_c_ineq;
+        s.judge.restore_scale_start(m_scale_start);
         if constexpr(requires { s.objective_value; })
             s.objective_value = m_step.objective_value;
         return member_end_step(m_step, m_status, evaluations);
@@ -62,6 +66,7 @@ private:
     step_result<Scalar> m_step;
     Eigen::VectorX<Scalar> m_c_eq;
     Eigen::VectorX<Scalar> m_c_ineq;
+    Scalar m_scale_start;
 
     static iterate_rank<Scalar> rank_of(solver_status status, const step_result<Scalar>& step)
     {

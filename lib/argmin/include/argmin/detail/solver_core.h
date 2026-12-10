@@ -318,7 +318,7 @@ public:
 
     scalar_type bound_violation() const { return status() == solver_status::invalid_problem ? std::numeric_limits<scalar_type>::quiet_NaN() : bound_measure_(state_); }
 
-    scalar_type stationarity_scale() const { return scale_.in_force(); }
+    scalar_type stationarity_scale() const { return detail::scale_in_force(scale_, state_); }
 
     // The defaulted solve paths run on this object itself, so its criteria history continues across them.
     const solver_options<Convergence>& options() const { return options_; }

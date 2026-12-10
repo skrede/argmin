@@ -95,6 +95,12 @@ public:
 
     void bind_scaling(stationarity_scaling_mode mode) { m_scale.bind(mode); }
 
+    Scalar scale_in_force() const { return m_scale.in_force(); }
+
+    Scalar scale_start() const { return m_scale.start(); }
+
+    void restore_scale_start(Scalar start) { m_scale.refresh(start); }
+
     Scalar tolerance() const { return m_tolerance; }
 
 private:
