@@ -28,6 +28,7 @@ struct solve_result
     Scalar objective_value{};
     Scalar gradient_norm{};
     Scalar constraint_violation{};
+    Scalar stationarity_scale{1};
     vector<Scalar, N> x;
 };
 

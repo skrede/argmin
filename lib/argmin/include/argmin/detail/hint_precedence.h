@@ -73,6 +73,17 @@ void write_hints(const Convergence& convergence, const PolicyOpts& policy_opts)
         convergence.criteria_run_.take_hints(stall_hints_of<typename Convergence::scalar_type>(policy_opts));
 }
 
+template <typename Convergence, typename PolicyOpts, typename Policy>
+void write_policy_hints(const Convergence& convergence, const std::optional<PolicyOpts>& policy_opts, const Policy& policy)
+{
+    if(policy_opts)
+        write_hints(convergence, *policy_opts);
+    else if constexpr(requires { policy.options; })
+        write_hints(convergence, policy.options);
+    else
+        write_hints(convergence, no_policy_hints{});
+}
+
 }
 }
 

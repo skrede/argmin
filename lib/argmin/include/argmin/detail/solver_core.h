@@ -12,6 +12,7 @@
 #include "argmin/detail/iterate_values.h"
 #include "argmin/detail/hint_precedence.h"
 #include "argmin/detail/evaluation_count.h"
+#include "argmin/detail/stationarity_scale.h"
 #include "argmin/result/step_result.h"
 #include "argmin/result/solve_result.h"
 #include "argmin/result/status.h"
@@ -88,19 +89,8 @@ Dst rebound_options(const Src& src)
     }
 }
 
-// Shared step/binding/convergence engine for every driver facade.
-// solver_core owns the wrapped policy instance, its resolved state, the
-// problem binding, the iteration/evaluation counters, the stored convergence
-// criteria, the abort flag, and the by-step convergence consultation. It
-// carries the constructor family (including the CTAD rebind machinery), the
-// public step()/reset()/reset_clear()/abort() semantics, and the accessors.
-// The loop that drives step_n / solve lives in ONE helper
-// (detail/solve_loop.h) parameterized by a budget predicate; every surface
-// type (the basic step driver, the budget drivers, the passive stepper)
-// composes this core rather than forking a copy of the loop.
-// Convergence checking is performed here, not by the policy: the policy does
-// NOT know about convergence. Reference: K&W Section 4.4 (convergence
-// criteria), N&W Section 3.1.
+// The step, binding and convergence engine every driver facade composes. Convergence is checked here, not by the
+// policy, which knows nothing of it (K&W Section 4.4, N&W Section 3.1).
 template <typename Policy, int N = dynamic_dimension, typename Problem = void,
           typename Convergence = default_convergence<typename Policy::scalar_type>>
 class solver_core
@@ -246,6 +236,7 @@ public:
         , function_evaluations_{other.function_evaluations_}
         , last_gradient_norm_{other.last_gradient_norm_}
         , last_status_{other.last_status_}
+        , scale_{other.scale_}
         , last_result_{std::move(other.last_result_)}
         , abort_flag_{other.abort_flag_.load(std::memory_order_relaxed)}
     {}
@@ -265,6 +256,7 @@ public:
             function_evaluations_ = other.function_evaluations_;
             last_gradient_norm_ = other.last_gradient_norm_;
             last_status_ = other.last_status_;
+            scale_ = other.scale_;
             last_result_ = std::move(other.last_result_);
             abort_flag_.store(other.abort_flag_.load(std::memory_order_relaxed),
                               std::memory_order_relaxed);
@@ -297,6 +289,7 @@ public:
         detail::flag_non_finite_iterate(result, state_);
         result.x_norm = state_.x.norm();
         result.bound_violation = bound_measure_(state_);
+        scale_.stamp(result);
         ++iterations_;
         function_evaluations_ += result.evaluations;
         last_gradient_norm_ = result.gradient_norm;
@@ -324,6 +317,8 @@ public:
     }
 
     scalar_type bound_violation() const { return status() == solver_status::invalid_problem ? std::numeric_limits<scalar_type>::quiet_NaN() : bound_measure_(state_); }
+
+    scalar_type stationarity_scale() const { return scale_.in_force(); }
 
     // The defaulted solve paths run on this object itself, so its criteria history continues across them.
     const solver_options<Convergence>& options() const { return options_; }
@@ -389,24 +384,19 @@ public:
 
     scalar_type seed_best_bv() const { return bound_measure_(state_); }
 
-    // A policy state that tests feasibility itself follows the tolerance of the options each solve runs under.
+    // The scale and a policy state testing feasibility or stationarity itself follow each solve's options.
     template <typename OptsConvergence>
     void bind_solve_options(const solver_options<OptsConvergence>& opts)
     {
+        scale_.bind(opts.stationarity_scaling);
         if constexpr(requires { state_.bind_constraint_tolerance(opts); })
             state_.bind_constraint_tolerance(opts);
+        if constexpr(requires { state_.bind_stationarity_scaling(opts.stationarity_scaling); })
+            state_.bind_stationarity_scaling(opts.stationarity_scaling);
     }
 
     template <typename OtherConvergence>
-    void write_policy_hints(const OtherConvergence& convergence) const
-    {
-        if(policy_opts_)
-            detail::write_hints(convergence, *policy_opts_);
-        else if constexpr(requires { policy_.options; })
-            detail::write_hints(convergence, policy_.options);
-        else
-            detail::write_hints(convergence, detail::no_policy_hints{});
-    }
+    void write_policy_hints(const OtherConvergence& convergence) const { detail::write_policy_hints(convergence, policy_opts_, policy_); }
 
 private:
     Policy policy_{};
@@ -422,6 +412,7 @@ private:
     std::uint32_t function_evaluations_{0};
     scalar_type last_gradient_norm_{std::numeric_limits<scalar_type>::quiet_NaN()};
     solver_status last_status_{solver_status::running};
+    detail::stationarity_scale<scalar_type> scale_;
     std::optional<solve_result_type> last_result_;
     std::atomic<bool> abort_flag_{false};
 
@@ -436,6 +427,7 @@ private:
         , state_{make_state(problem, x0, opts)}
         , function_evaluations_{detail::evaluations_of(state_)}
         , last_status_{built_ ? detail::latch_status(state_) : solver_status::invalid_problem}
+        , scale_{detail::start_scale<scalar_type>(state_, last_status_), opts.stationarity_scaling}
     {
         options_.convergence.reset();
         write_policy_hints(options_.convergence);
@@ -501,6 +493,7 @@ private:
         if constexpr(!std::is_same_v<Problem, void>)
             bound_measure_.refresh(*problem_ptr_);
         last_status_ = status;
+        scale_.refresh(detail::start_scale<scalar_type>(state_, status));
         iterations_ = 0;
         function_evaluations_ = detail::evaluations_of(state_) - evaluations_before;
         last_gradient_norm_ = std::numeric_limits<scalar_type>::quiet_NaN();

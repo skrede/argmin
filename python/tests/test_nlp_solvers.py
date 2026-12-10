@@ -100,6 +100,12 @@ def test_the_acceptable_stationarity_keyword_decides_a_small_step_claim():
     assert make_lbfgsb(step_threshold=1e6).solve().iterations > 2
 
 
+@ALL_METHODS
+def test_a_default_solve_reports_the_stationarity_scale_in_force(method):
+    assert FACTORIES[method]().solve().stationarity_scale == 1.0
+    assert argmin.SolveResult(stationarity_scale=3.0).stationarity_scale == 3.0
+
+
 # Every policy bound here carries its own stall window. It is a hint: the
 # driver keyword wins when given, and the snapshot reports the unset window as
 # None while the policy's window is the one in force.

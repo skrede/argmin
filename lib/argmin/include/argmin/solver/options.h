@@ -4,6 +4,7 @@
 #include "argmin/solver/convergence.h"
 
 #include "argmin/options/convergence_defaults.h"
+#include "argmin/options/stationarity_scaling.h"
 
 #include <cstdint>
 #include <optional>
@@ -57,6 +58,8 @@ struct solver_options
     scalar_type feasibility_tolerance{convergence_defaults<scalar_type>::feasibility_tolerance};
     // The first-order level a stalled or xtol_reached claim must meet, independent of the gradient threshold.
     scalar_type acceptable_stationarity{convergence_defaults<scalar_type>::acceptable_stationarity};
+    // The scale the first-order tests are measured on.
+    stationarity_scaling_mode stationarity_scaling{stationarity_scaling_mode::absolute};
     Convergence convergence{};
 
     // A caller who sets constraint_tolerance expects the claims and the returned iterate to honor it, so it takes

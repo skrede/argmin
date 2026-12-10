@@ -69,6 +69,20 @@ Policies available at HEAD, grouped by problem class:
   past which an inactive row joins the active set. A negative or non-finite
   `polish_violation_tol` is refused with `invalid_options`. Python's
   `SparseQpOptions` and `DenseQpOptions` expose all three.
+- `solver_options::stationarity_scaling`, taking
+  `stationarity_scaling_mode::initial_gradient` or
+  `stationarity_scaling_mode::absolute` (the default). Under
+  `initial_gradient` the first-order measure of the gradient, objective
+  stationarity and acceptable-level tests is compared against the tolerance
+  times `max(1, ||grad f(x0)||_inf)`, fixed per solve at the start point,
+  recomputed by `reset` and `reset_clear`, and capped at
+  `convergence_defaults::stationarity_scale_cap`; least-squares methods use
+  `J^T r` at the start, and derivative-free methods use 1. The
+  primal-feasibility part of the measure stays on the unscaled tolerance.
+  `solve_result::stationarity_scale` and `step_result::stationarity_scale`
+  report the scale in force (Python `SolveResult.stationarity_scale`), and
+  `step_result::kkt_primal_residual` reports the primal-feasibility part of
+  `kkt_residual`; `kkt_residual` and `gradient_norm` stay unscaled.
 
 ### Changed
 

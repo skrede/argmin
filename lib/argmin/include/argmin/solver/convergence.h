@@ -6,6 +6,7 @@
 #include "argmin/detail/criteria_run.h"
 #include "argmin/detail/criteria_state.h"
 #include "argmin/detail/hint_precedence.h"
+#include "argmin/detail/stationarity_scale.h"
 
 #include "argmin/result/step_result.h"
 #include "argmin/result/status.h"
@@ -47,8 +48,7 @@ struct gradient_tolerance_criterion
     // A looser feasibility bound does not loosen that residual, whose primal legs are still compared with threshold.
     std::optional<solver_status> check(const step_result<S>& r, std::uint32_t /*iteration*/, const criteria_bindings<S>& bindings = {}) const
     {
-        const S kkt = r.kkt_residual.value_or(r.gradient_norm);
-        if(kkt < threshold && detail::feasible_within(r, bindings.feasibility_bound))
+        if(detail::first_order_below(r, threshold) && detail::feasible_within(r, bindings.feasibility_bound))
             return solver_status::converged;
         return std::nullopt;
     }
@@ -71,12 +71,8 @@ struct objective_tolerance_criterion
     // composite KKT residual where the policy reports one, else gradient_norm.
     std::optional<solver_status> check(const step_result<S>& r, std::uint32_t iteration, const criteria_bindings<S>& bindings = {}) const
     {
-        if(iteration > 1 && std::abs(r.objective_change) < threshold && detail::feasible_within(r, bindings.feasibility_bound))
-        {
-            const S kkt = r.kkt_residual.value_or(r.gradient_norm);
-            if(kkt < stationarity_threshold)
-                return solver_status::ftol_reached;
-        }
+        if(iteration > 1 && std::abs(r.objective_change) < threshold && detail::feasible_within(r, bindings.feasibility_bound) && detail::first_order_below(r, stationarity_threshold))
+            return solver_status::ftol_reached;
         return std::nullopt;
     }
 };
@@ -129,12 +125,8 @@ struct objective_tolerance_rel_criterion
         if(!threshold)
             return std::nullopt;
         const S relative_change = std::abs(r.objective_change) / std::max(std::abs(r.objective_value), S(1));
-        if(iteration > 1 && relative_change < *threshold && detail::feasible_within(r, bindings.feasibility_bound))
-        {
-            const S kkt = r.kkt_residual.value_or(r.gradient_norm);
-            if(kkt < stationarity_threshold)
-                return solver_status::ftol_reached;
-        }
+        if(iteration > 1 && relative_change < *threshold && detail::feasible_within(r, bindings.feasibility_bound) && detail::first_order_below(r, stationarity_threshold))
+            return solver_status::ftol_reached;
         return std::nullopt;
     }
 };

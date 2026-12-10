@@ -3,6 +3,7 @@
 
 #include "argmin/detail/criteria_state.h"
 #include "argmin/detail/hint_precedence.h"
+#include "argmin/detail/stationarity_scale.h"
 
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
@@ -49,7 +50,7 @@ constexpr std::optional<solver_status> admit_claim(std::optional<solver_status> 
 {
     if(status && certifies_iterate(*status) && r.holds_non_finite)
         return solver_status::non_finite_evaluation;
-    if(status && stops_on_small_step(*status) && !(r.kkt_residual.value_or(r.gradient_norm) <= acceptable))
+    if(status && stops_on_small_step(*status) && !first_order_within(r, acceptable))
         return std::nullopt;
     return admit_claim(status, claim_violation(r.constraint_violation, r.bound_violation), feas_tol);
 }

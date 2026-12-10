@@ -34,9 +34,10 @@ template <typename Vector, typename Scalar>
 class best_point
 {
 public:
-    best_point(const Vector& x0, const iterate_rank<Scalar>& seed)
+    best_point(const Vector& x0, const iterate_rank<Scalar>& seed, Scalar stationarity_scale)
         : m_x{x0}
         , m_gradient_norm{std::numeric_limits<Scalar>::quiet_NaN()}
+        , m_stationarity_scale{stationarity_scale}
         , m_rank{seed}
     {}
 
@@ -48,6 +49,7 @@ public:
             return false;
         m_x = x;
         m_gradient_norm = step.gradient_norm;
+        m_stationarity_scale = step.stationarity_scale.value_or(Scalar(1));
         m_rank = candidate;
         return true;
     }
@@ -60,9 +62,12 @@ public:
 
     Scalar gradient_norm() const { return m_gradient_norm; }
 
+    Scalar stationarity_scale() const { return m_stationarity_scale; }
+
 private:
     Vector m_x;
     Scalar m_gradient_norm;
+    Scalar m_stationarity_scale;
     iterate_rank<Scalar> m_rank;
 };
 

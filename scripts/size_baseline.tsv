@@ -26,7 +26,7 @@ file	lib/argmin/include/argmin/detail/nnls.h	-	415
 file	lib/argmin/include/argmin/detail/projected_gn_step.h	-	381
 file	lib/argmin/include/argmin/detail/quadratic_model.h	-	480
 file	lib/argmin/include/argmin/detail/restoration.h	-	371
-file	lib/argmin/include/argmin/detail/solver_core.h	-	517
+file	lib/argmin/include/argmin/detail/solver_core.h	-	510
 file	lib/argmin/include/argmin/detail/sqp_common.h	-	784
 file	lib/argmin/include/argmin/detail/steihaug_cg.h	-	255
 file	lib/argmin/include/argmin/detail/trust_region.h	-	924
@@ -48,7 +48,7 @@ file	lib/argmin/include/argmin/solver/alternative/isres/runarsson_yao_paper_poli
 file	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	-	1016
 file	lib/argmin/include/argmin/solver/bobyqa_policy.h	-	1145
 file	lib/argmin/include/argmin/solver/ccsa_quadratic_policy.h	-	609
-file	lib/argmin/include/argmin/solver/convergence.h	-	287
+file	lib/argmin/include/argmin/solver/convergence.h	-	279
 file	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	-	1255
 file	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	-	1155
 file	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	-	1782
@@ -125,7 +125,7 @@ function	lib/argmin/include/argmin/detail/quadratic_model.h	build_model	101
 function	lib/argmin/include/argmin/detail/quadratic_model.h	compute_lagrange_at_point	66
 function	lib/argmin/include/argmin/detail/quadratic_model.h	update_model_incremental	28
 function	lib/argmin/include/argmin/detail/restoration.h	feasibility_restoration	194
-function	lib/argmin/include/argmin/detail/solve_loop.h	run_solve_loop	56
+function	lib/argmin/include/argmin/detail/solve_loop.h	run_solve_loop	51
 function	lib/argmin/include/argmin/detail/sqp_common.h	compute_bfgs_pair_fused	26
 function	lib/argmin/include/argmin/detail/sqp_common.h	extract_qp_multipliers	29
 function	lib/argmin/include/argmin/detail/sqp_common.h	null_space_project	30

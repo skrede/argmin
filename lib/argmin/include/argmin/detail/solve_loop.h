@@ -43,6 +43,7 @@ typename Core::solve_result_type rejected_solve(const Core& core)
         .objective_value = std::numeric_limits<typename Core::scalar_type>::quiet_NaN(),
         .gradient_norm = core.gradient_norm(),
         .constraint_violation = core.constraint_violation(),
+        .stationarity_scale = core.stationarity_scale(),
         .x = core.state().x,
     };
 }
@@ -85,7 +86,7 @@ run_solve_loop(Core& core, std::uint32_t budget,
 
     using scalar_type = typename Core::scalar_type;
     solver_status status = resumable(core.status()) ? solver_status::running : core.status();
-    best_point<typename Core::vector_type, scalar_type> best{core.state().x, {solver_status::running, core.seed_best_f(), core.seed_best_cv(), core.seed_best_bv()}};
+    best_point<typename Core::vector_type, scalar_type> best{core.state().x, {solver_status::running, core.seed_best_f(), core.seed_best_cv(), core.seed_best_bv()}, core.stationarity_scale()};
     const scalar_type feas_tol = static_cast<scalar_type>(opts.feasibility_tolerance_in_force());
 
     for(std::uint32_t i = 0; status == solver_status::running && i < budget; ++i)
@@ -113,12 +114,6 @@ run_solve_loop(Core& core, std::uint32_t budget,
         status = budget_status(core.iteration_count(), opts.max_iterations);
 
     core.set_status(status);
-
-    // Back-copy per-criterion telemetry from the caller-owned opts into the
-    // core's stored convergence when types match, so convergence()
-    // .last_check_results() reflects the most recent run. For an
-    // OptsConvergence differing from the core's own stored Convergence type,
-    // consumers read last_check_results directly from their own instance.
     core.back_copy_convergence(opts.convergence);
 
     typename Core::solve_result_type result{
@@ -128,6 +123,7 @@ run_solve_loop(Core& core, std::uint32_t budget,
         .objective_value = best.objective_value(),
         .gradient_norm = best.gradient_norm(),
         .constraint_violation = best.constraint_violation(),
+        .stationarity_scale = best.stationarity_scale(),
         .x = best.x(),
     };
     core.record_result(result);

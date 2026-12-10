@@ -50,6 +50,8 @@ struct step_result
     std::optional<Scalar> kkt_residual{};
     // The primal-feasibility legs of kkt_residual, so a scaled stationarity test can keep them unscaled; empty where the composite carries no primal leg.
     std::optional<Scalar> kkt_primal_residual{};
+    // The scale this step's first-order tests are judged on, stamped by the driver; empty means 1.
+    std::optional<Scalar> stationarity_scale{};
     std::optional<solver_status> policy_status{};
     // Set while the policy's model holds a non-finite evaluation (BOBYQA's and COBYLA's moderated barrier values), so
     // no status that certifies the iterate is reported from this step.

@@ -93,12 +93,13 @@ void register_solve_result(nb::module_& m)
     nb::class_<solve_result_type>(m, "SolveResult",
                                  "The outcome of a nonlinear solve: the iterate, the terminal "
                                  "status, the iteration and evaluation counts, the objective "
-                                 "value, the gradient norm and the constraint violation.")
+                                 "value, the gradient norm, the constraint violation and the scale "
+                                 "the stationarity tests were judged on.")
         .def(
             "__init__",
             [](solve_result_type* self, solver_status status, int iterations,
                int function_evaluations, double objective_value, double gradient_norm,
-               double constraint_violation, const vector<double>& x)
+               double constraint_violation, const vector<double>& x, double stationarity_scale)
             {
                 check_non_negative(static_cast<double>(iterations), "iterations");
                 check_non_negative(static_cast<double>(function_evaluations),
@@ -107,18 +108,20 @@ void register_solve_result(nb::module_& m)
                 check_non_negative(gradient_norm, "gradient_norm");
                 check_non_negative(constraint_violation, "constraint_violation");
                 check_all_finite(x, "x");
+                check_non_negative(stationarity_scale, "stationarity_scale");
                 new(self) solve_result_type{status,
                                             static_cast<std::uint32_t>(iterations),
                                             static_cast<std::uint32_t>(function_evaluations),
                                             objective_value,
                                             gradient_norm,
                                             constraint_violation,
+                                            stationarity_scale,
                                             x};
             },
             nb::arg("status") = solver_status::running, nb::arg("iterations") = 0,
             nb::arg("function_evaluations") = 0, nb::arg("objective_value") = 0.0,
             nb::arg("gradient_norm") = 0.0, nb::arg("constraint_violation") = 0.0,
-            nb::arg("x") = vector<double>())
+            nb::arg("x") = vector<double>(), nb::arg("stationarity_scale") = 1.0)
         .def_prop_ro("x", [](const solve_result_type& result) { return result.x; })
         .def_ro("status", &solve_result_type::status)
         .def_ro("iterations", &solve_result_type::iterations)
@@ -126,6 +129,7 @@ void register_solve_result(nb::module_& m)
         .def_ro("objective_value", &solve_result_type::objective_value)
         .def_ro("gradient_norm", &solve_result_type::gradient_norm)
         .def_ro("constraint_violation", &solve_result_type::constraint_violation)
+        .def_ro("stationarity_scale", &solve_result_type::stationarity_scale)
         .def("__repr__",
              [](const solve_result_type& result)
              {
@@ -135,6 +139,7 @@ void register_solve_result(nb::module_& m)
                         + ", objective_value=" + format_number(result.objective_value)
                         + ", gradient_norm=" + format_number(result.gradient_norm)
                         + ", constraint_violation=" + format_number(result.constraint_violation)
+                        + ", stationarity_scale=" + format_number(result.stationarity_scale)
                         + ", x=" + format_length(static_cast<int>(result.x.size())) + ")";
              });
 }

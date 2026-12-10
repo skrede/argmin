@@ -32,6 +32,8 @@ struct convergence_defaults<double>
     // and 0 for the augmented Lagrangian, so the window holds twice each.
     static constexpr double stall_threshold = 1e-6;
     static constexpr std::uint16_t stall_window = 50;
+    // argmin's bound on the start-gradient stationarity scale: 1/sqrt(epsilon) of the scalar, 2^26.
+    static constexpr double stationarity_scale_cap = 67108864.0;
 };
 
 template <>
@@ -48,6 +50,8 @@ struct convergence_defaults<float>
     static constexpr float acceptable_stationarity = 1e-2f; // measured
     static constexpr float stall_threshold = 2e-3f;         // rule
     static constexpr std::uint16_t stall_window = 50;
+    // 1/sqrt(epsilon) of the scalar, 2^11.5, unrounded.
+    static constexpr float stationarity_scale_cap = 2896.3094f; // rule
 };
 
 }
