@@ -47,7 +47,7 @@ argmin::detail::qp_result<Scalar> solve_free(const Eigen::Matrix<Scalar, -1, -1>
 TEST_CASE("active_set_qp_solver does not report infeasible nonsingular equality rows with a row of small norm", "[qp]")
 {
     const Eigen::MatrixXd A{{1.0, 0.0}, {0.0, 1.0}};
-    for(const Eigen::VectorXd x0 : {Eigen::VectorXd{{0.0, 0.0}}, Eigen::VectorXd{{1e10, 0.5}}})
+    for(const Eigen::VectorXd& x0 : {Eigen::VectorXd{{0.0, 0.0}}, Eigen::VectorXd{{1e10, 0.5}}})
     {
         const auto r = solve_scaled<double>(A, Eigen::VectorXd{{1e10, 1.0}}, Eigen::VectorXd{{1e-17, 1.0}}, x0);
         CHECK(r.status != qp_status::infeasible);
@@ -57,7 +57,7 @@ TEST_CASE("active_set_qp_solver does not report infeasible nonsingular equality 
 TEST_CASE("active_set_qp_solver does not report infeasible nonsingular equality rows with a row of small norm in single precision", "[qp]")
 {
     const Eigen::MatrixXf A{{1.0f, 0.0f}, {0.0f, 1.0f}};
-    for(const Eigen::VectorXf x0 : {Eigen::VectorXf{{0.0f, 0.0f}}, Eigen::VectorXf{{1e5f, 0.5f}}})
+    for(const Eigen::VectorXf& x0 : {Eigen::VectorXf{{0.0f, 0.0f}}, Eigen::VectorXf{{1e5f, 0.5f}}})
     {
         const auto r = solve_scaled<float>(A, Eigen::VectorXf{{1e5f, 1.0f}}, Eigen::VectorXf{{1e-8f, 1.0f}}, x0);
         CHECK(r.status != qp_status::infeasible);
@@ -67,7 +67,7 @@ TEST_CASE("active_set_qp_solver does not report infeasible nonsingular equality 
 TEST_CASE("active_set_qp_solver lands on nonsingular equality rows with a row of small norm", "[qp]")
 {
     const Eigen::MatrixXd A{{1.0, 0.0}, {0.0, 1.0}};
-    for(const Eigen::VectorXd x0 : {Eigen::VectorXd{{0.0, 0.0}}, Eigen::VectorXd{{1e10, 0.5}}})
+    for(const Eigen::VectorXd& x0 : {Eigen::VectorXd{{0.0, 0.0}}, Eigen::VectorXd{{1e10, 0.5}}})
     {
         const auto r = solve_scaled<double>(A, Eigen::VectorXd{{1e10, 1.0}}, Eigen::VectorXd{{1e-17, 1.0}}, x0, landing_only<double>());
         CHECK(r.primal_feasible);
@@ -88,7 +88,7 @@ TEST_CASE("active_set_qp_solver judges nonsingular equality rows alike whatever 
     for(const double s : {1e-18, 1e-9, 1.0, 1e9, 1e18})
     {
         CAPTURE(s);
-        for(const Eigen::VectorXd x0 : {Eigen::VectorXd{{0.1, 0.2, 0.3}}, Eigen::VectorXd{{1e6, -1e6, 1e6}}})
+        for(const Eigen::VectorXd& x0 : {Eigen::VectorXd{{0.1, 0.2, 0.3}}, Eigen::VectorXd{{1e6, -1e6, 1e6}}})
         {
             CHECK(solve_scaled<double>(A, b, Eigen::VectorXd{{s, 1.0, 1.0}}, x0).status != qp_status::infeasible);
             CHECK(solve_scaled<double>(A, b, Eigen::VectorXd{{1.0, s, 1.0 / s}}, x0).status != qp_status::infeasible);
