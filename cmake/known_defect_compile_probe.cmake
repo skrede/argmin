@@ -3,21 +3,30 @@
 #   CXX, STD, INCS - the compiler, the standard and the ';'-separated include directories
 #   FLAGS          - optional ';'-separated compiler flags placed before SRC
 #   SRC            - the probe translation unit
+#   MSVC_STYLE     - optional; when true the compiler takes cl.exe flags (/std:, /Zs, /I)
 #   EXPECT         - a regex one diagnostic line must match while the defect is present
 #
 # Passes while SRC fails to compile with the expected diagnostic. A probe that compiles is an "unexpected
 # pass" the fixing change must retire; a probe that fails differently is a "wrong reason". EXPECT is matched
 # line by line, so the source line a compiler echoes under a diagnostic cannot satisfy it on its own.
 
+if(MSVC_STYLE)
+    set(inc_prefix "/I")
+    set(mode_flags /nologo /std:${STD} /Zs)
+else()
+    set(inc_prefix "-I")
+    set(mode_flags -std=${STD} -fsyntax-only)
+endif()
+
 set(inc_flags "")
 foreach(dir IN LISTS INCS)
     if(dir)
-        list(APPEND inc_flags "-I${dir}")
+        list(APPEND inc_flags "${inc_prefix}${dir}")
     endif()
 endforeach()
 
 execute_process(
-    COMMAND ${CXX} -std=${STD} -fsyntax-only ${inc_flags} ${FLAGS} ${SRC}
+    COMMAND ${CXX} ${mode_flags} ${inc_flags} ${FLAGS} ${SRC}
     OUTPUT_VARIABLE out
     ERROR_VARIABLE err
     RESULT_VARIABLE rc)

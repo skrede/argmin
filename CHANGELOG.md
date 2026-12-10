@@ -135,8 +135,8 @@ Policies available at HEAD, grouped by problem class:
   `-ffinite-math-only` (GCC and Clang) fails to compile, because those flags
   let the compiler remove the NaN and Inf checks behind
   `non_finite_evaluation` and the ranking of returned points. Define
-  `ARGMIN_ALLOW_FINITE_MATH_ASSUMPTIONS` to build anyway. MSVC's `/fp:fast` is
-  not detected.
+  `ARGMIN_ALLOW_FINITE_MATH_ASSUMPTIONS` to build anyway. MSVC's `/fp:fast`
+  fails the same way, since it does not guarantee NaN and Inf semantics.
 - `reset(x0)` and `reset_clear(x0)` return `solver_status` instead of `void`,
   on every policy, solver driver and `basic_solver_group`. A start of the wrong
   length, at construction or on reset, ends with `invalid_problem` instead of
