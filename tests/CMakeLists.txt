@@ -6,8 +6,12 @@ set(ARGMIN_TEST_RELEASE_FLAGS
     >
 )
 
-include(CheckIPOSupported)
-check_ipo_supported(RESULT ARGMIN_LTO_SUPPORTED)
+if(ARGMIN_TEST_LTO)
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT ARGMIN_LTO_SUPPORTED)
+else()
+    set(ARGMIN_LTO_SUPPORTED OFF)
+endif()
 
 # The property suites share the unit tests' Catch2 and support headers, so they build only beside them.
 if(ARGMIN_BUILD_PROPERTY_TESTS AND NOT ARGMIN_BUILD_TESTS)
