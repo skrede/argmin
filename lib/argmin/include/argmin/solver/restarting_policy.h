@@ -32,7 +32,6 @@ namespace argmin
 
 namespace detail
 {
-// Resolve state_type: use Inner::state_type<P> when available, else Inner::state_type.
 template <typename InnerPolicy, typename P>
 consteval auto resolve_inner_state_tag()
 {
@@ -81,9 +80,10 @@ struct restarting_policy
         std::uint32_t restart_count{0};
         std::uint32_t dimension{0};
         std::uint32_t initial_lambda{0};
-
         Eigen::VectorX<scalar_type> c_eq{};
         Eigen::VectorX<scalar_type> c_ineq{};
+
+        void bind_stationarity_scaling(stationarity_scaling_mode mode) { judge.bind_scaling(mode); }
     };
 
     Inner inner_policy_{};
@@ -97,7 +97,7 @@ struct restarting_policy
         s.inner = inner_policy_.init(problem, x0, opts);
         s.dimension = static_cast<std::uint32_t>(x0.size());
         s.initial_lambda = lambda_of(s);
-        s.judge = detail::member_judge<scalar_type>{opts, inner_policy_, stagnation_limit(s)};
+        s.judge = detail::member_judge<scalar_type>{opts, inner_policy_, s.inner, stagnation_limit(s)};
         if constexpr(detail::boxed_problem<Problem, scalar_type>)
         {
             s.lower = problem.lower_bounds();
@@ -159,9 +159,9 @@ private:
 
         if constexpr(requires { inner_policy_.options.seed; })
             inner_policy_.options.seed = detail::restart_seed(s.base_seed, s.restart_count);
-        inner_policy_.reset_clear(s.inner, restart_mean(s));
+        const solver_status member_status = inner_policy_.reset_clear(s.inner, restart_mean(s));
         s.restart_pending = false;
-        s.judge.restart();
+        s.judge.restart(s.inner, member_status);
         sync_from_inner(s);
     }
 
@@ -222,7 +222,7 @@ private:
     template <typename P>
     static solver_status settle(state_type<P>& s, solver_status status)
     {
-        s.judge.restart();
+        s.judge.restart(s.inner, status);
         s.best.clear();
         s.restart_pending = false;
         sync_from_inner(s);

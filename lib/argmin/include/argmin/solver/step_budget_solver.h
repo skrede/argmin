@@ -139,8 +139,6 @@ public:
     step_budget_solver(step_budget_solver&&) noexcept = default;
     step_budget_solver& operator=(step_budget_solver&&) noexcept = default;
 
-    // Single iteration with per-step convergence consultation. See
-    // solver_core::step().
     step_result<scalar_type> step() { return core_.step(); }
 
     // Solve with stored convergence, budgeted by the stored max_iterations.
@@ -190,6 +188,8 @@ public:
     scalar_type constraint_violation() const { return core_.constraint_violation(); }
 
     scalar_type bound_violation() const { return core_.bound_violation(); }
+
+    scalar_type stationarity_scale() const { return core_.stationarity_scale(); }
 
     void abort() { core_.abort(); }
 

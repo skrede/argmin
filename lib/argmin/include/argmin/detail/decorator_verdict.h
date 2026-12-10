@@ -5,10 +5,12 @@
 #include "argmin/detail/best_member.h"
 #include "argmin/detail/status_claim.h"
 #include "argmin/detail/bound_measure.h"
+#include "argmin/detail/problem_shape.h"
 #include "argmin/detail/terminal_step.h"
 #include "argmin/detail/iterate_values.h"
 #include "argmin/detail/hint_precedence.h"
 #include "argmin/detail/bound_projection.h"
+#include "argmin/detail/stationarity_scale.h"
 
 #include "argmin/result/status.h"
 #include "argmin/result/step_result.h"
@@ -16,6 +18,7 @@
 #include "argmin/solver/options.h"
 #include "argmin/solver/convergence.h"
 
+#include "argmin/options/stationarity_scaling.h"
 #include "argmin/options/convergence_defaults.h"
 
 #include <limits>
@@ -27,9 +30,9 @@ namespace argmin::detail
 
 // A decorator judges each member run as a solve of the inner policy alone is judged: by the inner policy's own status,
 // else by its own copy of the solve's convergence settings under the inner policy's hints, both admitted at the
-// tolerance and acceptable level in force. A member whose objective improves on none of its earlier steps for the
-// stagnation limit stalls. The copy is the caller's object when it is default_convergence of this scalar, a default
-// one otherwise.
+// tolerance and acceptable level in force, on the scale of its own start's gradient when the caller opts in. A member
+// whose objective improves on none of its earlier steps for the stagnation limit stalls. The copy is the caller's
+// object when it is default_convergence of this scalar, a default one otherwise.
 template <typename Scalar>
 class member_judge
 {
@@ -41,17 +44,19 @@ public:
         , m_iteration{0}
         , m_stagnation{0}
         , m_stagnation_limit{std::numeric_limits<std::uint32_t>::max()}
+        , m_scale{Scalar(1), stationarity_scaling_mode::absolute}
         , m_convergence{}
     {}
 
-    template <typename Convergence, typename Inner>
-    member_judge(const solver_options<Convergence>& opts, const Inner& inner, std::uint32_t stagnation_limit)
+    template <typename Convergence, typename Inner, typename InnerState>
+    member_judge(const solver_options<Convergence>& opts, const Inner& inner, const InnerState& inner_state, std::uint32_t stagnation_limit)
         : m_tolerance{static_cast<Scalar>(opts.feasibility_tolerance_in_force())}
         , m_acceptable{static_cast<Scalar>(opts.acceptable_stationarity)}
         , m_best_objective{std::numeric_limits<Scalar>::infinity()}
         , m_iteration{0}
         , m_stagnation{0}
         , m_stagnation_limit{stagnation_limit}
+        , m_scale{start_scale<Scalar>(inner_state, latch_status(inner_state)), opts.stationarity_scaling}
         , m_convergence{convergence_of(opts)}
     {
         if constexpr(requires { inner.options; })
@@ -74,13 +79,21 @@ public:
         return m_stagnation < m_stagnation_limit ? solver_status::running : admit_policy_status(solver_status::stalled, r, m_tolerance, m_acceptable);
     }
 
-    void restart()
+    template <typename InnerState>
+    void stamp(step_result<Scalar>& r, const InnerState& inner_state) { m_scale.stamp(r, inner_state); }
+
+    // The scale is the new member's own, read only when the reset that started it was accepted.
+    template <typename InnerState>
+    void restart(const InnerState& inner_state, solver_status member_status)
     {
+        m_scale.refresh(start_scale<Scalar>(inner_state, member_status));
         m_convergence.reset();
         m_best_objective = std::numeric_limits<Scalar>::infinity();
         m_iteration = 0;
         m_stagnation = 0;
     }
+
+    void bind_scaling(stationarity_scaling_mode mode) { m_scale.bind(mode); }
 
     Scalar tolerance() const { return m_tolerance; }
 
@@ -91,6 +104,7 @@ private:
     std::uint32_t m_iteration;
     std::uint32_t m_stagnation;
     std::uint32_t m_stagnation_limit;
+    stationarity_scale<Scalar> m_scale;
     default_convergence<Scalar> m_convergence;
 
     template <typename Convergence>
@@ -123,6 +137,7 @@ step_result<Scalar> member_step(State& s, step_result<Scalar> result, Ends ends)
     using vector_type = std::remove_cvref_t<decltype(s.x)>;
     if constexpr(boxed_problem<Problem, Scalar>)
         result.bound_violation = box_violation_inf<Scalar, vector_type::RowsAtCompileTime>(s.x, s.lower, s.upper);
+    s.judge.stamp(result, s.inner);
     const solver_status verdict = s.judge.judge(result);
     if(verdict == solver_status::running)
         return working_step(result);

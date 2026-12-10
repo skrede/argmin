@@ -175,11 +175,11 @@ TEST_CASE("the scale in force follows the bound mode and never overwrites a stam
     scale.bind(stationarity_scaling_mode::initial_gradient);
     CHECK(scale.in_force() == 7.5);
     step_result<double> unstamped{};
-    scale.stamp(unstamped);
+    scale.stamp(unstamped, gradient_free_state{});
     CHECK(unstamped.stationarity_scale == 7.5);
     step_result<double> stamped{};
     stamped.stationarity_scale = 3.0;
-    scale.stamp(stamped);
+    scale.stamp(stamped, gradient_free_state{});
     CHECK(stamped.stationarity_scale == 3.0);
     scale.refresh(2.0);
     CHECK(scale.start() == 2.0);

@@ -67,7 +67,6 @@ public:
         init_schedule();
     }
 
-    // Per-policy options constructor.
     template <typename P, typename Convergence = default_convergence<scalar_type>>
         requires (std::constructible_from<step_budget_solver<Policies, N, Problem>, const P&,
                   const Eigen::VectorX<scalar_type>&, const solver_options<Convergence>&,
@@ -161,6 +160,7 @@ public:
             .objective_value = member_at(best_idx, seq, [](const auto& member) { return member.state().objective_value; }),
             .gradient_norm = member_at(best_idx, seq, [](const auto& member) { return member.gradient_norm(); }),
             .constraint_violation = member_at(best_idx, seq, [](const auto& member) { return member.constraint_violation(); }),
+            .stationarity_scale = member_at(best_idx, seq, [](const auto& member) { return member.stationarity_scale(); }),
             .x = best_x(seq),
         };
     }
@@ -315,6 +315,7 @@ private:
                     .objective_value = sr.objective_value,
                     .gradient_norm = sr.gradient_norm,
                     .constraint_violation = solver.constraint_violation(),
+                    .stationarity_scale = solver.stationarity_scale(),
                     .x = solver.state().x,
                 };
             }
@@ -333,11 +334,10 @@ private:
                 results_[i] = solve_result<scalar_type, N>{
                     .status = member_status(solver, group_status),
                     .objective_value = solver.state().objective_value,
-                    // Real last-reported gradient norm for this active solver
-                    // (NaN sentinel if it never stepped) -- never a fabricated
-                    // 0 that would read as a stationary point.
+                    // Real last-reported gradient norm for this active solver (NaN sentinel if it never stepped) -- never a fabricated 0 that would read as a stationary point.
                     .gradient_norm = solver.gradient_norm(),
                     .constraint_violation = solver.constraint_violation(),
+                    .stationarity_scale = solver.stationarity_scale(),
                     .x = solver.state().x,
                 };
             }

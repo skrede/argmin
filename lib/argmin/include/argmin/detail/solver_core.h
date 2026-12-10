@@ -289,7 +289,7 @@ public:
         detail::flag_non_finite_iterate(result, state_);
         result.x_norm = state_.x.norm();
         result.bound_violation = bound_measure_(state_);
-        scale_.stamp(result);
+        scale_.stamp(result, state_);
         ++iterations_;
         function_evaluations_ += result.evaluations;
         last_gradient_norm_ = result.gradient_norm;
@@ -427,7 +427,7 @@ private:
         , state_{make_state(problem, x0, opts)}
         , function_evaluations_{detail::evaluations_of(state_)}
         , last_status_{built_ ? detail::latch_status(state_) : solver_status::invalid_problem}
-        , scale_{detail::start_scale<scalar_type>(state_, last_status_), opts.stationarity_scaling}
+        , scale_{detail::start_scale<scalar_type>(problem_ptr_, state_, last_status_), opts.stationarity_scaling}
     {
         options_.convergence.reset();
         write_policy_hints(options_.convergence);
@@ -493,7 +493,7 @@ private:
         if constexpr(!std::is_same_v<Problem, void>)
             bound_measure_.refresh(*problem_ptr_);
         last_status_ = status;
-        scale_.refresh(detail::start_scale<scalar_type>(state_, status));
+        scale_.refresh(detail::start_scale<scalar_type>(problem_ptr_, state_, status));
         iterations_ = 0;
         function_evaluations_ = detail::evaluations_of(state_) - evaluations_before;
         last_gradient_norm_ = std::numeric_limits<scalar_type>::quiet_NaN();

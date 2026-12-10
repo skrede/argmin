@@ -57,6 +57,7 @@
 #include "argmin/detail/problem_shape.h"
 #include "argmin/detail/bound_projection.h"
 #include "argmin/detail/evaluation_count.h"
+#include "argmin/detail/stationarity_scale.h"
 #include "argmin/options/augmented_lagrangian_defaults.h"
 #include "argmin/solver/lbfgsb_policy.h"
 #include "argmin/solver/options.h"
@@ -230,11 +231,31 @@ struct augmented_lagrangian_policy
 
         options_type opts;
         scalar_type constraint_tolerance_in_force{};
+        // The outer objective's gradient norm at the start, recorded by the first inner gradient evaluated there; an inner
+        // solve that evaluated none leaves NaN, so a later gradient at another point is never taken as the start.
+        std::optional<scalar_type> start_gradient_inf{};
+        stationarity_scaling_mode scaling_mode{stationarity_scaling_mode::absolute};
 
         template <typename SolverOptions>
         void bind_constraint_tolerance(const SolverOptions& solver_opts)
         {
             constraint_tolerance_in_force = static_cast<scalar_type>(solver_opts.constraint_tolerance.value_or(opts.constraint_tolerance.value_or(augmented_lagrangian_defaults<scalar_type>::constraint_tolerance)));
+        }
+
+        void bind_stationarity_scaling(stationarity_scaling_mode mode) { scaling_mode = mode; }
+
+        template <typename Outer>
+        static void outer_gradient(const Outer& outer, const Eigen::Vector<scalar_type, N>& xin, Eigen::Vector<scalar_type, N>& g, Eigen::Vector<scalar_type, g_tmp_buf_dim>& g_tmp, std::optional<scalar_type>& start)
+        {
+            if constexpr(N == Outer::problem_dimension)
+                outer.gradient(xin, g);
+            else
+            {
+                outer.gradient(Eigen::Vector<scalar_type, N>(xin), g_tmp);
+                g = g_tmp;
+            }
+            if(!start)
+                start = detail::largest_magnitude<scalar_type>(g.size(), [&](Eigen::Index i) -> scalar_type { return g[i]; });
         }
 
         // Synthetic subproblem for the inner solver.
@@ -251,15 +272,13 @@ struct augmented_lagrangian_policy
             const Eigen::VectorX<scalar_type>* lam_eq;
             const Eigen::VectorX<scalar_type>* lam_ineq;
             const scalar_type* pen;
-            // Pointers to the boxed per-inner-iter buffers; mutated by
-            // value() / gradient() through the indirection. Eliminates the
-            // O(outer * inner * m) c_all / J_all / g_tmp allocations the
-            // pre-fix subproblem incurred.
+            // The boxed per-inner-iteration buffers, mutated by value() and gradient() so an inner solve allocates none.
             Eigen::VectorX<scalar_type>* c_all_buf;
             Eigen::MatrixX<scalar_type>* J_all_buf;
             Eigen::Vector<scalar_type, g_tmp_buf_dim>* g_tmp_buf;
             Eigen::VectorX<scalar_type>* shift_eq_buf;
             Eigen::VectorX<scalar_type>* shift_ineq_buf;
+            std::optional<scalar_type>* start_gradient_inf;
             int neq, nineq;
 
             [[nodiscard]] int dimension() const { return dim; }
@@ -280,16 +299,7 @@ struct augmented_lagrangian_policy
             void gradient(const Eigen::Vector<scalar_type, N>& xin,
                           Eigen::Vector<scalar_type, N>& g) const
             {
-                constexpr int PD = P::problem_dimension;
-                if constexpr(N == PD)
-                {
-                    outer->gradient(xin, g);
-                }
-                else
-                {
-                    outer->gradient(Eigen::Vector<scalar_type, N>(xin), *g_tmp_buf);
-                    g = *g_tmp_buf;
-                }
+                outer_gradient(*outer, xin, g, *g_tmp_buf, *start_gradient_inf);
                 const int m = neq + nineq;
                 if(m > 0)
                 {
@@ -313,6 +323,7 @@ struct augmented_lagrangian_policy
 
             [[nodiscard]] Eigen::Vector<scalar_type, N> lower_bounds() const { return *lo; }
             [[nodiscard]] Eigen::Vector<scalar_type, N> upper_bounds() const { return *hi; }
+            std::optional<scalar_type> inherited_start_gradient_inf() const { return *start_gradient_inf; }
         };
 
         // Equality-lifting synthetic subproblem for a constrained inner
@@ -344,6 +355,7 @@ struct augmented_lagrangian_policy
             Eigen::Vector<scalar_type, g_tmp_buf_dim>* g_tmp_buf;
             Eigen::VectorX<scalar_type>* shift_eq_buf;
             Eigen::VectorX<scalar_type>* shift_ineq_buf;
+            std::optional<scalar_type>* start_gradient_inf;
             int neq, nineq;
 
             [[nodiscard]] int dimension() const { return dim; }
@@ -367,16 +379,7 @@ struct augmented_lagrangian_policy
             void gradient(const Eigen::Vector<scalar_type, N>& xin,
                           Eigen::Vector<scalar_type, N>& g) const
             {
-                constexpr int PD = P::problem_dimension;
-                if constexpr(N == PD)
-                {
-                    outer->gradient(xin, g);
-                }
-                else
-                {
-                    outer->gradient(Eigen::Vector<scalar_type, N>(xin), *g_tmp_buf);
-                    g = *g_tmp_buf;
-                }
+                outer_gradient(*outer, xin, g, *g_tmp_buf, *start_gradient_inf);
                 if(neq > 0)
                 {
                     outer->constraints(xin, *c_all_buf);
@@ -420,6 +423,7 @@ struct augmented_lagrangian_policy
 
             [[nodiscard]] Eigen::Vector<scalar_type, N> lower_bounds() const { return *lo; }
             [[nodiscard]] Eigen::Vector<scalar_type, N> upper_bounds() const { return *hi; }
+            std::optional<scalar_type> inherited_start_gradient_inf() const { return *start_gradient_inf; }
         };
 
         using rebound_inner = typename InnerPolicy::template rebind<N>;
@@ -632,6 +636,7 @@ struct augmented_lagrangian_policy
             sp.g_tmp_buf = &ctx.g_tmp_buf;
             sp.shift_eq_buf = &ctx.shift_eq_buf;
             sp.shift_ineq_buf = &ctx.shift_ineq_buf;
+            sp.start_gradient_inf = &s.start_gradient_inf;
             sp.neq = s.n_eq;
             sp.nineq = s.n_ineq;
         }
@@ -661,18 +666,10 @@ struct augmented_lagrangian_policy
                 s.c_ineq = c_all.tail(s.n_ineq);
             }
 
-            ctx.inner_solve_opts = inner_solve_options(inner_max, std::max(*s.omega, inner_grad_tol));
+            ctx.inner_solve_opts = inner_solve_options(inner_max, std::max(*s.omega, inner_grad_tol), s.scaling_mode);
 
-            // Warm-start or cold-start the persisted inner solver. Warm-start
-            // is correct only when the augmented Lagrangian has not changed
-            // materially since the last inner solve: CGT 1991 §3 prescribes a
-            // fresh inner state after each penalty reduction because the
-            // L-BFGS curvature pairs encode the inverse Hessian of the
-            // previous penalty's AL and are stale once mu shrinks.
-            // Multiplier-only updates leave mu fixed (lambda shifts by
-            // O(c/mu)), so warm-starting through them is fine. The solver is
-            // constructed once on first use and thereafter reused via reset /
-            // reset_clear -- never reconstructed.
+            // Conn, Gould and Toint (1991) section 3 prescribe a fresh inner state after each penalty reduction, since the
+            // curvature pairs of the previous penalty's augmented Lagrangian are stale; a multiplier-only update warm-starts.
             const bool warm_start_requested = s.opts.warm_start_inner;
             const bool mu_changed = s.mu_at_last_inner_solve.has_value()
                                     && *s.mu_at_last_inner_solve != s.mu;
@@ -683,6 +680,8 @@ struct augmented_lagrangian_policy
                 ctx.inner_solver->reset(s.x);
             else
                 ctx.inner_solver->reset_clear(s.x);
+            if(!s.start_gradient_inf)
+                s.start_gradient_inf = std::numeric_limits<scalar_type>::quiet_NaN();
             s.mu_at_last_inner_solve = s.mu;
 
             // Arm the chunk state machine for this inner solve. The inner
@@ -949,10 +948,11 @@ struct augmented_lagrangian_policy
     // The inner solve is gated on its KKT residual, which every supported inner solver reports as the stationarity of its
     // subproblem (for the moving-asymptotes family, the projected inner-KKT residual of its dual solve): the omega_k -> 0
     // quantity of the outer schedule, where the raw gradient norm would be the wrong measure.
-    static solver_options<default_convergence<scalar_type>> inner_solve_options(std::uint32_t max_iterations, scalar_type gradient_threshold)
+    static solver_options<default_convergence<scalar_type>> inner_solve_options(std::uint32_t max_iterations, scalar_type gradient_threshold, stationarity_scaling_mode mode)
     {
         solver_options<default_convergence<scalar_type>> opts;
         opts.max_iterations = max_iterations;
+        opts.stationarity_scaling = mode;
         auto& criteria = opts.convergence.criteria;
         std::get<gradient_tolerance_criterion<scalar_type>>(criteria).threshold = gradient_threshold;
         std::get<objective_tolerance_criterion<scalar_type>>(criteria).threshold = augmented_lagrangian_defaults<scalar_type>::inner_stall_threshold;
@@ -977,13 +977,13 @@ struct augmented_lagrangian_policy
             s.c_ineq = c_all.tail(s.n_ineq);
         }
         s.outer_iter = 0;
-        // Abandon any mid-chunk inner solve. The inner solver and its algorithm state (e.g. compact_lbfgs curvature
-        // pairs) are KEPT and warm-restarted at x0, so a warm per-tick reset is reconstruction-free and allocation-free;
-        // the subproblem storage is kept too, its pointers re-seeded at the top of the next step.
+        // Abandon any mid-chunk inner solve. The inner solver, its algorithm state (e.g. compact_lbfgs curvature pairs) and the
+        // subproblem storage are kept and warm-restarted at x0, so a warm per-tick reset is reconstruction-free and allocation-free.
         s.inner_active = false;
         s.last_inner_advance = 0;
-        // Re-seed the adaptive inner tolerance on the next step from the current penalty regime.
+        // The adaptive inner tolerance is re-seeded from the current penalty regime, and the start gradient recaptured, on the next step.
         s.omega.reset();
+        s.start_gradient_inf.reset();
         return detail::latch_status(s);
     }
 

@@ -43,11 +43,18 @@ Scalar largest_magnitude(Eigen::Index count, Entry entry)
     return largest;
 }
 
+// A state that captures its start gradient during its first step, as the augmented Lagrangian does from its first inner
+// gradient, holds it in a slot that is empty until then.
+template <typename State>
+concept captures_start_gradient = requires(const State& s) { s.start_gradient_inf.has_value(); };
+
 // A least-squares state's gradient J^T r is taken one column at a time, so no product is materialized.
 template <typename Scalar, typename State>
 std::optional<Scalar> start_gradient_inf(const State& s)
 {
-    if constexpr(requires { s.g[0]; })
+    if constexpr(captures_start_gradient<State>)
+        return s.start_gradient_inf;
+    else if constexpr(requires { s.g[0]; })
         return largest_magnitude<Scalar>(s.g.size(), [&](Eigen::Index i) -> Scalar { return s.g[i]; });
     else if constexpr(requires { s.J.col(0).dot(s.r); })
         return largest_magnitude<Scalar>(s.J.cols(), [&](Eigen::Index j) -> Scalar { return s.J.col(j).dot(s.r); });
@@ -55,41 +62,66 @@ std::optional<Scalar> start_gradient_inf(const State& s)
         return std::nullopt;
 }
 
-// A rejected start leaves the policy's gradient buffers sized but unwritten, so only a running start is read.
-template <typename Scalar, typename State>
-Scalar start_scale(const State& s, solver_status latched)
+// A problem that stands for a subproblem of an enclosing solve, such as an augmented-Lagrangian subproblem, carries that
+// solve's start gradient.
+template <typename Scalar, typename Problem, typename State>
+std::optional<Scalar> start_gradient_inf(const Problem* problem, const State& s)
+{
+    if constexpr(requires { problem->inherited_start_gradient_inf(); })
+        return problem->inherited_start_gradient_inf();
+    else
+        return start_gradient_inf<Scalar>(s);
+}
+
+// A rejected start leaves the policy's gradient buffers sized but unwritten, so only a running start is read. An empty
+// capture slot leaves the scale pending (nullopt) until the first step fills it.
+template <typename Scalar, typename Problem, typename State>
+std::optional<Scalar> start_scale(const Problem* problem, const State& s, solver_status latched)
 {
     if(latched != solver_status::running)
         return Scalar(1);
-    return stationarity_scale_from(start_gradient_inf<Scalar>(s).value_or(Scalar(1)));
+    const std::optional<Scalar> start = start_gradient_inf<Scalar>(problem, s);
+    if(!start && captures_start_gradient<State>)
+        return std::nullopt;
+    return stationarity_scale_from(start.value_or(Scalar(1)));
+}
+
+template <typename Scalar, typename State>
+std::optional<Scalar> start_scale(const State& s, solver_status latched)
+{
+    return start_scale<Scalar>(static_cast<const void*>(nullptr), s, latched);
 }
 
 template <typename Scalar>
 class stationarity_scale
 {
 public:
-    stationarity_scale(Scalar start, stationarity_scaling_mode mode)
+    stationarity_scale(std::optional<Scalar> start, stationarity_scaling_mode mode)
         : m_start{start}
         , m_mode{mode}
     {}
 
-    void refresh(Scalar start) { m_start = start; }
+    void refresh(std::optional<Scalar> start) { m_start = start; }
 
     void bind(stationarity_scaling_mode mode) { m_mode = mode; }
 
-    Scalar start() const { return m_start; }
+    Scalar start() const { return m_start.value_or(Scalar(1)); }
 
-    Scalar in_force() const { return m_mode == stationarity_scaling_mode::initial_gradient ? m_start : Scalar(1); }
+    Scalar in_force() const { return m_mode == stationarity_scaling_mode::initial_gradient ? start() : Scalar(1); }
 
-    // A step that already carries a scale, such as a decorator member's, keeps it.
-    void stamp(step_result<Scalar>& r) const
+    // A pending scale is resolved once, from the slot the step filled. A step that already carries a scale, such as a
+    // decorator member's, keeps it.
+    template <typename State>
+    void stamp(step_result<Scalar>& r, const State& s)
     {
+        if(!m_start)
+            m_start = start_scale<Scalar>(s, solver_status::running);
         if(!r.stationarity_scale)
             r.stationarity_scale = in_force();
     }
 
 private:
-    Scalar m_start;
+    std::optional<Scalar> m_start;
     stationarity_scaling_mode m_mode;
 };
 

@@ -171,10 +171,8 @@ function	lib/argmin/include/argmin/solver/alternative/gcmma/rho_wval_policy.h	st
 function	lib/argmin/include/argmin/solver/alternative/isres/nlopt_faithful_policy.h	step	233
 function	lib/argmin/include/argmin/solver/alternative/isres/original_argmin_policy.h	step	118
 function	lib/argmin/include/argmin/solver/alternative/isres/runarsson_yao_paper_policy.h	step	216
-function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	gradient	27
-function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	gradient	30
 function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	init	59
-function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	step	335
+function	lib/argmin/include/argmin/solver/augmented_lagrangian_policy.h	step	330
 function	lib/argmin/include/argmin/solver/bobyqa_policy.h	build_explicit_hessian	34
 function	lib/argmin/include/argmin/solver/bobyqa_policy.h	frobenius_model_reset	76
 function	lib/argmin/include/argmin/solver/bobyqa_policy.h	init	108

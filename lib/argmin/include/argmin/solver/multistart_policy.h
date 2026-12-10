@@ -66,6 +66,8 @@ struct multistart_policy
         // inner violation for constrained inner policies instead of silently reading zero.
         Eigen::VectorX<scalar_type> c_eq{};
         Eigen::VectorX<scalar_type> c_ineq{};
+
+        void bind_stationarity_scaling(stationarity_scaling_mode mode) { judge.bind_scaling(mode); }
     };
 
     Inner inner_policy_{};
@@ -99,7 +101,7 @@ struct multistart_policy
         state_type<Problem> s;
         s.inner = inner_policy_.init(problem, x0, opts);
         s.dimension = problem.dimension();
-        s.judge = detail::member_judge<scalar_type>{opts, inner_policy_, effective_stall_budget(s.dimension)};
+        s.judge = detail::member_judge<scalar_type>{opts, inner_policy_, s.inner, effective_stall_budget(s.dimension)};
 
         if constexpr(detail::boxed_problem<Problem, scalar_type>)
         {
@@ -138,20 +140,21 @@ private:
     template <typename P>
     void start_next(state_type<P>& s)
     {
+        solver_status member_status{};
         if constexpr(detail::boxed_problem<P, scalar_type>)
-            inner_policy_.reset_clear(s.inner, detail::halton_to_bounds<scalar_type>(s.restart_count, s.dimension, s.lower, s.upper));
+            member_status = inner_policy_.reset_clear(s.inner, detail::halton_to_bounds<scalar_type>(s.restart_count, s.dimension, s.lower, s.upper));
         else
-            inner_policy_.reset_clear(s.inner, s.best.x());
+            member_status = inner_policy_.reset_clear(s.inner, s.best.x());
         ++s.restart_count;
         s.restart_pending = false;
-        s.judge.restart();
+        s.judge.restart(s.inner, member_status);
         sync_from_inner(s);
     }
 
     template <typename P>
     static solver_status settle(state_type<P>& s, solver_status status)
     {
-        s.judge.restart();
+        s.judge.restart(s.inner, status);
         s.best.clear();
         s.restart_pending = false;
         s.restart_count = 0;
