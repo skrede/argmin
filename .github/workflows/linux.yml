@@ -209,6 +209,7 @@ jobs:
       - name: Install lld
         run: sudo apt-get update && sudo apt-get install -y lld
 
+      # lld cannot link gcc's slim LTO objects, and LTO turns -gsplit-dwarf off, so the sanitized tests link without it.
       - name: Configure
         env:
           CC: ${{ matrix.cc }}
@@ -218,6 +219,7 @@ jobs:
             -DCMAKE_CXX_FLAGS="${{ matrix.flags }} -gsplit-dwarf" \
             -DCMAKE_CXX_FLAGS_RELEASE="${{ matrix.release_flags || '-O3 -DNDEBUG' }}" \
             -DCMAKE_EXE_LINKER_FLAGS="${{ matrix.flags }} -fuse-ld=lld" \
+            -DARGMIN_TEST_LTO=OFF \
             -DARGMIN_BUILD_TESTS=ON \
             -DARGMIN_CMAKE_FETCH_DEPS=ON
 
