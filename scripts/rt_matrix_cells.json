@@ -926,7 +926,7 @@
               "evidence": [
                 {"kind": "ctest_test", "name": "isres_policy: a fixed seed is bit-for-bit deterministic within one process", "note": "same process, same seed"},
                 {"kind": "ctest_test", "name": "isres_policy: determinism is seed-specific, not accidental"},
-                {"kind": "ctest_test", "name": "isres_policy: the reset path is deterministic from the same seed"},
+                {"kind": "ctest_test", "name": "isres variants: a fixed seed retraces a fresh run after reset and reset_clear"},
                 {"kind": "ci_job", "name": "c++20 (build + ctest)"},
                 {"kind": "ci_job", "name": "c++23 (build + ctest)"}
               ]
