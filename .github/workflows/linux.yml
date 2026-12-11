@@ -68,6 +68,11 @@ jobs:
         if: matrix.coverage
         run: pip install gcovr==8.6
 
+      # ld.bfd needs about 19 GB to link the Debug unit tests with full debug info, above the runner's 16 GB.
+      - name: Install lld
+        if: matrix.coverage
+        run: sudo apt-get update && sudo apt-get install -y lld
+
       - name: Configure
         env:
           CC: ${{ matrix.cc }}
@@ -75,8 +80,9 @@ jobs:
         run: |
           if [ "${{ matrix.coverage }}" = "true" ]; then
             cmake . -B build -DCMAKE_BUILD_TYPE=Debug \
-              -DCMAKE_CXX_FLAGS="-Werror -Wno-invalid-feature-combination --coverage" \
+              -DCMAKE_CXX_FLAGS="-Werror -Wno-invalid-feature-combination --coverage -gsplit-dwarf" \
               -DCMAKE_C_FLAGS="--coverage" \
+              -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
               -DARGMIN_BUILD_TESTS=ON \
               -DARGMIN_BUILD_BENCHMARKS=OFF \
               -DARGMIN_BUILD_EXAMPLES=OFF \
@@ -199,15 +205,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # ld.bfd needs about 19 GB to link the sanitized unit tests with full debug info, above the runner's 16 GB.
+      - name: Install lld
+        run: sudo apt-get update && sudo apt-get install -y lld
+
       - name: Configure
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
         run: |
           cmake . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type || 'Debug' }} \
-            -DCMAKE_CXX_FLAGS="${{ matrix.flags }}" \
+            -DCMAKE_CXX_FLAGS="${{ matrix.flags }} -gsplit-dwarf" \
             -DCMAKE_CXX_FLAGS_RELEASE="${{ matrix.release_flags || '-O3 -DNDEBUG' }}" \
-            -DCMAKE_EXE_LINKER_FLAGS="${{ matrix.flags }}" \
+            -DCMAKE_EXE_LINKER_FLAGS="${{ matrix.flags }} -fuse-ld=lld" \
             -DARGMIN_BUILD_TESTS=ON \
             -DARGMIN_CMAKE_FETCH_DEPS=ON
 
