@@ -156,7 +156,7 @@ std::pair<Eigen::Vector<Scalar, N>, Eigen::Vector<Scalar, Mw>> solve_equality_qp
     if(m == 0)
     {
         Eigen::LLT<Eigen::Matrix<Scalar, N, N>> llt(G);
-        if(reduced_hessian_ok && llt.info() != Eigen::Success)
+        if(reduced_hessian_ok && !cholesky_is_definite(llt, n))
             *reduced_hessian_ok = false;
         Eigen::Vector<Scalar, N> p = llt.solve(-g_k);
         return {p, Eigen::Vector<Scalar, Mw>{}};
@@ -209,7 +209,7 @@ std::pair<Eigen::Vector<Scalar, N>, Eigen::Vector<Scalar, Mw>> solve_equality_qp
     // the LLT fails and the subproblem direction is unreliable (the QP is
     // non-convex on the current null space). Surface it to the caller instead
     // of consuming a NaN solve. For the convex contract this never fires.
-    if(reduced_hessian_ok && llt.info() != Eigen::Success)
+    if(reduced_hessian_ok && !cholesky_is_definite(llt, nz))
         *reduced_hessian_ok = false;
 
     Eigen::Matrix<Scalar, Eigen::Dynamic, 1> rhs(nz);
@@ -1103,7 +1103,7 @@ private:
         if(m == 0)
         {
             llt_reduced_.compute(G);
-            if(reduced_hessian_ok && llt_reduced_.info() != Eigen::Success)
+            if(reduced_hessian_ok && !cholesky_is_definite(llt_reduced_, n))
                 *reduced_hessian_ok = false;
             p_sub_.head(n) = llt_reduced_.solve(-g_k);
             qr_valid_ = false;
@@ -1143,7 +1143,7 @@ private:
         if(nz < n)
             ZtGZ_padded_.bottomRightCorner(n - nz, n - nz).setIdentity();
         llt_reduced_.compute(ZtGZ_padded_);
-        if(reduced_hessian_ok && llt_reduced_.info() != Eigen::Success)
+        if(reduced_hessian_ok && !cholesky_is_definite(llt_reduced_, nz))
             *reduced_hessian_ok = false;
 
         rhs_.head(nz).noalias() = Z_block.transpose() * g_k;

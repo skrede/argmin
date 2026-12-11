@@ -5,6 +5,7 @@
 #include <Eigen/Core>
 
 #include <cmath>
+#include <limits>
 #include <cstdint>
 #include <algorithm>
 
@@ -35,6 +36,25 @@ bool equality_projection_is_reliable(const Eigen::MatrixBase<Derived>& r_diag,
 {
     const Scalar smallest = r_diag.head(m_eq).cwiseAbs().minCoeff();
     return smallest > eps * Scalar(m_eq) * r_diag.head(m_eq).cwiseAbs().maxCoeff();
+}
+
+// The same rank decision on a Cholesky factor, whose pivot L_kk^2 is judged against max_i G_ii = max_i ||L_i||^2: a
+// matrix singular to round-off can factor with a rounding-level last pivot, and its solve is not a step.
+template <typename Llt>
+bool cholesky_is_definite(const Llt& llt, std::int32_t n)
+{
+    using Scalar = typename Llt::Scalar;
+    if(llt.info() != Eigen::Success)
+        return false;
+    const auto& L = llt.matrixLLT();
+    Scalar smallest = std::numeric_limits<Scalar>::infinity();
+    Scalar largest{0};
+    for(std::int32_t i = 0; i < n; ++i)
+    {
+        smallest = std::min(smallest, L(i, i) * L(i, i));
+        largest = std::max(largest, L.row(i).head(i + 1).squaredNorm());
+    }
+    return smallest > Eigen::NumTraits<Scalar>::epsilon() * Scalar(n) * largest;
 }
 
 // Componentwise backward-error scale max_i sum_j |a_ij||x_j| (Higham, Accuracy and Stability of

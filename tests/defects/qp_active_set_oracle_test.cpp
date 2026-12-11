@@ -36,7 +36,7 @@ TEST_CASE("dense active-set QP refuses a row bounded below by +inf or reports it
     CHECK((!outcome || outcome->status == qp_solve_status::primal_infeasible));
 }
 
-TEST_CASE("dense active-set QP refuses a Hessian singular to round-off or returns a finite x", "[known-defect][!shouldfail]")
+TEST_CASE("dense active-set QP refuses a Hessian singular to round-off or returns a finite x", "[qp]")
 {
     const Eigen::VectorXd none(0);
     dense_active_set_qp_solver<double> solver(4, 0);
