@@ -41,6 +41,16 @@ jobs:
       - name: Build
         run: cmake --build build --config Release
 
+      # The compile probes run cl.exe /Zs under ctest, which needs the INCLUDE path the Visual Studio generator sets only
+      # inside MSBuild.
+      - name: Load the Visual Studio environment
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VSINSTALL=%%i"
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+          >> "%GITHUB_ENV%" echo INCLUDE=%INCLUDE%
+          >> "%GITHUB_ENV%" echo LIB=%LIB%
+
       - name: Test
         run: cd build && ctest -C Release --output-on-failure --timeout 30
 
