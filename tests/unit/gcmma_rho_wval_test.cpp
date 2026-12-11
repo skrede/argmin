@@ -93,6 +93,25 @@ struct wide_quadratic
     Eigen::VectorXd upper_bounds() const { return Eigen::VectorXd{{10.0}}; }
 };
 
+// The wide quadratic with an inequality row no box point makes active, so the
+// policy has a dual to solve while the objective keeps its overshoot.
+struct guarded_wide_quadratic : wide_quadratic
+{
+    int num_inequality() const { return 1; }
+
+    void constraints(const Eigen::VectorXd& x, Eigen::VectorXd& c) const
+    {
+        c.resize(1);
+        c[0] = 20.0 + x[0];
+    }
+
+    void constraint_jacobian(const Eigen::VectorXd&, Eigen::MatrixXd& J) const
+    {
+        J.resize(1, 1);
+        J(0, 0) = 1.0;
+    }
+};
+
 }
 
 TEST_CASE("gcmma rho-wval converges on HS024", "[gcmma_rho_wval]")
@@ -222,21 +241,28 @@ TEST_CASE("gcmma rho-wval commits a non-conservative improving trial",
 
 // Per-iter-cost: the inner box-constrained dual solver is constructed once
 // per outer iteration and cold-restarted (reset_clear) across the inner
-// conservativity loop, not re-allocated on every inner iteration. HS024's
-// cubic objective is non-conservative under the reciprocal approximation, so
-// the inner loop runs several iterations per outer step -- a per-inner
-// re-construction would call init up to max_inner times per outer.
+// conservativity loop, not re-allocated on every inner iteration. With a
+// small rho the first trial from x0 = -3 overshoots far past conservativity,
+// so the first outer step runs several inner iterations by a margin no
+// rounding decides -- a per-inner re-construction would call init up to
+// max_inner times per outer.
 TEST_CASE("gcmma rho-wval constructs the dual solver once per outer",
           "[gcmma_rho_wval]")
 {
-    hs024 problem;
-    Eigen::Vector<double, 2> x0 = problem.initial_point();
+    guarded_wide_quadratic problem;
+    Eigen::VectorXd x0{{-3.0}};
     solver_options opts;
     opts.max_iterations = 500;
 
     alternative::gcmma::rho_wval_policy<
-        double, hs024<>::problem_dimension, counting_lbfgsb> policy;
-    auto s = policy.init(problem, x0, opts);
+        double, dynamic_dimension, counting_lbfgsb> policy;
+    alternative::gcmma::rho_wval_policy<
+        double, dynamic_dimension, counting_lbfgsb>::options_type popts;
+    popts.rho_init = 1e-5;
+    popts.rho_min = 1e-5;
+    popts.rho_decay = 1.0;
+    popts.raai = 0.0;
+    auto s = policy.init(problem, x0, opts, popts);
 
     g_dual_init_count = 0;
     g_dual_reset_clear_count = 0;
