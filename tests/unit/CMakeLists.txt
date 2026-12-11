@@ -19,6 +19,10 @@ add_executable(argmin_unit_tests
     cobyla_bounds_test.cpp
     cobyla_invalid_box_test.cpp
     hock_schittkowski_test.cpp
+    hock_schittkowski_sqp_test.cpp
+    hock_schittkowski_augmented_lagrangian_test.cpp
+    hock_schittkowski_moving_asymptote_test.cpp
+    hock_schittkowski_derivative_free_test.cpp
     bobyqa_test.cpp
     bobyqa_bounds_test.cpp
     bobyqa_xbase_shift_test.cpp
@@ -269,6 +273,8 @@ add_executable(argmin_float_tests
     float/filter_slsqp_float_hs071_hs024.cpp
     float/filter_slsqp_float_hs043_sd024.cpp
     float/filter_nw_sqp_float_test.cpp
+    float/filter_nw_sqp_float_hs071_hs024.cpp
+    float/filter_nw_sqp_float_hs043_sd024.cpp
     float/trust_region_sqp_float_test.cpp
     float/least_squares_float_test.cpp
     float/mma_float_test.cpp
