@@ -75,6 +75,8 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <utility>
+#include <optional>
 #include <algorithm>
 
 namespace argmin
@@ -262,11 +264,7 @@ struct kraft_slsqp_policy
         // inside phi_ls and phi_soc lambdas. Exposed so benchmarks can
         // divide by iteration count to get "average backtracks per
         // step" without needing policy-internal instrumentation.
-        // Rationale: cartan's UR3e perf profile showed ~2.6x more
-        // absolute FK work per pose in argmin_slsqp than in
-        // nlopt_slsqp; the merit-function line search is the suspected
-        // source and this counter lets us measure the hypothesis
-        // directly.
+        // Rationale: profiling showed more function work per solve than NLopt's SLSQP, suspected in the line search.
         std::uint64_t line_search_calls{0};
 
         std::uint32_t iteration{0};
@@ -275,6 +273,7 @@ struct kraft_slsqp_policy
         int n_ineq{0};
         int n{0};
         bool invalid_problem{false};
+        bool last_step_null{false};
     };
 
     template <typename Problem, typename Convergence>
@@ -390,6 +389,7 @@ struct kraft_slsqp_policy
     {
         if(s.invalid_problem)
             return detail::rejected_step<Scalar>(s);
+        const bool repeated_null = std::exchange(s.last_step_null, false);
         // Invariant: s.g, s.c_eq/c_ineq and s.J_eq/J_ineq are fresh at s.x (init, reset and the previous step's bottom
         // block write them, and the drivers never move state.x between steps), so no top-of-step re-evaluation is needed.
 
@@ -516,10 +516,8 @@ struct kraft_slsqp_policy
                 // kkt_residual via the Full E-measure lets
                 // objective_tolerance_criterion declare convergence when
                 // the iterate is a true KKT point; constraint_violation
-                // reports L-infinity primal feasibility for dimensional
-                // consistency with kkt_residual. Mirrors nw_sqp_policy's
-                // null-step return so the two SQP policies behave
-                // consistently at near-optimum initial points.
+                // reports L-infinity primal feasibility. A null step changes no state, so a second one in a row
+                // would repeat until max_iterations and reports stalled instead.
                 //
                 // Reference: N&W 2e Section 18.3 (SQP null-step semantics);
                 //            Definition 12.1 + eq. 12.34 (full KKT
@@ -543,9 +541,10 @@ struct kraft_slsqp_policy
                                                           Eigen::Dynamic>(
                     s.objective_value, s.g, s.J_eq, s.J_ineq,
                     s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
-                    s.c_eq, s.c_ineq, s.x.norm(), reset_count);
+                    s.c_eq, s.c_ineq, s.x.norm(), reset_count, repeated_null ? std::optional{solver_status::stalled} : std::nullopt);
                 r.gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s);
                 detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
+                s.last_step_null = true;
                 return r;
             }
 
@@ -1070,6 +1069,7 @@ struct kraft_slsqp_policy
         }
         s.iteration = 0;
         s.line_search_calls = 0;
+        s.last_step_null = false;
         return detail::latch_status(s);
     }
 

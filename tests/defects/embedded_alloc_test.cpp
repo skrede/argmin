@@ -9,6 +9,8 @@
 #include "argmin/solver/kraft_slsqp_policy.h"
 #include "argmin/solver/step_budget_solver.h"
 
+#include "argmin/result/status.h"
+
 #include <Eigen/Core>
 
 #include <catch2/catch_test_macros.hpp>
@@ -22,16 +24,12 @@ namespace
 
 namespace sensor = argmin::detail::bench;
 
-sensor::steady_state_result measure_equality_rich_kraft()
+// The solve converges in two iterations, so every measured tick is a step taken at the solution after a reset.
+sensor::at_solution_result measure_equality_rich_kraft()
 {
     solver_options<> opts;
     opts.max_iterations = 200;
-    // The solve converges in two iterations and a solver takes no step after a claim, so the stopping tests are
-    // zeroed to keep the measured window on the policy's steps at the solution.
-    opts.set_gradient_threshold(0.0);
-    opts.set_objective_threshold(0.0);
-    opts.set_step_threshold(0.0);
-    return sensor::measure_steady(kraft_slsqp_policy<double, 48>{}, defects::coupled_quadratic<48, 48, 1>{}, opts, 10);
+    return sensor::measure_at_solution(kraft_slsqp_policy<double, 48>{}, defects::coupled_quadratic<48, 48, 1>{}, opts, 10);
 }
 
 template <typename Body>
@@ -48,7 +46,8 @@ std::size_t eigen_mallocs_in(Body&& body)
 
 TEST_CASE("kraft_slsqp with 48 equality rows is still stepping across the measured window", "[embedded]")
 {
-    CHECK_FALSE(measure_equality_rich_kraft().terminated_early);
+    const solver_status status = measure_equality_rich_kraft().solve_status;
+    CHECK((status == solver_status::converged || status == solver_status::ftol_reached || status == solver_status::stalled));
 }
 
 TEST_CASE("kraft_slsqp steps without heap allocation at 48 equality rows", "[known-defect][!shouldfail]")

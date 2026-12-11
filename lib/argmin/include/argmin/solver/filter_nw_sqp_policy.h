@@ -59,6 +59,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <utility>
 
 namespace argmin
 {
@@ -229,11 +230,8 @@ struct filter_nw_sqp_policy
         //                 closes the per-step ColPivHouseholderQR allocation
         //                 site that filter_nw_sqp's prior solve_qp free-
         //                 function path carried.
-        // Constraint bound M threaded from the problem's compile-time
-        // constraint count so the per-step qp_result multiplier storage
-        // and the working-set rank-scan QR get inline max-bounded storage
-        // (allocation-free steady-state solves). Falls back to the dynamic
-        // sentinel for problems without a static constraint_count.
+        // M bounds the multiplier storage and the working-set QR inline, so steady-state solves do not
+        // allocate; problems without a static constraint_count fall back to the dynamic sentinel.
         detail::active_set_qp_solver<Scalar, N, M> qp_solver;
         typename detail::active_set_qp_solver<Scalar, N, M>::result_type restoration_qp;
         Eigen::MatrixX<Scalar> AAt_workspace;
@@ -260,6 +258,7 @@ struct filter_nw_sqp_policy
         int n_ineq{0};
         int n{0};
         bool invalid_problem{false};
+        bool last_step_null{false};
     };
 
     template <typename Problem, typename Convergence>
@@ -366,6 +365,7 @@ struct filter_nw_sqp_policy
     {
         if(s.invalid_problem)
             return detail::rejected_step<Scalar>(s);
+        const bool repeated_null = std::exchange(s.last_step_null, false);
         const int n = s.n;
         const int m = s.n_eq + s.n_ineq;
 
@@ -567,10 +567,8 @@ struct filter_nw_sqp_policy
             // Null step: QP returned a zero direction (degeneracy or
             // active-set cycling). N&W 2e S18.4.
             //
-            // is_null_step=true exempts this iterate from
-            // step_tolerance stall detection so step_budget_solver gives
-            // the policy another iteration to break the degeneracy
-            // rather than flagging solver_status::stalled on iter 2.
+            // is_null_step=true exempts this iterate from step_tolerance stall detection, giving the policy one more
+            // iteration to break the degeneracy; a null step changes no state, so a second one in a row reports stalled.
             //
             // Dual convention: step_result.constraint_violation reports
             // L-infinity primal feasibility (dimensionally consistent with
@@ -605,9 +603,10 @@ struct filter_nw_sqp_policy
                                                       Eigen::Dynamic>(
                 s.objective_value, s.g, s.J_eq, s.J_ineq,
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
-                s.c_eq, s.c_ineq, s.x.norm(), reset_count);
+                s.c_eq, s.c_ineq, s.x.norm(), reset_count, repeated_null ? std::optional{solver_status::stalled} : std::nullopt);
             r.gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s);
             detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
+            s.last_step_null = true;
             // Mirror the cap-exhausted exit below: surface the
             // accumulated NaN-recovery and BFGS-skip counts so the
             // in-loop null-step return is symmetric with the post-loop
@@ -1148,6 +1147,7 @@ struct filter_nw_sqp_policy
         evaluate_at_x_(s);
         s.filter.clear();
         s.iteration = 0;
+        s.last_step_null = false;
         return detail::latch_status(s);
     }
 

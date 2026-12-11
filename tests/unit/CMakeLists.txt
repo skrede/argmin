@@ -45,6 +45,7 @@ add_executable(argmin_unit_tests
     robustness/kraft_recovery_test.cpp
     scheduling_test.cpp
     convergence_test.cpp
+    sqp_zero_step_test.cpp
     caller_precedence_test.cpp
     caller_precedence_gradient_test.cpp
     caller_precedence_sqp_test.cpp
