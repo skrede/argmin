@@ -7,6 +7,13 @@
 using namespace argmin;
 using namespace argmin::float_gate;
 
+// Each pair of fixtures is instantiated in its own translation unit: all four in one peak above a CI runner's memory
+// in a Debug sanitizer build.
+extern template void argmin::float_gate::check_line_search_tracks_double<argmin::filter_slsqp_policy, argmin::hs071>();
+extern template void argmin::float_gate::check_line_search_tracks_double<argmin::filter_slsqp_policy, argmin::hs024>();
+extern template void argmin::float_gate::check_line_search_tracks_double<argmin::filter_slsqp_policy, argmin::hs043>();
+extern template void argmin::float_gate::check_line_search_tracks_double<argmin::filter_slsqp_policy, argmin::sd024>();
+
 TEST_CASE("filter_slsqp in float tracks double on constrained Hock-Schittkowski fixtures at its own defaults", "[float]")
 {
     check_filter_family<filter_slsqp_policy>();

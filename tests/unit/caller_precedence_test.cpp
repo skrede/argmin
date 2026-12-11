@@ -1,13 +1,5 @@
 #include "precedence_visitor.h"
 
-#include "cases/sqp_cases.h"
-#include "cases/gradient_cases.h"
-#include "cases/stochastic_cases.h"
-#include "cases/least_squares_cases.h"
-#include "cases/derivative_free_cases.h"
-#include "cases/moving_asymptote_cases.h"
-#include "cases/trust_region_sqp_cases.h"
-
 #include "argmin/solver/options.h"
 #include "argmin/solver/mma_policy.h"
 #include "argmin/solver/convergence.h"
@@ -65,34 +57,6 @@ solver_options<> stalling_at(std::uint32_t max_iterations)
     opts.acceptable_stationarity = std::numeric_limits<double>::infinity();
     return opts;
 }
-}
-
-TEST_CASE("a caller's value wins over every gradient-family hint on both paths", "[precedence]")
-{
-    precedence::visitor visitor;
-    cases::visit_gradient_cases(visitor);
-}
-
-TEST_CASE("a caller's value wins over every sequential quadratic programming hint on both paths", "[precedence]")
-{
-    precedence::visitor visitor;
-    cases::visit_sqp_cases(visitor);
-    cases::visit_trust_region_sqp_cases(visitor);
-}
-
-TEST_CASE("a caller's value wins over every least-squares and derivative-free hint on both paths", "[precedence]")
-{
-    precedence::visitor visitor;
-    cases::visit_least_squares_cases(visitor);
-    cases::visit_derivative_free_cases(visitor);
-}
-
-TEST_CASE("a caller's value wins over every moving-asymptote and stochastic hint on both paths", "[precedence]")
-{
-    precedence::visitor visitor;
-    cases::visit_moving_asymptote_cases(visitor);
-    cases::visit_stochastic_cases(visitor);
-    CHECK(visitor.asymptote_cells() == cases::moving_asymptote_keys.size());
 }
 
 TEST_CASE("an options object reused across policies has the current policy's window in force", "[precedence]")

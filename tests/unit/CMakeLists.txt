@@ -42,6 +42,10 @@ add_executable(argmin_unit_tests
     scheduling_test.cpp
     convergence_test.cpp
     caller_precedence_test.cpp
+    caller_precedence_gradient_test.cpp
+    caller_precedence_sqp_test.cpp
+    caller_precedence_least_squares_test.cpp
+    caller_precedence_asymptote_test.cpp
     line_search_test.cpp
     multistart_test.cpp
     projected_gn_test.cpp
@@ -258,8 +262,12 @@ add_executable(argmin_float_tests
     float/harness_float_test.cpp
     float/lbfgsb_float_test.cpp
     float/nw_sqp_float_test.cpp
+    float/nw_sqp_float_hs071_hs035.cpp
+    float/nw_sqp_float_hs028_sd012.cpp
     float/kraft_slsqp_float_test.cpp
     float/filter_slsqp_float_test.cpp
+    float/filter_slsqp_float_hs071_hs024.cpp
+    float/filter_slsqp_float_hs043_sd024.cpp
     float/filter_nw_sqp_float_test.cpp
     float/trust_region_sqp_float_test.cpp
     float/least_squares_float_test.cpp
