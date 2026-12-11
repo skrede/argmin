@@ -29,7 +29,7 @@ constexpr int dim = hs043<>::problem_dimension;
 template <typename Policy>
 solve_result<double, dim> solve_near_hs043_optimum(std::int32_t coordinate, double offset)
 {
-    const hs043 problem;
+    const hs043<> problem;
     solver_options opts;
     opts.max_iterations = 10000;
     opts.set_gradient_threshold(1e-15);
