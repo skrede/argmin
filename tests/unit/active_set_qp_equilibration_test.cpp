@@ -1,3 +1,5 @@
+#include "equality_qp_fixtures.h"
+
 #include "argmin/detail/active_set_qp.h"
 
 #include <Eigen/Core>
@@ -7,42 +9,9 @@
 #include <cmath>
 
 using argmin::detail::qp_status;
-
-namespace
-{
-
-// min 0.5 ||x||^2 + d^T x over A_eq x = b_eq, each row and its right-hand side scaled by scale.
-template <typename Scalar>
-typename argmin::detail::active_set_qp_solver<Scalar>::result_type solve_scaled(
-    const Eigen::Matrix<Scalar, -1, -1>& A, const Eigen::Vector<Scalar, -1>& b, const Eigen::Vector<Scalar, -1>& scale,
-    const Eigen::Vector<Scalar, -1>& x0, const argmin::qp_options<Scalar>& opts = {})
-{
-    const auto n = static_cast<int>(x0.size());
-    const Eigen::Matrix<Scalar, -1, -1> A_eq = scale.asDiagonal() * A;
-    const Eigen::Vector<Scalar, -1> b_eq = scale.cwiseProduct(b);
-    argmin::detail::active_set_qp_solver<Scalar> solver(n, static_cast<int>(A.rows()));
-    return solver.solve(Eigen::Matrix<Scalar, -1, -1>::Identity(n, n).eval(), Eigen::Vector<Scalar, -1>::Zero(n).eval(), A_eq,
-                        b_eq, Eigen::Matrix<Scalar, -1, -1>(0, n), Eigen::Vector<Scalar, -1>(0), x0, opts);
-}
-
-template <typename Scalar>
-argmin::qp_options<Scalar> landing_only()
-{
-    argmin::qp_options<Scalar> opts;
-    opts.max_iterations = 0;
-    return opts;
-}
-
-template <typename Scalar>
-argmin::detail::qp_result<Scalar> solve_free(const Eigen::Matrix<Scalar, -1, -1>& A, const Eigen::Vector<Scalar, -1>& b,
-                                             const argmin::qp_options<Scalar>& opts = {})
-{
-    const auto n = static_cast<int>(A.cols());
-    return argmin::detail::solve_qp<Scalar>(Eigen::Matrix<Scalar, -1, -1>::Identity(n, n).eval(), Eigen::Vector<Scalar, -1>::Zero(n).eval(), A, b,
-                                            Eigen::Matrix<Scalar, -1, -1>(0, n), Eigen::Vector<Scalar, -1>(0), Eigen::Vector<Scalar, -1>::Zero(n).eval(), opts);
-}
-
-}
+using argmin::equality_qp::solve_free;
+using argmin::equality_qp::landing_only;
+using argmin::equality_qp::solve_scaled;
 
 TEST_CASE("active_set_qp_solver does not report infeasible nonsingular equality rows with a row of small norm", "[qp]")
 {
@@ -97,22 +66,6 @@ TEST_CASE("active_set_qp_solver judges nonsingular equality rows alike whatever 
     }
 }
 
-TEST_CASE("active_set_qp_solver reports infeasible dependent equality rows that miss each other at every norm", "[qp]")
-{
-    const Eigen::MatrixXd A{{1.0, 1.0}, {1.0, 1.0}};
-    const Eigen::VectorXd b{{0.0, 1.0}};
-    for(const double s : {1e-4, 1.0, 1e4, 1e8})
-    {
-        CAPTURE(s);
-        for(const Eigen::VectorXd& scale : {Eigen::VectorXd{{s, s}}, Eigen::VectorXd{{1.0, s}}, Eigen::VectorXd{{s, 1.0}}})
-        {
-            const auto r = solve_scaled<double>(A, b, scale, Eigen::VectorXd{{0.5, 0.0}});
-            CHECK(r.status == qp_status::infeasible);
-            CHECK_FALSE(r.primal_feasible);
-        }
-    }
-}
-
 TEST_CASE("active_set_qp_solver reports infeasible at once, at the as-given minimum-norm point, rows whose scaled right-hand side overflows", "[qp]")
 {
     const auto r = solve_scaled<double>(Eigen::MatrixXd{{1e-300, 0.0}, {0.0, 1.0}}, Eigen::VectorXd{{1e10, 1.0}}, Eigen::VectorXd::Ones(2),
@@ -146,41 +99,6 @@ TEST_CASE("active_set_qp_solver does not iterate from an equality landing that o
     CHECK(r.status == qp_status::infeasible);
     CHECK(r.iterations == 0);
     CHECK_FALSE(r.primal_feasible);
-}
-
-TEST_CASE("active_set_qp_solver reports infeasible equality rows parallel to rounding that miss each other", "[qp]")
-{
-    const Eigen::MatrixXd A{{-150.00079590797355, 384.01035640096256, 340.1964604198414},
-                            {-0.19808317738468709, 0.50710391957650502, 0.44924558837893502}};
-    const Eigen::VectorXd b{{-262.70120451507427, -0.34642565787074669}};
-    const auto r = solve_scaled<double>(A, b, Eigen::VectorXd::Ones(2), Eigen::VectorXd::Zero(3));
-    CHECK(r.status == qp_status::infeasible);
-    CHECK(r.iterations == 0);
-    CHECK_FALSE(r.primal_feasible);
-    CHECK(solve_free<double>(A, b).status == qp_status::infeasible);
-}
-
-TEST_CASE("active_set_qp_solver keeps consistent dependent equality rows of different norms", "[qp]")
-{
-    const Eigen::MatrixXd A{{1.0, 1.0}, {2.0, 2.0}};
-    const Eigen::VectorXd b{{1.0, 2.0}};
-    for(const double s : {1e-12, 1.0, 1e12})
-    {
-        CAPTURE(s);
-        const auto r = solve_scaled<double>(A, b, Eigen::VectorXd{{1.0, s}}, Eigen::VectorXd{{3.0, -1.0}});
-        CHECK(r.status == qp_status::optimal);
-        CHECK(r.primal_feasible);
-    }
-}
-
-TEST_CASE("active_set_qp_solver does not report infeasible a dependent row of small norm that a point meets within tolerance", "[qp]")
-{
-    // Equilibrated, the rows x0 = 1 and x0 = 2 miss each other; as given, the second row's residual at x0 = 1 is 1e-17.
-    const auto r = solve_scaled<double>(Eigen::MatrixXd{{1.0, 0.0}, {1.0, 0.0}}, Eigen::VectorXd{{1.0, 2.0}},
-                                        Eigen::VectorXd{{1.0, 1e-17}}, Eigen::VectorXd{{0.0, 0.0}});
-    REQUIRE(r.status == qp_status::optimal);
-    CHECK(r.primal_feasible);
-    CHECK(std::abs(r.x[0] - 1.0) <= 1e-12);
 }
 
 TEST_CASE("active_set_qp_solver holds a zero or subnormal equality row to its right-hand side beside a row of small norm", "[qp]")

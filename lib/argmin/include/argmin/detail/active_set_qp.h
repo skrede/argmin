@@ -961,8 +961,8 @@ private:
     }
 
     // The minimum-norm correction (Lemma 16.5), escalated to the pivoted factor when the unpivoted one is unreliable or
-    // misses tol. Rows the unpivoted screen finds independent have a common point; the others are judged on the
-    // minimum-norm solution rather than on the landing, whose rounding grows with the start.
+    // misses tol. Escalated rows are judged on the minimum-norm solution rather than on the landing, whose rounding grows
+    // with the start; the unpivoted screen cannot exempt them, as it ranks a larger dependent row against a smaller first.
     bool project_equalities(int n, int m_eq, Scalar tol, Scalar verify_tol)
     {
         qr_lambda_.compute(A_full_.topRows(m_eq).leftCols(n).transpose());
@@ -970,7 +970,7 @@ private:
         if(independent && project_equalities_unpivoted(n, m_eq, tol, equality_row_magnitude<Scalar>(A_full_.leftCols(n), x_.head(n), m_eq)))
             return true;
         const int rank = factor_equalities_pivoted(n, m_eq);
-        if(!independent && !equality_rows_consistent(n, m_eq, rank, verify_tol))
+        if(!equality_rows_consistent(n, m_eq, rank, verify_tol))
             return false;
         residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
         solve_minimum_norm(n, m_eq, rank);
