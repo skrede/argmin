@@ -11,6 +11,7 @@ add_executable(argmin_oracle_tests
     sqp_hs076_claim_test.cpp
     stochastic_coverage_test.cpp
     trust_region_sqp_coverage_test.cpp
+    degenerate_multiplier_test.cpp
     evaluation_count_test.cpp
     oracle_edge_test.cpp
     oracle_self_test.cpp

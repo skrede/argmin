@@ -2,8 +2,8 @@
 #define HPP_GUARD_ARGMIN_TESTS_SUPPORT_ORACLE_KKT_MEASURE_H
 
 #include "oracle/kkt_point.h"
+#include "oracle/sign_constrained_fit.h"
 
-#include <Eigen/QR>
 #include <Eigen/Core>
 
 #include <cmath>
@@ -119,7 +119,10 @@ Eigen::VectorX<Scalar> recover_multipliers(const kkt_point<Scalar>& pt, const st
     }
     if(rows.empty())
         return Eigen::VectorX<Scalar>(0);
-    return A.colPivHouseholderQr().solve(pt.g);
+    std::vector<bool> free;
+    for(const active_row<Scalar>& row : rows)
+        free.push_back(row.kind == active_kind::equality || row.kind == active_kind::fixed);
+    return sign_preferring_fit<Scalar>(A, pt.g, free);
 }
 
 // Projected-gradient stationarity (Nocedal and Wright 2e, Section 16.7) of the Lagrangian over the
