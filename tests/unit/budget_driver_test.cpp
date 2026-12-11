@@ -32,6 +32,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <ios>
 #include <chrono>
 #include <thread>
 #include <vector>
@@ -136,14 +137,21 @@ TEST_CASE("step_budget loop matches a manual step() loop bit-identically",
     auto loop_res = loop.step_n(K);
 
     for(int k = 0; k < 4; ++k)
+    {
+        INFO("x(" << k << ") " << std::hexfloat << loop.state().x(k) << " vs " << manual.state().x(k));
         CHECK(loop.state().x(k) == manual.state().x(k));
+    }
     CHECK(loop_res.iterations == K);
 
     // A second independent manual loop reproduces the objective sequence
     // exactly (deterministic policy dynamics).
     step_budget_solver<lbfgsb_policy<double, 4>, 4, rosenbrock<double, 4>> manual2{prob, x0};
     for(std::uint32_t i = 0; i < K; ++i)
-        CHECK(manual2.step().objective_value == traj[i]);
+    {
+        const double f = manual2.step().objective_value;
+        INFO("step " << i << ' ' << std::hexfloat << f << " vs " << traj[i]);
+        CHECK(f == traj[i]);
+    }
 }
 
 TEST_CASE("step_and_time with an infinite deadline reproduces the step trajectory",

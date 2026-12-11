@@ -650,6 +650,7 @@ jobs:
         run: |
           grep -m1 'model name' /proc/cpuinfo
           echo "avx512: $(grep -m1 -o 'avx512[a-z_]*' /proc/cpuinfo | head -1 || echo none)"
+          g++ -march=native -Q --help=target | grep -E '^\s+-m(arch|tune|prefer-vector-width)='
 
       - name: Configure (system deps, no FetchContent)
         env:
@@ -663,6 +664,17 @@ jobs:
 
       - name: Test (including the integration consumer path)
         run: cd build && ctest --output-on-failure
+
+      # A same-process bit-identity mismatch here has not reproduced off the runner, so the binary that showed it is kept
+      # for disassembly against a local reconstruction.
+      - name: Upload the unit-test binary
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: system-eigen-unit-tests
+          path: build/tests/unit/argmin_unit_tests
+          retention-days: 14
+          if-no-files-found: ignore
 
       # The float solves run in their own labeled step so a lost `float` label or an empty
       # selection fails here instead of passing vacuously.
