@@ -182,7 +182,7 @@ const Eigen::Vector<Scalar, N>& feasibility_step(kraft_lsq_qp_recovery_solver<Sc
 {
     ws.step_lower = lower - x;
     ws.step_upper = upper - x;
-    qp_solver.solve_into(qp, ws.identity, ws.zero, ws.A_eq, ws.b_eq, ws.A_ineq, ws.b_ineq, ws.step_lower, ws.step_upper);
+    qp_solver.template solve_into<Eigen::Dynamic>(qp, ws.identity, ws.zero, ws.A_eq, ws.b_eq, ws.A_ineq, ws.b_ineq, ws.step_lower, ws.step_upper);
     return qp.x;
 }
 
