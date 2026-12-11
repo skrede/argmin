@@ -46,7 +46,7 @@ TEST_CASE("dense active-set QP refuses a Hessian singular to round-off or return
 
 // P = b b^T for b = (2, 0, 84, 268) is singular on the subspace the equality rows leave free, and q has a component
 // along it, so the problem is unbounded below.
-TEST_CASE("dense active-set QP claims solved on a singular reduced Hessian only at a point that meets its rows", "[known-defect][!shouldfail]")
+TEST_CASE("dense active-set QP claims solved on a singular reduced Hessian only at a point that meets its rows", "[qp]")
 {
     const Eigen::Vector4d b(2.0, 0.0, 84.0, 268.0);
     Eigen::Matrix4d A = Eigen::Matrix4d::Zero();
@@ -58,9 +58,6 @@ TEST_CASE("dense active-set QP claims solved on a singular reduced Hessian only 
     const Eigen::Vector4d bounds = Eigen::Vector4d::Zero();
     dense_active_set_qp_solver<double> solver(4, 4);
     const auto outcome = solver.solve(b * b.transpose(), q, A, bounds, bounds);
-    REQUIRE(outcome.has_value());
-    REQUIRE(outcome->status == qp_solve_status::solved);
-    const oracle::qp_verdict v = oracle::judge_qp(Eigen::MatrixXd(b * b.transpose()), q, A, bounds, bounds, *outcome, oracle::qp_tolerances_of(dense_active_set_qp_options<double>{}));
-    CAPTURE(v.failing);
-    CHECK(v.ok);
+    const bool claims_solved = outcome && outcome->status == qp_solve_status::solved;
+    CHECK((!claims_solved || oracle::judge_qp(Eigen::MatrixXd(b * b.transpose()), q, A, bounds, bounds, *outcome, oracle::qp_tolerances_of(dense_active_set_qp_options<double>{})).ok));
 }
