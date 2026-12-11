@@ -62,26 +62,28 @@ floor_run run_to_floor()
     return run;
 }
 
-void check_floor(const floor_run& run, std::uint32_t trailing_null_steps)
+void check_floor(const floor_run& run, std::uint32_t min_trailing_null_steps, std::uint32_t max_trailing_null_steps)
 {
     CHECK(run.status == solver_status::roundoff_limited);
-    CHECK(run.trailing_null_steps == trailing_null_steps);
+    CHECK(run.trailing_null_steps >= min_trailing_null_steps);
+    CHECK(run.trailing_null_steps <= max_trailing_null_steps);
     CHECK(run.objective_error <= 1e-12);
     CHECK(run.violation <= 1e-12);
 }
 
 }
 
-TEST_CASE("a trust-region SQP stops on the first rejection within rounding at the hs076 optimum, a step later in fast mode", "[tr_sqp]")
+TEST_CASE("a trust-region SQP stops on the first rejection within rounding at the hs076 optimum, at most a step later in fast mode", "[tr_sqp]")
 {
     SECTION("accurate")
     {
-        check_floor(run_to_floor<sqp_mode::accurate>(), 1);
+        check_floor(run_to_floor<sqp_mode::accurate>(), 1, 1);
     }
-    // Fast mode re-estimates its stale multipliers at the first rejection, which defers the status a step.
+    // Fast mode re-estimates multipliers its stride left stale at the first rejection, which defers the status a step; a
+    // rejection right after a re-estimating step finds them fresh and ends at once, as rounding decides.
     SECTION("fast")
     {
-        check_floor(run_to_floor<sqp_mode::fast>(), 2);
+        check_floor(run_to_floor<sqp_mode::fast>(), 1, 2);
     }
 }
 

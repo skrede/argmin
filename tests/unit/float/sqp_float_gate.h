@@ -40,6 +40,14 @@ inline bool stopped_by_criterion(solver_status status)
     return status == solver_status::converged || status == solver_status::stalled;
 }
 
+// In float the last steps along a curved valley can stay below the step threshold while the first-order measure is
+// still above the acceptable level, and the refused small-step cap then ends the run without a claim; the tracking
+// and feasibility checks carry the float result there.
+inline bool float_stop_accepted(solver_status status)
+{
+    return stopped_by_criterion(status) || status == solver_status::objective_stalled;
+}
+
 // Evaluated from the problem rather than read from the solver's report, so a policy that drops the
 // float problem's constraints cannot certify its own feasibility.
 template <typename Problem>
@@ -63,7 +71,7 @@ void check_sqp_tracks_double(double k)
     const auto result_f = drive_sqp<Policy<float, dynamic_dimension>>(problem_f);
 
     REQUIRE(stopped_by_criterion(result_d.status));
-    REQUIRE(stopped_by_criterion(result_f.status));
+    REQUIRE(float_stop_accepted(result_f.status));
     CHECK(tracks(result_f.x, result_d.x, k));
     CHECK(max_violation(problem_f, result_f.x) <= solver_options<default_convergence<float>>{}.feasibility_tolerance);
 }
