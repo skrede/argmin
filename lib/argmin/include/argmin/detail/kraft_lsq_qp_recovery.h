@@ -229,7 +229,7 @@ private:
         for(int attempt = 0; attempt < max_attempts_; ++attempt)
         {
             B_aug_(n, n) = rho;
-            solver_aug_.solve_into(aug_, B_aug_, g_aug_, A_eq_aug_, b_eq, A_ineq_aug_, b_ineq, p_lo_aug_, p_hi_aug_);
+            solver_aug_.template solve_into<Eigen::Dynamic>(aug_, B_aug_, g_aug_, A_eq_aug_, b_eq, A_ineq_aug_, b_ineq, p_lo_aug_, p_hi_aug_);
             if(aug_.status == qp_status::optimal)
             {
                 out.x.resize(n);
