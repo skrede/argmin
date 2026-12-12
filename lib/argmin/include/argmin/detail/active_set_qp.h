@@ -28,8 +28,6 @@
 #include <Eigen/Cholesky>
 
 #include <algorithm>
-#include <cassert>
-#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <utility>
@@ -38,72 +36,11 @@
 namespace argmin::detail
 {
 
-// Choose the inequality constraint to leave the working set.
-// Equality constraints (indices < n_eq) are never candidates for removal.
-// Returns -1 (optimal for this working set) if all inequality multipliers
-// are >= -tolerance.
-//
-// Default rule: most negative multiplier (fastest descent). When `bland` is
-// set the selection switches to the eligible constraint of LOWEST global
-// index (Bland's rule), which provably prevents cycling on degenerate
-// vertices at the cost of slower progress.
-//
-// Reference: N&W Algorithm 16.1 (multiplier check step); Bland (1977) via
-//            N&W Section 13.5 (anti-cycling pivot selection).
-template <typename Scalar, int Mw = argmin::dynamic_dimension>
-int most_negative_multiplier(
-    const Eigen::Vector<Scalar, Mw>& lambda_W,
-    const std::vector<int>& working_set,
-    int n_eq,
-    Scalar tolerance,
-    bool bland = false)
-{
-    const int wsize = static_cast<int>(working_set.size());
+template <typename Scalar, int Mw>
+std::int32_t most_negative_multiplier(const Eigen::Vector<Scalar, Mw>& lambda_W, const std::vector<std::int32_t>& working_set, std::int32_t n_eq, Scalar tolerance, bool bland);
 
-    if(bland)
-    {
-        int drop_idx = -1;
-        int best_global = std::numeric_limits<int>::max();
-        for(int k = 0; k < wsize; ++k)
-        {
-            if(working_set[static_cast<std::size_t>(k)] < n_eq) continue;
-            if(k < lambda_W.size() && lambda_W[k] < -tolerance
-               && working_set[static_cast<std::size_t>(k)] < best_global)
-            {
-                best_global = working_set[static_cast<std::size_t>(k)];
-                drop_idx = k;
-            }
-        }
-        return drop_idx;
-    }
-
-    Scalar min_val = -tolerance;
-    int drop_idx = -1;
-    for(int k = 0; k < wsize; ++k)
-    {
-        if(working_set[static_cast<std::size_t>(k)] < n_eq) continue;
-        if(k < lambda_W.size() && lambda_W[k] < min_val)
-        {
-            min_val = lambda_W[k];
-            drop_idx = k;
-        }
-    }
-    return drop_idx;
-}
-
-// Writes the leading total_constraints entries of a vector at least that long, keeping its storage.
-template <typename Scalar, int Mw = argmin::dynamic_dimension, int M = argmin::dynamic_dimension>
-void build_full_lambda(
-    const Eigen::Vector<Scalar, Mw>& lambda_W,
-    const std::vector<int>& working_set,
-    int total_constraints,
-    Eigen::Vector<Scalar, M>& lambda_full)
-{
-    lambda_full.head(total_constraints).setZero();
-    const int wsize = static_cast<int>(working_set.size());
-    for(int k = 0; k < wsize && k < lambda_W.size(); ++k)
-        lambda_full[working_set[static_cast<std::size_t>(k)]] = lambda_W[k];
-}
+template <typename Scalar, int Mw, int M>
+void build_full_lambda(const Eigen::Vector<Scalar, Mw>& lambda_W, const std::vector<std::int32_t>& working_set, std::int32_t total_constraints, Eigen::Vector<Scalar, M>& lambda_full);
 
 // Stateful dense active-set QP solver with pre-allocated workspace.
 //
@@ -591,194 +528,17 @@ private:
         givens_update_count_ = 0;
     }
 
-    // A start the loop is handed is held to its residual; a start the projection moved meets its rows only to rounding and
-    // is held to its distance, so no row of small norm is admitted from far.
-    // blueNorm scales against overflow without stableNorm's copy of a strided row into a stack block.
-    void compute_initial_working_set(
-        const Eigen::Ref<const n_vector>& x,
-        int m_total, int n, int m_eq, Scalar tol, admission rule)
-    {
-        W_.clear();
-        iws_candidates_.clear();
-        for(int i = 0; i < m_eq; ++i)
-            iws_candidates_.push_back(i);
-        for(int i = m_eq; i < m_total; ++i)
-        {
-            Scalar residual = A_full_.row(i).head(n).dot(x) - b_full_[i];
-            if(std::abs(residual) < (rule == admission::distance ? tol * A_full_.row(i).head(n).blueNorm() : tol))
-                iws_candidates_.push_back(i);
-        }
-
-        int rank = 0;
-        for(int idx : iws_candidates_)
-        {
-            if(rank >= n) break;
-            iws_trial_.row(rank) = A_full_.row(idx);
-            // Pad the (rank + 1) x n candidate block to a fixed n x n input with zero rows (which add no rank) so the
-            // rank-revealing QR factorizes a constant shape. The prescribed threshold reproduces the (rank + 1)-row
-            // default (epsilon * diagonalSize), so rank() returns the same integer as the unpadded decomposition and
-            // the admission decision is unchanged.
-            iws_pad_.setZero(n, n);
-            iws_pad_.topRows(rank + 1) = iws_trial_.topRows(rank + 1);
-            iws_qr_.setThreshold(
-                Eigen::NumTraits<Scalar>::epsilon() * Scalar(rank + 1));
-            iws_qr_.compute(iws_pad_);
-            const int new_rank = static_cast<int>(iws_qr_.rank());
-            if(new_rank > rank)
-            {
-                rank = new_rank;
-                W_.push_back(idx);
-            }
-        }
-    }
-
-    // The active-set loop needs an iterate feasible for its working set (N&W 2e Section 16.1). An infeasible start is
-    // moved onto the equality rows as given and, when they show no common point, again equilibrated, so a row of small
-    // norm is not dropped as dependent. The rows as given come first because primal_feasible's absolute floor can excuse
-    // a small row the equilibrated rows find inconsistent; an infeasible verdict returns their minimum-norm solution.
-    bool restore_equality_rows(int n, int m_eq, Scalar tol, Scalar verify_tol)
-    {
-        if(m_eq == 0)
-            return true;
-        assert(m_eq <= n && "active_set_qp_solver: m_eq must be <= n for phase-1 feasibility projection");
-        residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
-        if(!(residual_.head(m_eq).cwiseAbs().maxCoeff() > tol))
-            return true;
-        equality_scale_.head(m_eq).setOnes();
-        if(project_equalities(n, m_eq, tol, verify_tol))
-            return true;
-        x_.head(n) = rhs_padded_.head(n);
-        equality_row_scales<Scalar>(A_full_.leftCols(n), equality_scale_, m_eq);
-        return project_equalities_equilibrated(n, m_eq, verify_tol);
-    }
-
-    // The minimum-norm correction (Lemma 16.5), escalated to the pivoted factor when the unpivoted one is unreliable or
-    // misses tol. Escalated rows are judged on the minimum-norm solution rather than on the landing, whose rounding grows
-    // with the start; the unpivoted screen cannot exempt them, as it ranks a larger dependent row against a smaller first.
-    bool project_equalities(int n, int m_eq, Scalar tol, Scalar verify_tol)
-    {
-        qr_lambda_.compute(A_full_.topRows(m_eq).leftCols(n).transpose());
-        const bool independent = equality_projection_is_reliable(qr_lambda_.matrixQR().diagonal(), m_eq, Eigen::NumTraits<Scalar>::epsilon());
-        if(independent && project_equalities_unpivoted(n, m_eq, tol, equality_row_magnitude<Scalar>(A_full_.leftCols(n), x_.head(n), m_eq)))
-            return true;
-        const int rank = factor_equalities_pivoted(n, m_eq);
-        if(!equality_rows_consistent(n, m_eq, rank, verify_tol))
-            return false;
-        residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
-        solve_minimum_norm(n, m_eq, rank);
-        x_.head(n) += rhs_padded_.head(n);
-        return true;
-    }
-
-    // A scaled right-hand side can overflow, so the equilibrated rows are judged on their minimum-norm solution, not on
-    // the unpivoted screen, and an overflowing landing fails. It lands from x_, the as-given minimum-norm solution.
-    bool project_equalities_equilibrated(int n, int m_eq, Scalar verify_tol)
-    {
-        const int rank = factor_equalities_pivoted(n, m_eq);
-        if(!equality_rows_consistent(n, m_eq, rank, verify_tol))
-            return false;
-        residual_.head(m_eq).noalias() = b_full_.head(m_eq) - A_full_.topRows(m_eq).leftCols(n) * x_.head(n);
-        solve_minimum_norm(n, m_eq, rank);
-        rhs_padded_.head(n) += x_.head(n);
-        if(!rhs_padded_.head(n).allFinite())
-            return false;
-        x_.head(n) = rhs_padded_.head(n);
-        return true;
-    }
-
-    // An unpivoted diagonal can miss a near-singular factor (Kahan's matrix), so the landed residual is the second
-    // escalation trigger.
-    bool project_equalities_unpivoted(int n, int m_eq, Scalar tol, Scalar magnitude)
-    {
-        auto x = x_.head(n);
-        rhs_.head(n).setZero();
-        rhs_.head(m_eq) = qr_lambda_.matrixQR()
-            .topLeftCorner(m_eq, m_eq)
-            .template triangularView<Eigen::Upper>()
-            .transpose()
-            .solve(residual_.head(m_eq));
-        apply_householder_q_on_the_left(qr_lambda_, m_eq, false, rhs_.head(n), residual_);
-        x += rhs_.head(n);
-        return equality_residual_within(A_full_.leftCols(n), b_full_, x, residual_, m_eq, tol, magnitude);
-    }
-
-    // A start the projection leaves in place enters the loop with the working set it had.
-    bool restore_inequality_rows(int n, int m_eq, int m_total, Scalar tol, Scalar verify_tol)
-    {
-        auto x = x_.head(n);
-        if(!violates_inequality_rows(A_full_.leftCols(n), b_full_, x, m_eq, m_total, tol))
-            return true;
-        const projection_outcome outcome = feasibility_.project(A_full_.leftCols(n), b_full_, x, m_eq, m_total, tol, verify_tol);
-        if(outcome == projection_outcome::moved)
-            compute_initial_working_set(x, m_total, n, m_eq, verify_tol, admission::distance);
-        return outcome != projection_outcome::inconsistent || terminal_primal_within(A_full_.leftCols(n), b_full_, x, m_eq, m_total, verify_tol);
-    }
-
-    // Column-pivoted factor of A_eq^T padded to n x n (zero columns add no rank), so a dependent row is dropped instead of
-    // divided by. The padded diagonal size is n, so the unpadded epsilon * m_eq threshold is prescribed; qr_rr_ is shared
-    // with the multiplier solves, which rely on the default, so it is restored.
-    int factor_equalities_pivoted(int n, int m_eq)
-    {
-        iws_pad_.setZero(n, n);
-        iws_pad_.leftCols(m_eq) = A_full_.topRows(m_eq).leftCols(n).transpose() * equality_scale_.head(m_eq).asDiagonal();
-        qr_rr_.setThreshold(Eigen::NumTraits<Scalar>::epsilon() * Scalar(m_eq));
-        qr_rr_.compute(iws_pad_);
-        const int rank = static_cast<int>(qr_rr_.rank());
-        qr_rr_.setThreshold(Eigen::Default);
-        return rank;
-    }
-
-    // Rank-truncated minimum-norm solution of the weighted A_eq y = residual_.head(m_eq), into rhs_padded_.
-    void solve_minimum_norm(int n, int m_eq, int rank)
-    {
-        residual_.head(m_eq).array() *= equality_scale_.head(m_eq).array();
-        residual_.segment(m_eq, n - m_eq).setZero();
-        rhs_padded_.head(n).noalias() = qr_rr_.colsPermutation().transpose() * residual_.head(n);
-        qr_rr_.matrixQR().topLeftCorner(rank, rank).template triangularView<Eigen::Upper>().transpose()
-            .solveInPlace(rhs_padded_.head(rank));
-        rhs_padded_.segment(rank, n - rank).setZero();
-        apply_householder_q_on_the_left(qr_rr_, n, false, rhs_padded_.head(n), residual_);
-    }
-
-    bool equality_rows_consistent(int n, int m_eq, int rank, Scalar verify_tol)
-    {
-        residual_.head(m_eq) = b_full_.head(m_eq);
-        solve_minimum_norm(n, m_eq, rank);
-        return terminal_primal_within(A_full_.leftCols(n), b_full_, rhs_padded_.head(n), m_eq, m_eq, verify_tol);
-    }
-
-    // Blocking step length (N&W eq. 16.29) over the member constraint block.
-    // Reads A_full_ / b_full_ / W_ directly so no per-iteration working-set
-    // matrix copy is materialized. Returns (alpha, blocking index).
-    std::pair<Scalar, int> blocking_step_length_member(
-        const Eigen::Ref<const n_vector>& x_k,
-        const Eigen::Ref<const n_vector>& p_k,
-        int m_total, int n, int n_eq) const
-    {
-        Scalar alpha = Scalar(1);
-        int blocking_idx = -1;
-        for(int i = n_eq; i < m_total; ++i)
-        {
-            bool in_W = false;
-            for(int w : W_)
-                if(w == i) { in_W = true; break; }
-            if(in_W) continue;
-
-            Scalar atp = A_full_.row(i).head(n).dot(p_k);
-            if(atp < Scalar(0))
-            {
-                Scalar slack = A_full_.row(i).head(n).dot(x_k) - b_full_[i];
-                Scalar ratio = -slack / atp;
-                if(ratio < alpha)
-                {
-                    alpha = ratio;
-                    blocking_idx = i;
-                }
-            }
-        }
-        alpha = std::max(alpha, Scalar(0));
-        return {alpha, blocking_idx};
-    }
+    void compute_initial_working_set(const Eigen::Ref<const n_vector>& x, std::int32_t m_total, std::int32_t n, std::int32_t m_eq, Scalar tol, admission rule);
+    void admit_independent_rows(std::int32_t n);
+    std::pair<Scalar, std::int32_t> blocking_step_length_member(const Eigen::Ref<const n_vector>& x_k, const Eigen::Ref<const n_vector>& p_k, std::int32_t m_total, std::int32_t n, std::int32_t n_eq) const;
+    bool restore_equality_rows(std::int32_t n, std::int32_t m_eq, Scalar tol, Scalar verify_tol);
+    bool project_equalities(std::int32_t n, std::int32_t m_eq, Scalar tol, Scalar verify_tol);
+    bool project_equalities_equilibrated(std::int32_t n, std::int32_t m_eq, Scalar verify_tol);
+    bool project_equalities_unpivoted(std::int32_t n, std::int32_t m_eq, Scalar tol, Scalar magnitude);
+    bool restore_inequality_rows(std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol, Scalar verify_tol);
+    std::int32_t factor_equalities_pivoted(std::int32_t n, std::int32_t m_eq);
+    void solve_minimum_norm(std::int32_t n, std::int32_t m_eq, std::int32_t rank);
+    bool equality_rows_consistent(std::int32_t n, std::int32_t m_eq, std::int32_t rank, Scalar verify_tol);
 
     // Null-space method (N&W Section 16.2, eq. 16.16-16.19) on an explicit Q/R kept current by Givens updates
     // (N&W Algorithm 16.3) and refactorized periodically against their drift.
@@ -927,5 +687,9 @@ private:
 };
 
 }
+
+// Both define members out of class, so they need the complete class above.
+#include "argmin/detail/active_set_phase1.h"
+#include "argmin/detail/active_set_working_set.h"
 
 #endif
