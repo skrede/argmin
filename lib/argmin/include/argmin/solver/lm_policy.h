@@ -81,7 +81,6 @@ struct lm_policy
         Eigen::VectorX<Scalar> r_trial;
         Eigen::MatrixX<Scalar> J_trial;
         Eigen::VectorX<Scalar> Jh;       // J * h product for the gain ratio (m-dimensional)
-        Scalar initial_objective{};      // for divergence detection
         std::uint32_t iteration{0};
         std::uint32_t evaluations{0};
         int num_residuals{};
@@ -119,7 +118,6 @@ struct lm_policy
         detail::counted_residuals(s.evaluations, *s.problem, x0, s.r);
         detail::residual_jacobian<N, Scalar>(s, s.x, s.J);
         s.objective_value = Scalar(0.5) * s.r.squaredNorm();
-        s.initial_objective = s.objective_value;
 
         // Initialize lambda (Nielsen 1999)
         Scalar init_lambda = options.initial_lambda.value_or(Scalar(0));
@@ -213,9 +211,6 @@ struct lm_policy
         ++s.iteration;
 
         std::optional<solver_status> policy_status = detail::non_finite_trial_status(!failed, at_limit);
-        // An objective grown 100x from its initial value is a genuine failure rather than a routine damping increase.
-        if(!policy_status && s.initial_objective > Scalar(0) && s.objective_value > Scalar(100) * s.initial_objective)
-            policy_status = solver_status::diverged;
 
         // Report h.norm() as step_size even on rejection so step_budget_solver's stall detection does not fire while the
         // solver is still adjusting lambda; objective_change is the actual change, zero on a rejected step. A non-finite
@@ -257,7 +252,6 @@ struct lm_policy
         detail::counted_residuals(s.evaluations, *s.problem, x0, s.r);
         detail::residual_jacobian<N, Scalar>(s, s.x, s.J);
         s.objective_value = Scalar(0.5) * s.r.squaredNorm();
-        s.initial_objective = s.objective_value;
 
         // Nielsen init for lambda using policy options
         Scalar tau = options.tau.value_or(least_squares_defaults<Scalar>::tau);

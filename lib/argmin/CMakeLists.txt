@@ -47,6 +47,9 @@ add_library(argmin::argmin ALIAS argmin)
 
 target_compile_features(argmin INTERFACE cxx_std_20)
 
+# MSVC caps the number of sections per object file, which a consumer TU instantiating several solvers exceeds.
+target_compile_options(argmin INTERFACE $<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/bigobj>)
+
 target_include_directories(argmin
     INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/${INCLUDE_DIRECTORY}>

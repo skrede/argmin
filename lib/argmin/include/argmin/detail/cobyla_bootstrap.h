@@ -49,7 +49,6 @@ inline void cobyla_engine<Scalar>::evaluate(const vector_type& x)
     }
     con_(mp_) = f;
     con_(mpp_) = resmax_;
-    f_last_ = f;
 }
 
 template <typename Scalar>

@@ -19,13 +19,11 @@ inline cobyla_engine<Scalar>::cobyla_engine()
     , mpp_{0}
     , np_{0}
     , rho_{0}
-    , rho_initial_{0}
     , rhoend_{0}
     , parmu_{0}
     , parsig_{0}
     , pareta_{0}
     , resmax_{0}
-    , f_last_{0}
     , prerec_{0}
     , prerem_{0}
     , sum_{0}
@@ -61,7 +59,6 @@ inline void cobyla_engine<Scalar>::init(int n, int m, const vector_type& x0, con
     upper_ = upper;
     rhoend_ = rhoend;
     rho_ = rhobeg;
-    rho_initial_ = rhobeg;
     parmu_ = Scalar(0);
     clamped_evaluations_ = 0;
     eval_ = std::move(eval);

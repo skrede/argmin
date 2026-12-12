@@ -147,13 +147,11 @@ private:
 
     // Scalars.
     Scalar rho_;
-    Scalar rho_initial_;
     Scalar rhoend_;
     Scalar parmu_;
     Scalar parsig_;
     Scalar pareta_;
     Scalar resmax_;
-    Scalar f_last_;
     Scalar prerec_;
     Scalar prerem_;
     Scalar sum_;

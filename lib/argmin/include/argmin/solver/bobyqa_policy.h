@@ -128,14 +128,11 @@ struct bobyqa_policy
         Scalar objective_value{};
         detail::interpolation_system<Scalar, N> sys;  // BMAT/ZMAT factored interpolation system
         Scalar delta{};
-        Scalar delta_max{};
         Scalar initial_radius{};
         Scalar final_trust_radius{derivative_free_defaults<Scalar>::final_trust_radius};
         Scalar rho{};       // Current minimum trust radius (contracts toward rho_end)
         Scalar rho_end{};   // Final rho target (= final_trust_radius)
         std::uint32_t iteration{0};
-        std::uint16_t rescue_counter{0};  // Consecutive rho contractions without improvement (Powell 2009, RESCUE)
-        bool last_improved{false};       // Whether the previous step improved the objective
         int m{};
         bool initialized{false};
         bool invalid_problem{false};
@@ -325,7 +322,6 @@ struct bobyqa_policy
 
         s.initial_radius = h;
         s.delta = h;
-        s.delta_max = Scalar(10.0) * h;
         if(detail::latch_rejection<Scalar>(s, detail::declares_constraint_rows(problem)))
             return s;
 
@@ -1078,7 +1074,6 @@ struct bobyqa_policy
 
         ++s.iteration;
         bool improved = s.objective_value < old_incumbent_f;
-        s.last_improved = improved;
 
         // BOBYQA owns its own termination, as cobyla_policy does: until Powell's stop fires, progress is reported at no
         // less than the trust-radius scale. A geometry step leaves dnorm at the preceding short trust step, and at

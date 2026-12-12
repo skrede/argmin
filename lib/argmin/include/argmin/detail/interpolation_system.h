@@ -439,14 +439,9 @@ vlag_beta_result<Scalar, N> compute_vlag_beta(
         result.vlag.setZero();
 
     // w[k] = (xpt[k] . d) * (0.5*(xpt[k].d) + xpt[k].xopt)   for k=0..m-1
-    // Also store suma = xpt[k] . d  in a temporary for later use.
     Eigen::Vector<Scalar, interpolation_system<Scalar, N>::MaxM> w;
-    Eigen::Vector<Scalar, interpolation_system<Scalar, N>::MaxM> suma_vec;
     if constexpr(N == Eigen::Dynamic)
-    {
         w.resize(m);
-        suma_vec.resize(m);
-    }
 
     for(int32_t k = 0; k < m; ++k)
     {
@@ -454,7 +449,6 @@ vlag_beta_result<Scalar, N> compute_vlag_beta(
         Scalar suma = xk.dot(d);
         Scalar sumb = xk.dot(sys.xopt);
         w[k] = suma * (Scalar(0.5) * suma + sumb);
-        suma_vec[k] = suma;
 
         // Linear contribution from BMAT to vlag: sum_j bmat[k,j] * d[j].
         result.vlag[k] = sys.bmat.row(k).head(n).dot(d);
