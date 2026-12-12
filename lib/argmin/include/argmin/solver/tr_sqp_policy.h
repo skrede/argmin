@@ -1185,9 +1185,8 @@ struct tr_sqp_policy
                 s.joint_grad_L_new_buf, lower_joint, upper_joint);
 
         // BFGS reset / Armijo-NaN counters stay at zero: TRSQP has no
-        // BFGS-reset retry and no Armijo NaN gate (the ratio test does
-        // not require trial-iterate finiteness recovery; a NaN-producing
-        // problem callback is undefined behavior for this policy).
+        // BFGS-reset retry and no Armijo NaN gate; its ratio test
+        // rejects a non-finite trial instead.
         return step_result<Scalar>{
             .objective_value      = s.objective_value,
             .gradient_norm        = grad_L_norm_new,

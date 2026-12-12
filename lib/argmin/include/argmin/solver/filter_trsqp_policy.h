@@ -339,8 +339,7 @@ struct filter_trsqp_policy
     //            Wachter and Biegler 2006 Math. Programming
     //            106:25-57 Section 3.3 (IPOPT restoration phase;
     //            full version).
-    static constexpr std::size_t default_restoration_max_iter =
-        (Mode == sqp_mode::fast) ? std::size_t{10} : std::size_t{10};
+    static constexpr std::size_t default_restoration_max_iter = std::size_t{10};
     static constexpr Scalar default_restoration_lambda_init = trust_region_sqp_defaults<Scalar>::restoration_lambda_init;
 
     struct options_type
@@ -415,9 +414,8 @@ struct filter_trsqp_policy
         //   (restoration_max_iter > 0);
         // any single conjunct false leaves the policy's
         // pre-restoration null-step emission and filter-reject paths
-        // unchanged. The opt-in-zero default keeps the policy behavior
-        // bit-identical for callers that do not explicitly enable
-        // restoration.
+        // unchanged. Restoration is on by default; restoration_max_iter
+        // = 0 disables it.
         //
         // Buffer-aliasing rule: the restoration helper uses
         // DEDICATED state buffers (restoration_c, restoration_c_trial,
@@ -706,13 +704,9 @@ struct filter_trsqp_policy
         s.soc_c_trial_joint.resize(m_joint);
         s.soc_c_joint.resize(m_joint);
 
-        // Lazy-init restoration helper buffers. Allocated only when
-        // restoration is opted in; the zero-default keeps the
-        // post-init memory footprint identical to the
-        // pre-restoration ship-state for callers that leave the knob
-        // at its default. The x-only constraint count
-        // m_xonly = n_eq + n_ineq is consumed by the helper (not the
-        // joint slack-augmented count).
+        // Restoration buffers are sized only when restoration_max_iter
+        // > 0. The helper takes the x-only constraint count
+        // m_xonly = n_eq + n_ineq, not the joint slack-augmented count.
         if(options.restoration_max_iter > 0)
         {
             const int m_xonly = s.n_eq + s.n_ineq;
@@ -1775,7 +1769,6 @@ using filter_trsqp_policy_accurate =
 // rather than waiting for the downstream compile-test TU. Mirrors the
 // pattern in tests/compile/sqp_mode_racing_test.cpp.
 static_assert(nlp_solver<step_budget_solver<filter_trsqp_policy<double, dynamic_dimension, sqp_mode::accurate>>>);
-static_assert(nlp_solver<step_budget_solver<filter_trsqp_policy<double, dynamic_dimension, sqp_mode::fast>>>);
 
 }
 

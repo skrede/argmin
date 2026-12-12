@@ -4,7 +4,7 @@
 # This file only shrinks: lower a count or delete a row as a unit is decomposed, never raise or add one.
 file	lib/argmin/include/argmin/detail/active_set_qp.h	-	695
 file	lib/argmin/include/argmin/detail/augmented_lagrangian.h	-	205
-file	lib/argmin/include/argmin/detail/byrd_omojokun.h	-	788
+file	lib/argmin/include/argmin/detail/byrd_omojokun.h	-	782
 file	lib/argmin/include/argmin/detail/cauchy_point.h	-	319
 file	lib/argmin/include/argmin/detail/cobyla_trust_region.h	-	560
 file	lib/argmin/include/argmin/detail/compact_lbfgs.h	-	529
@@ -51,7 +51,7 @@ file	lib/argmin/include/argmin/solver/ccsa_quadratic_policy.h	-	609
 file	lib/argmin/include/argmin/solver/convergence.h	-	279
 file	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	-	1255
 file	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	-	1155
-file	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	-	1782
+file	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	-	1775
 file	lib/argmin/include/argmin/solver/kraft_slsqp_policy.h	-	1105
 file	lib/argmin/include/argmin/solver/lbfgsb_policy.h	-	203
 file	lib/argmin/include/argmin/solver/lm_policy.h	-	282
@@ -64,7 +64,7 @@ file	lib/argmin/include/argmin/solver/step_and_time_budget_solver.h	-	269
 file	lib/argmin/include/argmin/solver/step_budget_solver.h	-	274
 file	lib/argmin/include/argmin/solver/stepper.h	-	240
 file	lib/argmin/include/argmin/solver/time_budget_solver.h	-	273
-file	lib/argmin/include/argmin/solver/tr_sqp_policy.h	-	1269
+file	lib/argmin/include/argmin/solver/tr_sqp_policy.h	-	1268
 file	lib/argmin/include/argmin/test_functions/ik_pose_batch.h	-	319
 file	lib/argmin/include/argmin/test_functions/more_garbow_hillstrom.h	-	489
 file	lib/argmin/include/argmin/test_functions/nmpc_lqr.h	-	345
@@ -72,7 +72,7 @@ file	lib/argmin/include/argmin/test_functions/small_dense.h	-	319
 function	lib/argmin/include/argmin/detail/active_set_qp.h	run_active_set	125
 function	lib/argmin/include/argmin/detail/active_set_qp.h	solve_equality_subproblem_into	73
 function	lib/argmin/include/argmin/detail/alternative/cmaes_sampling_marsaglia.h	sample_offspring	28
-function	lib/argmin/include/argmin/detail/byrd_omojokun.h	byrd_omojokun_composite_step	412
+function	lib/argmin/include/argmin/detail/byrd_omojokun.h	byrd_omojokun_composite_step	406
 function	lib/argmin/include/argmin/detail/cauchy_point.h	solve	180
 function	lib/argmin/include/argmin/detail/ccsa_dual_problem.h	eval_primal	55
 function	lib/argmin/include/argmin/detail/cmaes_constants.h	compute_constants	67
@@ -180,7 +180,7 @@ function	lib/argmin/include/argmin/solver/filter_nw_sqp_policy.h	step	756
 function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	init	87
 function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	reset	32
 function	lib/argmin/include/argmin/solver/filter_slsqp_policy.h	step	675
-function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	init	160
+function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	init	156
 function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	reset	43
 function	lib/argmin/include/argmin/solver/filter_trsqp_policy.h	step	901
 function	lib/argmin/include/argmin/solver/kraft_slsqp_policy.h	init	92
@@ -199,7 +199,7 @@ function	lib/argmin/include/argmin/solver/projected_gradient_gn_policy.h	step_ba
 function	lib/argmin/include/argmin/solver/projected_gradient_gn_policy.h	step_dogleg	66
 function	lib/argmin/include/argmin/solver/tr_sqp_policy.h	init	136
 function	lib/argmin/include/argmin/solver/tr_sqp_policy.h	reset	30
-function	lib/argmin/include/argmin/solver/tr_sqp_policy.h	step	657
+function	lib/argmin/include/argmin/solver/tr_sqp_policy.h	step	656
 function	lib/argmin/include/argmin/test_functions/more_garbow_hillstrom.h	gradient	29
 function	lib/argmin/include/argmin/test_functions/nmpc_lqr.h	constraint_jacobian	34
 function	lib/argmin/include/argmin/test_functions/nmpc_lqr.h	constraints	35

@@ -57,11 +57,11 @@
 //                 interpret sign convention. Bounds-projection inside
 //                 the tangential Steihaug-CG handles box bounds and
 //                 slack bounds uniformly via the displaced-box
-//                 detail::project invocation. Caller is responsible
-//                 for trial_eval finiteness; an unrecovered NaN from
-//                 trial_eval propagates into f_new / c_norm_new and the
-//                 caller's ratio-test branch is responsible for the
-//                 IEEE-754 NaN semantics.
+//                 detail::project invocation. A non-finite trial_eval
+//                 result is returned unchanged in f_new / c_norm_new;
+//                 the callers reject such a trial (tr_sqp_policy on its
+//                 non-finite gain ratio, the filter on its finiteness
+//                 check).
 
 #include "argmin/types.h"
 #include "argmin/detail/steihaug_cg.h"
@@ -345,7 +345,7 @@ struct byrd_omojokun_workspace
 //            HS-suite re-sweep against the corrected gate.
 template <typename Scalar, int N, typename HessianOp, typename TrialEval>
 byrd_omojokun_step_result<Scalar> byrd_omojokun_composite_step(
-    const Eigen::Ref<const Eigen::Vector<Scalar, N>>& z_k,
+    [[maybe_unused]] const Eigen::Ref<const Eigen::Vector<Scalar, N>>& z_k,
     const Eigen::Ref<const Eigen::Vector<Scalar, N>>& g,
     const Eigen::Ref<const Eigen::Vector<Scalar, N>>& g_obj,
     HessianOp&& hessian_op,
@@ -371,11 +371,6 @@ byrd_omojokun_step_result<Scalar> byrd_omojokun_composite_step(
     Scalar penalty_factor)
 {
     using std::sqrt;
-    (void)z_k;  // z_k is documented as input; the helper operates in
-                // step space (displaced bounds are pre-shifted by the
-                // caller). Retained in the signature for clarity at
-                // call sites and for future use by diagnostics.
-
     byrd_omojokun_step_result<Scalar> result{};
     result.p_out_filled = false;
     result.normal_step_lsq_fallback = false;
@@ -388,10 +383,11 @@ byrd_omojokun_step_result<Scalar> byrd_omojokun_composite_step(
     // The tangential-leg null-space projector needs (A A^T)^{-1} on
     // EVERY step with constraints, and the normal-step LSQ-Newton
     // branch needs the same factorization. Assemble and factor it once
-    // here; both legs reuse ldlt_workspace. have_factorization is false
-    // on a rank-deficient A A^T (LDLT flags info() != Success), in which
-    // case the normal step falls back to pure Cauchy and the projector
-    // takes its rank-revealing QR fallback.
+    // here; both legs reuse ldlt_workspace. LDLT is not rank-revealing:
+    // info() flags only an exact zero pivot it cannot continue past, so a
+    // numerically rank-deficient A A^T usually factors with Success.
+    // When it does fail, the normal step falls back to pure Cauchy and the
+    // projector takes its rank-revealing QR fallback.
     const int m_total = static_cast<int>(A.rows());
     bool have_factorization = false;
     if(m_total > 0)
@@ -445,10 +441,8 @@ byrd_omojokun_step_result<Scalar> byrd_omojokun_composite_step(
             {
                 // LSQ Newton step reusing the A A^T factorization built
                 // at composite-step entry: v_N = -A^T (A A^T)^{-1} c.
-                // LDLT (not LLT) is rank-revealing via info() != Success
-                // on numerically singular A A^T. solveInPlace writes the
-                // back-solve into the caller-owned w_workspace with no
-                // heap allocation.
+                // solveInPlace writes the back-solve into the caller-owned
+                // w_workspace with no heap allocation.
                 w_workspace = c;
                 ldlt_workspace.solveInPlace(w_workspace);
                 // Split the negation off the matrix product: wrapping the
@@ -459,8 +453,8 @@ byrd_omojokun_step_result<Scalar> byrd_omojokun_composite_step(
 
                 if(!have_factorization || !ws.v_N.allFinite())
                 {
-                    // Rank-deficient AA^T; LDLT flagged. Fall back
-                    // to pure Cauchy truncated to the TR boundary.
+                    // LDLT failed or the back-solve is non-finite. Fall
+                    // back to pure Cauchy truncated to the TR boundary.
                     const Scalar gn_norm = sqrt(gn_sq);
                     v_buf.noalias() = -(delta_n / gn_norm) * ws.g_n;
                     result.normal_step_lsq_fallback = true;

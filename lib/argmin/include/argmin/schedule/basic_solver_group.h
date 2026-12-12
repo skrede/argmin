@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -44,9 +45,8 @@ class basic_solver_group
 public:
     using scalar_type = typename std::tuple_element_t<0, std::tuple<Policies...>>::scalar_type;
 
-    // Enforce the schedule contract: an ill-formed schedule (missing select /
-    // notify / reset) fails here with a one-line diagnostic instead of a deep
-    // template error at the select()/notify() call sites.
+    // Enforce the schedule contract: an ill-formed schedule (missing select / notify / reset) fails here with a
+    // one-line diagnostic instead of a deep template error at the select()/notify() call sites.
     static_assert(schedule<Schedule>,
                   "Schedule does not satisfy the schedule contract: it must "
                   "expose select(n), reset(), and notify(step_result).");

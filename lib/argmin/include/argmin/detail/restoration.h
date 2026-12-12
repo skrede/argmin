@@ -50,9 +50,9 @@
 #include <Eigen/Core>
 #include <Eigen/Cholesky>
 
-#include <utility>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstddef>
 #include <cstdint>
 

@@ -233,7 +233,7 @@ TEST_CASE("byrd_omojokun pure equality quadratic accepts and progresses",
     CHECK(acc.new_delta >= delta_in);
 }
 
-TEST_CASE("byrd_omojokun rank-deficient A triggers Cauchy fallback",
+TEST_CASE("byrd_omojokun keeps the normal step finite and within zeta * delta on a rank-deficient A",
           "[byrd_omojokun][fallback]")
 {
     // 2-D problem with two identical rows in A: rank(A) = 1, so AA^T
