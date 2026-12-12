@@ -16,8 +16,6 @@ file	lib/argmin/include/argmin/detail/interpolation_system.h	-	990
 file	lib/argmin/include/argmin/detail/isres_operators.h	-	454
 file	lib/argmin/include/argmin/detail/kraft_lsq_qp.h	-	422
 file	lib/argmin/include/argmin/detail/kraft_lsq_qp_recovery.h	-	335
-file	lib/argmin/include/argmin/detail/lsei.h	-	405
-file	lib/argmin/include/argmin/detail/lsi.h	-	281
 file	lib/argmin/include/argmin/detail/mma_augmented_dual_problem.h	-	271
 file	lib/argmin/include/argmin/detail/mma_raa_augmented_dual_problem.h	-	295
 file	lib/argmin/include/argmin/detail/mma_reciprocal_dual_problem.h	-	203
@@ -97,9 +95,6 @@ function	lib/argmin/include/argmin/detail/interpolation_system.h	update_model_on
 function	lib/argmin/include/argmin/detail/kraft_lsq_qp.h	solve_into	52
 function	lib/argmin/include/argmin/detail/kraft_lsq_qp.h	solve_lsei_	135
 function	lib/argmin/include/argmin/detail/lbfgsb_direction.h	compute_direction	65
-function	lib/argmin/include/argmin/detail/lsei.h	lsei	232
-function	lib/argmin/include/argmin/detail/lsei.h	resize	29
-function	lib/argmin/include/argmin/detail/lsi.h	lsi	152
 function	lib/argmin/include/argmin/detail/mma_augmented_dual_problem.h	eval_primal	63
 function	lib/argmin/include/argmin/detail/mma_augmented_dual_problem.h	solve_per_component	42
 function	lib/argmin/include/argmin/detail/mma_raa_augmented_dual_problem.h	eval_primal	58
