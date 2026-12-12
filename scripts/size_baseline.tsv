@@ -22,7 +22,6 @@ file	lib/argmin/include/argmin/detail/mma_augmented_dual_problem.h	-	271
 file	lib/argmin/include/argmin/detail/mma_raa_augmented_dual_problem.h	-	295
 file	lib/argmin/include/argmin/detail/mma_reciprocal_dual_problem.h	-	203
 file	lib/argmin/include/argmin/detail/mma_subproblem.h	-	340
-file	lib/argmin/include/argmin/detail/nnls.h	-	415
 file	lib/argmin/include/argmin/detail/projected_gn_step.h	-	381
 file	lib/argmin/include/argmin/detail/quadratic_model.h	-	480
 file	lib/argmin/include/argmin/detail/restoration.h	-	371
@@ -98,7 +97,6 @@ function	lib/argmin/include/argmin/detail/interpolation_system.h	update_model_on
 function	lib/argmin/include/argmin/detail/kraft_lsq_qp.h	solve_into	52
 function	lib/argmin/include/argmin/detail/kraft_lsq_qp.h	solve_lsei_	135
 function	lib/argmin/include/argmin/detail/lbfgsb_direction.h	compute_direction	65
-function	lib/argmin/include/argmin/detail/ldp.h	ldp	115
 function	lib/argmin/include/argmin/detail/lsei.h	lsei	232
 function	lib/argmin/include/argmin/detail/lsei.h	resize	29
 function	lib/argmin/include/argmin/detail/lsi.h	lsi	152
@@ -109,7 +107,6 @@ function	lib/argmin/include/argmin/detail/mma_raa_augmented_dual_problem.h	solve
 function	lib/argmin/include/argmin/detail/mma_reciprocal_dual_problem.h	eval_primal	55
 function	lib/argmin/include/argmin/detail/mma_subproblem.h	eval_primal	36
 function	lib/argmin/include/argmin/detail/mma_subproblem.h	solve	120
-function	lib/argmin/include/argmin/detail/nnls.h	nnls	285
 function	lib/argmin/include/argmin/detail/projected_gn_step.h	dogleg_step	45
 function	lib/argmin/include/argmin/detail/projected_gn_step.h	solve_reduced_gn_into	29
 function	lib/argmin/include/argmin/detail/quadratic_model.h	build_model	101
