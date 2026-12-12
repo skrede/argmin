@@ -9,7 +9,6 @@
 #include <cmath>
 
 using argmin::detail::qp_status;
-using argmin::equality_qp::solve_free;
 using argmin::equality_qp::landing_only;
 using argmin::equality_qp::solve_scaled;
 
@@ -82,16 +81,6 @@ TEST_CASE("active_set_qp_solver reports infeasible at once, at the as-given mini
     CHECK(f.x.allFinite());
 }
 
-TEST_CASE("solve_qp reports infeasible at the as-given landing rows whose scaled right-hand side overflows", "[qp]")
-{
-    const auto r = solve_free<double>(Eigen::MatrixXd{{1e-300, 0.0}, {0.0, 1.0}}, Eigen::VectorXd{{1e10, 1.0}});
-    CHECK(r.status == qp_status::infeasible);
-    CHECK(r.x.allFinite());
-    const auto f = solve_free<float>(Eigen::MatrixXf{{1e-30f, 0.0f}, {0.0f, 1.0f}}, Eigen::VectorXf{{1e10f, 1.0f}});
-    CHECK(f.status == qp_status::infeasible);
-    CHECK(f.x.allFinite());
-}
-
 TEST_CASE("active_set_qp_solver does not iterate from an equality landing that overflows", "[qp]")
 {
     const auto r = solve_scaled<double>(Eigen::MatrixXd{{1e308, 1.0}, {0.0, 1.0}}, Eigen::VectorXd{{1e308, 1.0}}, Eigen::VectorXd::Ones(2),
@@ -114,19 +103,17 @@ TEST_CASE("active_set_qp_solver holds a zero or subnormal equality row to its ri
     CHECK(solve_scaled<double>(Eigen::MatrixXd::Identity(3, 3), Eigen::VectorXd{{0.0, 1e10, 1.0}}, subnormal, x0).status != qp_status::infeasible);
 }
 
-TEST_CASE("solve_qp judges equality rows as given and equilibrated", "[qp]")
+TEST_CASE("active_set_qp_solver judges equality rows as given and equilibrated", "[qp]")
 {
-    const Eigen::MatrixXd G = Eigen::MatrixXd::Identity(2, 2);
-    const Eigen::VectorXd d = Eigen::VectorXd::Zero(2);
-    const Eigen::MatrixXd A_in(0, 2);
-    const Eigen::VectorXd b_in(0);
+    const Eigen::MatrixXd small_row{{1e-17, 0.0}, {0.0, 1.0}};
+    const Eigen::VectorXd b{{1e-7, 1.0}};
+    const Eigen::VectorXd ones = Eigen::VectorXd::Ones(2);
     const Eigen::VectorXd x0{{0.0, 0.0}};
-    const auto small = argmin::detail::solve_qp<double>(G, d, Eigen::MatrixXd{{1e-17, 0.0}, {0.0, 1.0}}, Eigen::VectorXd{{1e-7, 1.0}}, A_in, b_in, x0);
-    CHECK(small.status != qp_status::infeasible);
-    const auto landed = solve_free<double>(Eigen::MatrixXd{{1e-17, 0.0}, {0.0, 1.0}}, Eigen::VectorXd{{1e-7, 1.0}}, landing_only<double>());
+    CHECK(solve_scaled<double>(small_row, b, ones, x0).status != qp_status::infeasible);
+    const auto landed = solve_scaled<double>(small_row, b, ones, x0, landing_only<double>());
     CHECK(std::abs(landed.x[0] - 1e10) <= 1e-2);
     CHECK(std::abs(landed.x[1] - 1.0) <= 1e-12);
-    const auto within = argmin::detail::solve_qp<double>(G, d, Eigen::MatrixXd{{1.0, 0.0}, {1e-17, 0.0}}, Eigen::VectorXd{{1.0, 2e-17}}, A_in, b_in, x0);
+    const auto within = solve_scaled<double>(Eigen::MatrixXd{{1.0, 0.0}, {1e-17, 0.0}}, Eigen::VectorXd{{1.0, 2e-17}}, ones, x0);
     REQUIRE(within.status == qp_status::optimal);
     CHECK(std::abs(within.x[0] - 1.0) <= 1e-12);
 }

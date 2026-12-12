@@ -1,11 +1,8 @@
-// Active-set QP micro-benchmark: Givens QR update vs full recompute.
+// Active-set QP micro-benchmark: the stateful solver, which updates its working-set QR with Givens rotations.
 //
 // Measures per-solve wall time on two problem scales:
 //   IK-scale:   n=6,  m_ineq=3  (typical inverse kinematics)
 //   NMPC-scale: n=20, m_ineq=10 (typical model-predictive control)
-//
-// Compares the stateful solver (with Givens incremental QR) against
-// the free-function solver (full Householder QR each iteration).
 //
 // Reference: N&W Algorithm 16.1, pp. 460-463 (active-set method).
 //            N&W Algorithm 16.3 (QR update via Givens rotations).
@@ -120,41 +117,6 @@ timing_result bench_stateful(
     return {mean, stddev};
 }
 
-// Benchmark the free-function solver (full Householder QR each iteration).
-timing_result bench_free_function(
-    const std::vector<qp_problem>& problems,
-    uint32_t warmup,
-    uint32_t iterations)
-{
-    // Warm up
-    for(uint32_t i = 0; i < warmup; ++i)
-    {
-        const auto& p = problems[i % problems.size()];
-        solve_qp(p.G, p.d, p.A_eq, p.b_eq, p.A_ineq, p.b_ineq, p.x0);
-    }
-
-    // Measure
-    std::vector<double> times(iterations);
-    for(uint32_t i = 0; i < iterations; ++i)
-    {
-        const auto& p = problems[i % problems.size()];
-        auto t0 = std::chrono::high_resolution_clock::now();
-        solve_qp(p.G, p.d, p.A_eq, p.b_eq, p.A_ineq, p.b_ineq, p.x0);
-        auto t1 = std::chrono::high_resolution_clock::now();
-        times[i] = std::chrono::duration<double, std::micro>(t1 - t0).count();
-    }
-
-    double sum = 0.0;
-    for(auto t : times) sum += t;
-    double mean = sum / static_cast<double>(iterations);
-
-    double var = 0.0;
-    for(auto t : times) var += (t - mean) * (t - mean);
-    double stddev = std::sqrt(var / static_cast<double>(iterations));
-
-    return {mean, stddev};
-}
-
 void run_scale(
     const char* label,
     int n,
@@ -170,15 +132,8 @@ void run_scale(
         problems.push_back(make_random_qp(n, m_ineq, rng));
 
     auto stateful = bench_stateful(problems, warmup, iterations);
-    auto free_fn = bench_free_function(problems, warmup, iterations);
 
-    double speedup = free_fn.mean_us / stateful.mean_us;
-
-    std::printf("  %-14s | %10.2f +/- %5.2f | %10.2f +/- %5.2f | %5.2fx\n",
-        label,
-        free_fn.mean_us, free_fn.stddev_us,
-        stateful.mean_us, stateful.stddev_us,
-        speedup);
+    std::printf("  %-14s | %10.2f +/- %5.2f\n", label, stateful.mean_us, stateful.stddev_us);
 }
 
 }
@@ -190,11 +145,8 @@ int main()
 
     std::printf("Active-Set QP Micro-Benchmark\n");
     std::printf("=============================\n");
-    std::printf("  %-14s | %18s | %18s | %s\n",
-        "Scale", "Full QR (us)", "Givens (us)", "Speedup");
-    std::printf("  %-14s-+-%-18s-+-%-18s-+-%s\n",
-        "--------------", "------------------",
-        "------------------", "-------");
+    std::printf("  %-14s | %18s\n", "Scale", "Givens (us)");
+    std::printf("  %-14s-+-%-18s\n", "--------------", "------------------");
 
     run_scale("IK (6x3)",      6,  3, warmup, iterations);
     run_scale("NMPC (20x10)", 20, 10, warmup, iterations);

@@ -38,8 +38,8 @@
 //            Quadratic Programming. DFVLR-FB 88-28, §3.4 (Inconsistent
 //            Linearization).
 
+#include "argmin/detail/qp_result.h"
 #include "argmin/detail/kraft_lsq_qp.h"
-#include "argmin/detail/active_set_qp.h"
 #include "argmin/types.h"
 
 #include <Eigen/Core>

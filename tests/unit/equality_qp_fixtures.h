@@ -30,15 +30,6 @@ argmin::qp_options<Scalar> landing_only()
     return opts;
 }
 
-template <typename Scalar>
-argmin::detail::qp_result<Scalar> solve_free(const Eigen::Matrix<Scalar, -1, -1>& A, const Eigen::Vector<Scalar, -1>& b,
-                                             const argmin::qp_options<Scalar>& opts = {})
-{
-    const auto n = static_cast<int>(A.cols());
-    return argmin::detail::solve_qp<Scalar>(Eigen::Matrix<Scalar, -1, -1>::Identity(n, n).eval(), Eigen::Vector<Scalar, -1>::Zero(n).eval(), A, b,
-                                            Eigen::Matrix<Scalar, -1, -1>(0, n), Eigen::Vector<Scalar, -1>(0), Eigen::Vector<Scalar, -1>::Zero(n).eval(), opts);
-}
-
 }
 
 #endif

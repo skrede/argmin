@@ -26,7 +26,7 @@
 //            Problems. Prentice-Hall. Chapters 23.3-23.6.
 
 #include "argmin/detail/lsei.h"
-#include "argmin/detail/active_set_qp.h"
+#include "argmin/detail/qp_result.h"
 #include "argmin/types.h"
 
 #include <Eigen/QR>

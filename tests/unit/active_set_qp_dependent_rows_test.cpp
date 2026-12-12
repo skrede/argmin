@@ -9,7 +9,6 @@
 #include <cmath>
 
 using argmin::detail::qp_status;
-using argmin::equality_qp::solve_free;
 using argmin::equality_qp::solve_scaled;
 
 TEST_CASE("active_set_qp_solver reports infeasible dependent equality rows that miss each other at every norm", "[qp]")
@@ -37,7 +36,6 @@ TEST_CASE("active_set_qp_solver reports infeasible equality rows parallel to rou
     CHECK(r.status == qp_status::infeasible);
     CHECK(r.iterations == 0);
     CHECK_FALSE(r.primal_feasible);
-    CHECK(solve_free<double>(A, b).status == qp_status::infeasible);
 }
 
 // An unpivoted QR screens rank against its largest diagonal, which is the small first row's norm here, so the rounding
@@ -50,7 +48,6 @@ TEST_CASE("active_set_qp_solver reports infeasible equality rows parallel to rou
     const auto r = solve_scaled<double>(A, b, Eigen::VectorXd::Ones(2), Eigen::VectorXd::Zero(3));
     CHECK(r.status == qp_status::infeasible);
     CHECK_FALSE(r.primal_feasible);
-    CHECK(solve_free<double>(A, b).status == qp_status::infeasible);
 }
 
 TEST_CASE("active_set_qp_solver keeps consistent dependent equality rows of different norms", "[qp]")
