@@ -62,5 +62,5 @@ count deliberately or decompose the unit.
 
 | Path | Function | Lines at registration | Why |
 | --- | --- | --- | --- |
-| lib/argmin/include/argmin/detail/active_set_qp.h | run_active_set | 125 | the active-set iteration; splitting it into stage functions changes which multiply-adds GCC fuses at a fixed dimension and moves the solver's iterates and multipliers in the last bits |
+| lib/argmin/include/argmin/detail/active_set_iteration.h | run_active_set | 125 | the active-set iteration; splitting it into stage functions changes which multiply-adds GCC fuses at a fixed dimension and moves the solver's iterates and multipliers in the last bits |
 | lib/argmin/include/argmin/detail/active_set_subproblem.h | solve_equality_subproblem_into | 67 | the null-space solve of the equality subproblem; splitting the reduced Hessian, the step and the multiplier solve apart changes which multiply-adds GCC fuses and moves the solver's iterates and multipliers in the last bits |

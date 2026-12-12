@@ -142,47 +142,7 @@ public:
     using result_type =
         qp_result<Scalar, N, argmin::dynamic_dimension, max_total_constraints>;
 
-    explicit active_set_qp_solver(int n, int max_constraints)
-        : n_(n)
-        , max_m_(max_constraints)
-        , A_full_(max_constraints, n)
-        , b_full_(max_constraints)
-        , A_W_(max_constraints, n)
-        , qr_lambda_(n, n)
-        , qr_rr_(n, n)
-        , qr_full_(n, n)
-        , llt_reduced_(n)
-        , Q_explicit_(n, n)
-        , R_(n, max_constraints)
-        , ZtGZ_(n, n)
-        , ZtGZ_padded_(n, n)
-        , qr_full_in_(n, n)
-        , AY_pad_(n, n)
-        , iws_pad_(n, n)
-        , rhs_(n)
-        , rhs_padded_(n)
-        , residual_(n)
-        , p_z_(n)
-        , rhs_lam_(n)
-        , g_k_(n)
-        , x_(n)
-        , p_sub_(n)
-        , lambda_sub_(max_constraints)
-        , AY_(n, n)
-        , last_lambda_W_(max_constraints)
-        , iws_trial_(max_constraints, n)
-        , iws_qr_(n, n)
-        , lambda_full_(max_constraints)
-        , A_aug_(max_constraints, n)
-        , b_aug_(max_constraints)
-        , ZtG_(n, n)
-        , feasibility_(n, max_constraints)
-        , equality_scale_(n)
-    {
-        W_.reserve(static_cast<std::size_t>(max_constraints));
-        last_W_.reserve(static_cast<std::size_t>(max_constraints));
-        iws_candidates_.reserve(static_cast<std::size_t>(max_constraints));
-    }
+    explicit active_set_qp_solver(std::int32_t n, std::int32_t max_constraints);
 
     active_set_qp_solver() = default;
 
@@ -211,17 +171,7 @@ public:
         const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
         const Eigen::Vector<Scalar, Mineq>& b_ineq,
         const Eigen::Vector<Scalar, N>& x0,
-        const argmin::qp_options<Scalar>& opts = {})
-    {
-        const int n = static_cast<int>(G.rows());
-        const int m_eq = static_cast<int>(A_eq.rows());
-        const int m_ineq = static_cast<int>(A_ineq.rows());
-        assemble_constraints(m_eq, m_ineq, A_eq, b_eq, A_ineq, b_ineq);
-        run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
-        result_type res;
-        write_result(res, n, m_eq, m_eq + m_ineq, opts.tolerance);
-        return res;
-    }
+        const argmin::qp_options<Scalar>& opts = {});
 
     // Fill-into general overload: writes the solution into a caller-owned qp_result whose x / lambda storage is reused
     // across calls, so a warm steady-state solve performs no heap allocation.
@@ -235,15 +185,7 @@ public:
         const Eigen::Vector<Scalar, Mineq>& b_ineq,
         const Eigen::Vector<Scalar, N>& x0,
         const argmin::qp_options<Scalar>& opts,
-        result_type& out)
-    {
-        const int n = static_cast<int>(G.rows());
-        const int m_eq = static_cast<int>(A_eq.rows());
-        const int m_ineq = static_cast<int>(A_ineq.rows());
-        assemble_constraints(m_eq, m_ineq, A_eq, b_eq, A_ineq, b_ineq);
-        run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
-        write_result(out, n, m_eq, m_eq + m_ineq, opts.tolerance);
-    }
+        result_type& out);
 
     // Box-constraint overload. Folds box bounds into the augmented
     // inequality block and forwards to the general path, so it inherits the
@@ -261,16 +203,7 @@ public:
         const Eigen::Vector<Scalar, N>& lower,
         const Eigen::Vector<Scalar, N>& upper,
         const Eigen::Vector<Scalar, N>& x0,
-        const argmin::qp_options<Scalar>& opts = {})
-    {
-        const int n = static_cast<int>(G.rows());
-        const int m_eq = static_cast<int>(A_eq.rows());
-        const int m_aug = assemble_box(n, A_eq, b_eq, A_ineq, b_ineq, lower, upper);
-        run_active_set(n, m_eq, m_aug, G, d, x0, opts);
-        result_type res;
-        write_result(res, n, m_eq, m_eq + m_aug, opts.tolerance);
-        return res;
-    }
+        const argmin::qp_options<Scalar>& opts = {});
 
     // Fill-into box overload (see the non-box solve_into rationale).
     template <int Meq = argmin::dynamic_dimension, int Mineq = argmin::dynamic_dimension>
@@ -285,218 +218,20 @@ public:
         const Eigen::Vector<Scalar, N>& upper,
         const Eigen::Vector<Scalar, N>& x0,
         const argmin::qp_options<Scalar>& opts,
-        result_type& out)
-    {
-        const int n = static_cast<int>(G.rows());
-        const int m_eq = static_cast<int>(A_eq.rows());
-        const int m_aug = assemble_box(n, A_eq, b_eq, A_ineq, b_ineq, lower, upper);
-        run_active_set(n, m_eq, m_aug, G, d, x0, opts);
-        write_result(out, n, m_eq, m_eq + m_aug, opts.tolerance);
-    }
+        result_type& out);
 
 private:
-    // Assemble [A_eq; A_ineq] / [b_eq; b_ineq] into the member constraint
-    // block. Equalities occupy the first m_eq rows; inequalities follow.
     template <int Meq, int Mineq>
-    void assemble_constraints(
-        int m_eq, int m_ineq,
-        const Eigen::Matrix<Scalar, Meq, N>& A_eq,
-        const Eigen::Vector<Scalar, Meq>& b_eq,
-        const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
-        const Eigen::Vector<Scalar, Mineq>& b_ineq)
-    {
-        if(m_eq > 0)
-        {
-            A_full_.topRows(m_eq) = A_eq;
-            b_full_.head(m_eq) = b_eq;
-        }
-        if(m_ineq > 0)
-        {
-            A_full_.middleRows(m_eq, m_ineq) = A_ineq;
-            b_full_.segment(m_eq, m_ineq) = b_ineq;
-        }
-    }
+    void assemble_constraints(std::int32_t m_eq, std::int32_t m_ineq, const Eigen::Matrix<Scalar, Meq, N>& A_eq, const Eigen::Vector<Scalar, Meq>& b_eq, const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
+                              const Eigen::Vector<Scalar, Mineq>& b_ineq);
 
-    // Assemble the box-augmented inequality system directly into A_full_ /
-    // b_full_ ([A_eq; A_ineq; I; -I] against [b_eq; b_ineq; l; -u]). Returns
-    // the augmented inequality count (m_ineq + 2n). No dynamic temporaries:
-    // the identity blocks are written as nullary expressions.
     template <int Meq, int Mineq>
-    int assemble_box(
-        int n,
-        const Eigen::Matrix<Scalar, Meq, N>& A_eq,
-        const Eigen::Vector<Scalar, Meq>& b_eq,
-        const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
-        const Eigen::Vector<Scalar, Mineq>& b_ineq,
-        const Eigen::Vector<Scalar, N>& lower,
-        const Eigen::Vector<Scalar, N>& upper)
-    {
-        const int m_eq = static_cast<int>(A_eq.rows());
-        const int m_ineq = static_cast<int>(A_ineq.rows());
-        const int m_aug = m_ineq + 2 * n;
+    std::int32_t assemble_box(std::int32_t n, const Eigen::Matrix<Scalar, Meq, N>& A_eq, const Eigen::Vector<Scalar, Meq>& b_eq, const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
+                              const Eigen::Vector<Scalar, Mineq>& b_ineq, const Eigen::Vector<Scalar, N>& lower, const Eigen::Vector<Scalar, N>& upper);
 
-        if(m_eq > 0)
-        {
-            A_full_.topRows(m_eq) = A_eq;
-            b_full_.head(m_eq) = b_eq;
-        }
-        if(m_ineq > 0)
-        {
-            A_full_.middleRows(m_eq, m_ineq) = A_ineq;
-            b_full_.segment(m_eq, m_ineq) = b_ineq;
-        }
-        A_full_.middleRows(m_eq + m_ineq, n) =
-            Eigen::Matrix<Scalar, N, N>::Identity(n, n);
-        b_full_.segment(m_eq + m_ineq, n) = lower;
-        A_full_.middleRows(m_eq + m_ineq + n, n) =
-            -Eigen::Matrix<Scalar, N, N>::Identity(n, n);
-        b_full_.segment(m_eq + m_ineq + n, n) = -upper;
-        return m_aug;
-    }
-
-    void write_result(result_type& out, int n, int m_eq, int m_total, Scalar tol) const
-    {
-        out.x = x_.head(n);
-        out.lambda = lambda_full_.head(m_total);
-        out.status = status_;
-        out.iterations = iters_;
-        out.primal_feasible = terminal_primal_within(A_full_.leftCols(n), b_full_, x_.head(n), m_eq, m_total, terminal_verification_tolerance(tol));
-        out.relaxation_factor = Scalar(0);
-    }
-
-    // Reference: N&W Section 16.1, Algorithm 16.1, pp. 460-463.
-    void run_active_set(
-        int n, int m_eq, int m_ineq,
-        const Eigen::Ref<const n_square_matrix>& G,
-        const Eigen::Ref<const n_vector>& d,
-        const Eigen::Ref<const n_vector>& x0,
-        const argmin::qp_options<Scalar>& opts)
-    {
-        const int m_total = m_eq + m_ineq;
-        const int max_iter = static_cast<int>(std::min(opts.max_iterations, static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())));
-        const auto tol = static_cast<Scalar>(opts.tolerance);
-        const Scalar verify_tol = terminal_verification_tolerance(tol);
-
-        compute_initial_working_set(x0, m_total, n, m_eq, tol, admission::residual);
-
-        x_.head(n) = x0;
-        auto x = x_.head(n);
-
-        if(!restore_equality_rows(n, m_eq, tol, verify_tol) || !restore_inequality_rows(n, m_eq, m_total, tol, verify_tol))
-        {
-            lambda_full_.head(m_total).setZero();
-            status_ = qp_status::infeasible;
-            iters_ = 0;
-            return;
-        }
-
-        qr_valid_ = false;
-        givens_update_count_ = 0;
-
-        // Anti-cycling budget: switch to Bland's lowest-index leaving rule
-        // after 2*(n + m) iterations (Bland 1977; N&W Section 13.5).
-        const int bland_threshold = 2 * (n + m_total);
-
-        for(int iter = 0; iter < max_iter; ++iter)
-        {
-            const bool bland = iter >= bland_threshold;
-            g_k_.head(n).noalias() = G * x;
-            g_k_.head(n) += d;
-
-            const int wsize = static_cast<int>(W_.size());
-            for(int k = 0; k < wsize; ++k)
-                A_W_.row(k) = A_full_.row(W_[static_cast<std::size_t>(k)]);
-
-            bool reduced_hessian_ok = true;
-            solve_equality_subproblem_into(
-                G, g_k_.head(n), A_W_.topRows(wsize), n, wsize,
-                &reduced_hessian_ok);
-            auto p = p_sub_.head(n);
-
-            // Snapshot the working-set multipliers / indices for the
-            // max-iteration exit (member storage, no allocation).
-            last_lambda_W_.head(wsize) = lambda_sub_.head(wsize);
-            last_W_ = W_;
-
-            if(!reduced_hessian_ok)
-            {
-                build_full_lambda(lambda_sub_, W_, m_total, lambda_full_);
-                status_ = qp_status::indefinite_hessian;
-                iters_ = iter;
-                return;
-            }
-
-            // A step under tol (1 + ||x||) is rounding at the iterate's magnitude: it is still taken, so a
-            // near-optimal start lands on the subproblem minimizer, and the working set is then treated as
-            // stationary. The working-set multipliers already satisfy A_W^T lambda = g + G p there.
-            const Scalar p_norm = p.norm();
-            bool stationary = p_norm < tol;
-            if(!stationary)
-            {
-                const bool null_step = p_norm < tol * (Scalar(1) + x.norm());
-                auto [alpha, blocking_idx] = blocking_step_length_member(
-                    x, p_sub_.head(n), m_total, n, m_eq);
-                x += alpha * p;
-
-                if(alpha < Scalar(1) && blocking_idx >= 0)
-                {
-                    W_.push_back(blocking_idx);
-                    // Add constraint: Givens QR update
-                    const int new_wsize = static_cast<int>(W_.size());
-                    if(qr_valid_ && new_wsize <= n)
-                    {
-                        rhs_lam_.head(n).noalias() =
-                            A_full_.row(blocking_idx).head(n).transpose();
-                        add_constraint_qr<Scalar>(
-                            Q_explicit_, R_, rhs_lam_.head(n), new_wsize);
-                        ++givens_update_count_;
-                    }
-                    else
-                    {
-                        qr_valid_ = false;
-                    }
-                }
-                else if(null_step)
-                {
-                    g_k_.head(n).noalias() = G * x;
-                    g_k_.head(n) += d;
-                    stationary = true;
-                }
-            }
-
-            if(stationary)
-            {
-                int drop = most_negative_multiplier(lambda_sub_, W_, m_eq, tol, bland);
-                if(drop == -1)
-                {
-                    build_full_lambda(lambda_sub_, W_, m_total, lambda_full_);
-                    const bool verified = terminal_kkt_holds(A_full_.leftCols(n), b_full_, x, g_k_.head(n),
-                                                             lambda_full_, m_eq, m_total, verify_tol, rhs_);
-                    status_ = verified ? qp_status::optimal : qp_status::unverified;
-                    iters_ = iter;
-                    return;
-                }
-                // Remove constraint: Givens QR downdate
-                if(qr_valid_ && wsize > 1)
-                {
-                    remove_constraint_qr<Scalar>(
-                        Q_explicit_, R_, drop, wsize);
-                    ++givens_update_count_;
-                }
-                else
-                {
-                    qr_valid_ = false;
-                }
-                W_.erase(W_.begin() + drop);
-            }
-        }
-
-        // Max-iteration exit: return the last computed multipliers for the
-        // working set they were solved against, not a zero vector.
-        build_full_lambda(last_lambda_W_, last_W_, m_total, lambda_full_);
-        status_ = qp_status::max_iterations;
-        iters_ = max_iter;
-    }
+    void write_result(result_type& out, std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol) const;
+    void run_active_set(std::int32_t n, std::int32_t m_eq, std::int32_t m_ineq, const Eigen::Ref<const n_square_matrix>& G, const Eigen::Ref<const n_vector>& d, const Eigen::Ref<const n_vector>& x0,
+                        const argmin::qp_options<Scalar>& opts);
 
     void compute_initial_working_set(const Eigen::Ref<const n_vector>& x, std::int32_t m_total, std::int32_t n, std::int32_t m_eq, Scalar tol, admission rule);
     void admit_independent_rows(std::int32_t n);
@@ -579,7 +314,10 @@ private:
 }
 
 // These define members out of class, so they need the complete class above.
+#include "argmin/detail/active_set_solve.h"
 #include "argmin/detail/active_set_phase1.h"
+#include "argmin/detail/active_set_assembly.h"
+#include "argmin/detail/active_set_iteration.h"
 #include "argmin/detail/active_set_null_space.h"
 #include "argmin/detail/active_set_subproblem.h"
 #include "argmin/detail/active_set_working_set.h"

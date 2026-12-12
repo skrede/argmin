@@ -1,0 +1,156 @@
+#ifndef HPP_GUARD_ARGMIN_DETAIL_ACTIVE_SET_SOLVE_H
+#define HPP_GUARD_ARGMIN_DETAIL_ACTIVE_SET_SOLVE_H
+
+#include "argmin/detail/active_set_qp.h"
+#include "argmin/detail/qp_terminal_verification.h"
+#include "argmin/options/qp_options.h"
+
+#include <Eigen/Core>
+
+#include <cstddef>
+#include <cstdint>
+
+namespace argmin::detail
+{
+
+template <typename Scalar, int N, int M>
+inline active_set_qp_solver<Scalar, N, M>::active_set_qp_solver(std::int32_t n, std::int32_t max_constraints)
+    : n_(n)
+    , max_m_(max_constraints)
+    , A_full_(max_constraints, n)
+    , b_full_(max_constraints)
+    , A_W_(max_constraints, n)
+    , qr_lambda_(n, n)
+    , qr_rr_(n, n)
+    , qr_full_(n, n)
+    , llt_reduced_(n)
+    , Q_explicit_(n, n)
+    , R_(n, max_constraints)
+    , ZtGZ_(n, n)
+    , ZtGZ_padded_(n, n)
+    , qr_full_in_(n, n)
+    , AY_pad_(n, n)
+    , iws_pad_(n, n)
+    , rhs_(n)
+    , rhs_padded_(n)
+    , residual_(n)
+    , p_z_(n)
+    , rhs_lam_(n)
+    , g_k_(n)
+    , x_(n)
+    , p_sub_(n)
+    , lambda_sub_(max_constraints)
+    , AY_(n, n)
+    , last_lambda_W_(max_constraints)
+    , iws_trial_(max_constraints, n)
+    , iws_qr_(n, n)
+    , lambda_full_(max_constraints)
+    , A_aug_(max_constraints, n)
+    , b_aug_(max_constraints)
+    , ZtG_(n, n)
+    , feasibility_(n, max_constraints)
+    , equality_scale_(n)
+{
+    W_.reserve(static_cast<std::size_t>(max_constraints));
+    last_W_.reserve(static_cast<std::size_t>(max_constraints));
+    iws_candidates_.reserve(static_cast<std::size_t>(max_constraints));
+}
+
+template <typename Scalar, int N, int M>
+template <int Meq, int Mineq>
+inline typename active_set_qp_solver<Scalar, N, M>::result_type active_set_qp_solver<Scalar, N, M>::solve(const Eigen::Matrix<Scalar, N, N>& G,
+                                                                                                         const Eigen::Vector<Scalar, N>& d,
+                                                                                                         const Eigen::Matrix<Scalar, Meq, N>& A_eq,
+                                                                                                         const Eigen::Vector<Scalar, Meq>& b_eq,
+                                                                                                         const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
+                                                                                                         const Eigen::Vector<Scalar, Mineq>& b_ineq,
+                                                                                                         const Eigen::Vector<Scalar, N>& x0,
+                                                                                                         const argmin::qp_options<Scalar>& opts)
+{
+    const std::int32_t n = static_cast<std::int32_t>(G.rows());
+    const std::int32_t m_eq = static_cast<std::int32_t>(A_eq.rows());
+    const std::int32_t m_ineq = static_cast<std::int32_t>(A_ineq.rows());
+    assemble_constraints(m_eq, m_ineq, A_eq, b_eq, A_ineq, b_ineq);
+    run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
+    result_type res;
+    write_result(res, n, m_eq, m_eq + m_ineq, opts.tolerance);
+    return res;
+}
+
+template <typename Scalar, int N, int M>
+template <int Meq, int Mineq>
+inline void active_set_qp_solver<Scalar, N, M>::solve_into(const Eigen::Matrix<Scalar, N, N>& G,
+                                                           const Eigen::Vector<Scalar, N>& d,
+                                                           const Eigen::Matrix<Scalar, Meq, N>& A_eq,
+                                                           const Eigen::Vector<Scalar, Meq>& b_eq,
+                                                           const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
+                                                           const Eigen::Vector<Scalar, Mineq>& b_ineq,
+                                                           const Eigen::Vector<Scalar, N>& x0,
+                                                           const argmin::qp_options<Scalar>& opts,
+                                                           result_type& out)
+{
+    const std::int32_t n = static_cast<std::int32_t>(G.rows());
+    const std::int32_t m_eq = static_cast<std::int32_t>(A_eq.rows());
+    const std::int32_t m_ineq = static_cast<std::int32_t>(A_ineq.rows());
+    assemble_constraints(m_eq, m_ineq, A_eq, b_eq, A_ineq, b_ineq);
+    run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
+    write_result(out, n, m_eq, m_eq + m_ineq, opts.tolerance);
+}
+
+template <typename Scalar, int N, int M>
+template <int Meq, int Mineq>
+inline typename active_set_qp_solver<Scalar, N, M>::result_type active_set_qp_solver<Scalar, N, M>::solve(const Eigen::Matrix<Scalar, N, N>& G,
+                                                                                                         const Eigen::Vector<Scalar, N>& d,
+                                                                                                         const Eigen::Matrix<Scalar, Meq, N>& A_eq,
+                                                                                                         const Eigen::Vector<Scalar, Meq>& b_eq,
+                                                                                                         const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
+                                                                                                         const Eigen::Vector<Scalar, Mineq>& b_ineq,
+                                                                                                         const Eigen::Vector<Scalar, N>& lower,
+                                                                                                         const Eigen::Vector<Scalar, N>& upper,
+                                                                                                         const Eigen::Vector<Scalar, N>& x0,
+                                                                                                         const argmin::qp_options<Scalar>& opts)
+{
+    const std::int32_t n = static_cast<std::int32_t>(G.rows());
+    const std::int32_t m_eq = static_cast<std::int32_t>(A_eq.rows());
+    const std::int32_t m_aug = assemble_box(n, A_eq, b_eq, A_ineq, b_ineq, lower, upper);
+    run_active_set(n, m_eq, m_aug, G, d, x0, opts);
+    result_type res;
+    write_result(res, n, m_eq, m_eq + m_aug, opts.tolerance);
+    return res;
+}
+
+template <typename Scalar, int N, int M>
+template <int Meq, int Mineq>
+inline void active_set_qp_solver<Scalar, N, M>::solve_into(const Eigen::Matrix<Scalar, N, N>& G,
+                                                           const Eigen::Vector<Scalar, N>& d,
+                                                           const Eigen::Matrix<Scalar, Meq, N>& A_eq,
+                                                           const Eigen::Vector<Scalar, Meq>& b_eq,
+                                                           const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
+                                                           const Eigen::Vector<Scalar, Mineq>& b_ineq,
+                                                           const Eigen::Vector<Scalar, N>& lower,
+                                                           const Eigen::Vector<Scalar, N>& upper,
+                                                           const Eigen::Vector<Scalar, N>& x0,
+                                                           const argmin::qp_options<Scalar>& opts,
+                                                           result_type& out)
+{
+    const std::int32_t n = static_cast<std::int32_t>(G.rows());
+    const std::int32_t m_eq = static_cast<std::int32_t>(A_eq.rows());
+    const std::int32_t m_aug = assemble_box(n, A_eq, b_eq, A_ineq, b_ineq, lower, upper);
+    run_active_set(n, m_eq, m_aug, G, d, x0, opts);
+    write_result(out, n, m_eq, m_eq + m_aug, opts.tolerance);
+}
+
+template <typename Scalar, int N, int M>
+inline void active_set_qp_solver<Scalar, N, M>::write_result(result_type& out, std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol) const
+{
+    out.x = x_.head(n);
+    out.lambda = lambda_full_.head(m_total);
+    out.status = status_;
+    out.iterations = iters_;
+    out.primal_feasible = terminal_primal_within(A_full_.leftCols(n), b_full_, x_.head(n), m_eq, m_total, terminal_verification_tolerance(tol));
+    out.relaxation_factor = Scalar(0);
+}
+
+}
+
+#endif
