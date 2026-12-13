@@ -27,7 +27,7 @@ file	lib/argmin/include/argmin/detail/steihaug_cg.h	-	255
 file	lib/argmin/include/argmin/detail/trust_region.h	-	924
 file	lib/argmin/include/argmin/formulation/concepts.h	-	234
 file	lib/argmin/include/argmin/qp/dense_active_set_qp.h	-	447
-file	lib/argmin/include/argmin/qp/dense_admm_qp.h	-	967
+file	lib/argmin/include/argmin/qp/dense_admm_qp.h	-	852
 file	lib/argmin/include/argmin/qp/detail/sparse_kkt.h	-	251
 file	lib/argmin/include/argmin/qp/sparse_admm_qp.h	-	925
 file	lib/argmin/include/argmin/schedule/basic_solver_group.h	-	359
@@ -129,7 +129,6 @@ function	lib/argmin/include/argmin/qp/dense_active_set_qp.h	run	46
 function	lib/argmin/include/argmin/qp/dense_active_set_qp.h	scatter_result	68
 function	lib/argmin/include/argmin/qp/dense_active_set_qp.h	split_rows	49
 function	lib/argmin/include/argmin/qp/dense_admm_qp.h	finalize	62
-function	lib/argmin/include/argmin/qp/dense_admm_qp.h	resolve_into	29
 function	lib/argmin/include/argmin/qp/dense_admm_qp.h	ruiz	54
 function	lib/argmin/include/argmin/qp/dense_admm_qp.h	run_admm	46
 function	lib/argmin/include/argmin/qp/dense_admm_qp.h	seed_iterates	31

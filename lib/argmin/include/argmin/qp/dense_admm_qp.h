@@ -38,9 +38,12 @@
 //            the solved-inaccurate report uses a relaxed tolerance at factor
 //            K = 10, OSQP's convention on the iteration cap.
 
+#include "argmin/qp/detail/admm_rho.h"
 #include "argmin/qp/detail/polish_accept.h"
 #include "argmin/qp/detail/polish_passes.h"
+#include "argmin/qp/detail/admm_termination.h"
 #include "argmin/qp/detail/polish_active_set.h"
+#include "argmin/qp/detail/canonical_validation.h"
 #include "argmin/qp/qp_types.h"
 #include "argmin/options/admm_defaults.h"
 #include "argmin/options/dense_qp_options.h"
@@ -162,9 +165,11 @@ public:
                const matrix<Scalar, dynamic_dimension, N>& A, const vector<Scalar>& l,
                const vector<Scalar>& u, result_type& out, const dense_qp_options<Scalar>& opts = {})
     {
-        if(auto err = validate_option_domains(opts))
+        if(auto err = detail::validate_admm_options(opts))
             return err;
-        if(auto err = validate_full(P, q, A, l, u))
+        if(auto err = detail::validate_dense_form(P, q, A, l, u, n_cap_, m_cap_))
+            return err;
+        if(auto err = detail::validate_bound_rows(l, u))
             return err;
         if(auto err = pose(P, q, A, l, u, opts))
             return err;
@@ -181,22 +186,16 @@ public:
     resolve_into(const vector<Scalar, N>& q, const vector<Scalar>& l,
                  const vector<Scalar>& u, result_type& out, const dense_qp_options<Scalar>& opts = {})
     {
-        if(auto err = validate_option_domains(opts))
+        if(auto err = detail::validate_admm_options(opts))
             return err;
         if(!posed_)
             return qp_error::invalid_problem;
-        if(q.size() != n_ || static_cast<int>(l.size()) != m_
-           || static_cast<int>(u.size()) != m_)
+        if(q.size() != n_ || static_cast<std::int32_t>(l.size()) != m_ || static_cast<std::int32_t>(u.size()) != m_)
             return qp_error::dimension_mismatch;
         if(!q.allFinite())
             return qp_error::non_finite_input;
-        for(int i = 0; i < m_; ++i)
-        {
-            if(std::isnan(l[i]) || std::isnan(u[i]))
-                return qp_error::non_finite_input;
-            if(l[i] > u[i])
-                return qp_error::invalid_bounds;
-        }
+        if(auto err = detail::validate_bound_rows(l, u))
+            return err;
         q_.head(n_) = q;
         if(m_ > 0)
         {
@@ -245,50 +244,6 @@ public:
     const vector<Scalar>& scaling_dual() const { return E_; }
 
 private:
-    static constexpr int inaccurate_factor_ = 10;
-
-    std::optional<qp_error> validate_option_domains(const dense_qp_options<Scalar>& o) const
-    {
-        const auto positive = [](Scalar v) { return std::isfinite(v) && v > Scalar(0); };
-        const auto nonnegative = [](Scalar v) { return std::isfinite(v) && v >= Scalar(0); };
-        const bool penalties = positive(o.rho) && positive(o.sigma) && positive(o.delta);
-        const bool polish = nonnegative(o.polish_violation_tol);
-        const bool relaxation = std::isfinite(o.alpha) && o.alpha > Scalar(0) && o.alpha < Scalar(2);
-        const bool adaptive = std::isfinite(o.adaptive_rho_tolerance) && o.adaptive_rho_tolerance >= Scalar(1);
-        const bool convergence = nonnegative(o.eps_abs) && nonnegative(o.eps_rel) && (o.eps_abs > Scalar(0) || o.eps_rel > Scalar(0));
-        const bool certificates = positive(o.eps_prim_inf) && positive(o.eps_dual_inf);
-        const bool budget = o.max_iterations > 0 && o.max_iterations <= static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
-        if(penalties && polish && relaxation && adaptive && convergence && certificates && budget)
-            return std::nullopt;
-        return qp_error::invalid_options;
-    }
-
-    std::optional<qp_error>
-    validate_full(const matrix<Scalar, N, N>& P, const vector<Scalar, N>& q,
-                  const matrix<Scalar, dynamic_dimension, N>& A, const vector<Scalar>& l,
-                  const vector<Scalar>& u) const
-    {
-        const int n = static_cast<int>(P.rows());
-        const int m = static_cast<int>(A.rows());
-        if(P.cols() != n || A.cols() != n || q.size() != n
-           || static_cast<int>(l.size()) != m || static_cast<int>(u.size()) != m)
-            return qp_error::dimension_mismatch;
-        if(n <= 0)
-            return qp_error::dimension_mismatch;
-        if(n != n_cap_ || m > m_cap_)
-            return qp_error::capacity_exceeded;
-        if(!P.allFinite() || !q.allFinite() || !A.allFinite())
-            return qp_error::non_finite_input;
-        for(int i = 0; i < m; ++i)
-        {
-            if(std::isnan(l[i]) || std::isnan(u[i]))
-                return qp_error::non_finite_input;
-            if(l[i] > u[i])
-                return qp_error::invalid_bounds;
-        }
-        return std::nullopt;
-    }
-
     std::optional<qp_error> pose(const matrix<Scalar, N, N>& P, const vector<Scalar, N>& q,
                                  const matrix<Scalar, dynamic_dimension, N>& A, const vector<Scalar>& l,
                                  const vector<Scalar>& u, const dense_qp_options<Scalar>& opts)
@@ -409,18 +364,13 @@ private:
     void init_rho(const dense_qp_options<Scalar>& opts)
     {
         current_rho_ = static_cast<Scalar>(opts.rho);
-        for(int i = 0; i < m_; ++i)
-        {
-            const bool eq = detail::is_equality_bound(l_[i], u_[i], admm_defaults<Scalar>::eq_tol);
-            base_mult_[i] = eq ? admm_defaults<Scalar>::eq_boost : Scalar(1);
-        }
+        detail::equality_rho_multipliers(l_, u_, base_mult_, m_);
         rebuild_rho_vec();
     }
 
     void rebuild_rho_vec()
     {
-        for(int i = 0; i < m_; ++i)
-            rho_vec_[i] = std::clamp(current_rho_ * base_mult_[i], admm_defaults<Scalar>::rho_min, admm_defaults<Scalar>::rho_max);
+        detail::clamped_rho_vector(current_rho_, base_mult_, rho_vec_, m_);
         if(m_ > 0)
             rho_inv_vec_.head(m_) = rho_vec_.head(m_).cwiseInverse();
     }
@@ -521,7 +471,7 @@ private:
             {
                 refresh_residuals();
                 have_resid = true;
-                if(converged(opts))
+                if(detail::admm_converged(opts, rp_norm_, rd_norm_, prim_scale_, dual_scale_, m_ > 0))
                 {
                     status_ = qp_solve_status::solved;
                     break;
@@ -548,7 +498,7 @@ private:
         if(status_ == qp_solve_status::max_iterations)
         {
             refresh_residuals();
-            if(relaxed_converged(opts))
+            if(detail::admm_relaxed_converged(opts, rp_norm_, rd_norm_, prim_scale_, dual_scale_, m_ > 0))
                 status_ = qp_solve_status::solved_inaccurate;
         }
         return std::nullopt;
@@ -599,79 +549,19 @@ private:
         ds = std::max(px_inf, std::max(aty_inf, q_inf));
     }
 
-    bool converged(const dense_qp_options<Scalar>& o) const
-    {
-        const Scalar ep = static_cast<Scalar>(o.eps_abs);
-        const Scalar er = static_cast<Scalar>(o.eps_rel);
-        const bool p = m_ == 0 || rp_norm_ <= ep + er * prim_scale_;
-        const bool d = rd_norm_ <= ep + er * dual_scale_;
-        return p && d;
-    }
-
-    bool relaxed_converged(const dense_qp_options<Scalar>& o) const
-    {
-        const Scalar ep = Scalar(inaccurate_factor_) * static_cast<Scalar>(o.eps_abs);
-        const Scalar er = Scalar(inaccurate_factor_) * static_cast<Scalar>(o.eps_rel);
-        const bool p = m_ == 0 || rp_norm_ <= ep + er * prim_scale_;
-        const bool d = rd_norm_ <= ep + er * dual_scale_;
-        return p && d;
-    }
-
-    // Certificates from the successive-iterate deltas dy, dx (Banjac et al.
-    // 2019; Stellato et al. 2020, Section 3.4). Deltas are unscaled so the
-    // bound tests use the caller's l, u.
     bool check_primal_infeasible(const dense_qp_options<Scalar>& o)
     {
         if(m_ == 0)
             return false;
         mtmp_.head(m_) = E_.head(m_).cwiseProduct(y_.head(m_) - y_iter_prev_.head(m_)) / c_;
-        const Scalar dy_inf = mtmp_.head(m_).cwiseAbs().maxCoeff();
-        if(dy_inf <= Scalar(0))
-            return false;
-        ntmp_.head(n_).noalias() = A_.topRows(m_).transpose() * mtmp_.head(m_);
-        if(ntmp_.head(n_).cwiseAbs().maxCoeff() > static_cast<Scalar>(o.eps_prim_inf) * dy_inf)
-            return false;
-        Scalar sup = Scalar(0);
-        for(int i = 0; i < m_; ++i)
-        {
-            const Scalar d = mtmp_[i];
-            if(d > Scalar(0))
-                sup += u_[i] * d;
-            else if(d < Scalar(0))
-                sup += l_[i] * d;
-        }
-        // Scaled rather than a bare sign test: when dy lands in the null space
-        // of A^T -- which redundant rows produce -- sup is a round-off quantity
-        // whose sign is arbitrary, and a bare test would certify a feasible
-        // problem as infeasible.
-        return sup < -static_cast<Scalar>(o.eps_prim_inf) * dy_inf;
+        return detail::primal_infeasibility_certified(mtmp_.head(m_), A_.topRows(m_), l_, u_, static_cast<Scalar>(o.eps_prim_inf), ntmp_.head(n_));
     }
 
     bool check_dual_infeasible(const dense_qp_options<Scalar>& o)
     {
         ntmp_.head(n_) = D_.head(n_).cwiseProduct(x_.head(n_) - x_iter_prev_.head(n_));
-        const Scalar dx_inf = ntmp_.head(n_).cwiseAbs().maxCoeff();
-        if(dx_inf <= Scalar(0))
-            return false;
-        ntmp2_.head(n_).noalias() = P_ * ntmp_.head(n_);
-        if(ntmp2_.head(n_).cwiseAbs().maxCoeff() > static_cast<Scalar>(o.eps_dual_inf) * dx_inf)
-            return false;
-        if(q_.head(n_).dot(ntmp_.head(n_)) > -static_cast<Scalar>(o.eps_dual_inf) * dx_inf)
-            return false;
-        if(m_ > 0)
-        {
-            mtmp_.head(m_).noalias() = A_.topRows(m_) * ntmp_.head(n_);
-            const Scalar tol = static_cast<Scalar>(o.eps_dual_inf) * dx_inf;
-            for(int i = 0; i < m_; ++i)
-            {
-                const Scalar adx = mtmp_[i];
-                if(std::isfinite(u_[i]) && adx > tol)
-                    return false;
-                if(std::isfinite(l_[i]) && adx < -tol)
-                    return false;
-            }
-        }
-        return true;
+        return detail::dual_infeasibility_certified(ntmp_.head(n_), P_, q_.head(n_), A_.topRows(m_), l_, u_, static_cast<Scalar>(o.eps_dual_inf), ntmp2_.head(n_),
+                                                    mtmp_.head(m_));
     }
 
     // A failed refactor has already overwritten the previous factor, so the posed state is
@@ -680,15 +570,10 @@ private:
     {
         if(m_ == 0)
             return true;
-        const Scalar num = prim_scale_ > Scalar(0) ? rp_norm_ / prim_scale_ : rp_norm_;
-        const Scalar den = dual_scale_ > Scalar(0) ? rd_norm_ / dual_scale_ : rd_norm_;
-        if(num <= Scalar(0) || den <= Scalar(0))
-            return true;
-        const Scalar ratio = std::sqrt(num / den);
-        const Scalar tol = static_cast<Scalar>(o.adaptive_rho_tolerance);
-        if(ratio > tol || ratio < Scalar(1) / tol)
+        const std::optional<Scalar> rho = detail::adapted_rho(current_rho_, rp_norm_, rd_norm_, prim_scale_, dual_scale_, static_cast<Scalar>(o.adaptive_rho_tolerance));
+        if(rho)
         {
-            current_rho_ = std::clamp(current_rho_ * ratio, admm_defaults<Scalar>::rho_min, admm_defaults<Scalar>::rho_max);
+            current_rho_ = *rho;
             rebuild_rho_vec();
             posed_ = build_and_factor_K();
         }
