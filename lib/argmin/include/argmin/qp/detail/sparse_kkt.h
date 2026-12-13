@@ -28,6 +28,7 @@
 //            programs," Math. Prog. Comp. 12:637-672, Section 5.
 
 #include "argmin/qp/detail/reset_on_move_flag.h"
+#include "argmin/qp/detail/sparse_kkt_assembly.h"
 
 #include "argmin/types.h"
 
@@ -38,6 +39,7 @@
 #include <memory>
 #include <vector>
 #include <cstddef>
+#include <cstdint>
 
 namespace argmin::detail
 {
@@ -51,99 +53,36 @@ public:
     using factorization_type =
         Eigen::SimplicialLDLT<sparse_type, Eigen::Lower, Eigen::AMDOrdering<index_type>>;
 
-    // Re-pose contract: analyze() may be called again on an already-analyzed
-    // instance with a DIFFERENT sparsity pattern, and it rebuilds everything --
-    // the assembly, the diagonal-slot table and the symbolic analysis. A slot
-    // table surviving a re-pose would silently corrupt the value-array writes
-    // in refactorize(), so no prior state may persist. This is the only legal
-    // route by which the pattern may change.
-    bool analyze(const sparse_type& P, const sparse_type& A, Scalar sigma,
-                 const std::vector<Scalar>& rho_inv)
+    // Re-pose contract: analyze() may be called again with a DIFFERENT sparsity pattern, and it rebuilds the assembly,
+    // the diagonal-slot table and the symbolic analysis. A slot table surviving a re-pose would silently corrupt the
+    // value-array writes in refactorize(), so no prior state may persist. This is the only route by which the pattern
+    // may change.
+    bool analyze(const sparse_type& P, const sparse_type& A, Scalar sigma, const std::vector<Scalar>& rho_inv)
     {
-        const int n = static_cast<int>(P.rows());
-        const int m = static_cast<int>(A.rows());
-
-        analyzed_ = false;
-        factorized_ = false;
-        n_ = 0;
-        m_ = 0;
-        diag_slot_.clear();
-        K_ = std::make_unique<sparse_type>(n + m, n + m);
-        if(!ldlt_)
-            ldlt_ = std::make_unique<factorization_type>();
-
-        if(static_cast<int>(P.cols()) != n || static_cast<int>(A.cols()) != n)
+        const std::int32_t n = static_cast<std::int32_t>(P.rows());
+        const std::int32_t m = static_cast<std::int32_t>(A.rows());
+        discard_analysis(n + m);
+        if(static_cast<std::int32_t>(P.cols()) != n || static_cast<std::int32_t>(A.cols()) != n)
             return false;
         if(rho_inv.size() != static_cast<std::size_t>(m))
             return false;
-
-        std::vector<Eigen::Triplet<Scalar, index_type>> triplets;
-        triplets.reserve(static_cast<std::size_t>(P.nonZeros() + A.nonZeros() + n + m));
-
-        // P arrives full symmetric, so only its lower triangle is taken.
-        for(int j = 0; j < n; ++j)
-            for(typename sparse_type::InnerIterator it(P, j); it; ++it)
-                if(it.row() >= j)
-                    triplets.emplace_back(static_cast<index_type>(it.row()),
-                                          static_cast<index_type>(j), it.value());
-
-        // Unconditional diagonal for every leading row: sigma always owns a
-        // slot and the pattern stays independent of P's diagonal fill.
-        for(int i = 0; i < n; ++i)
-            triplets.emplace_back(static_cast<index_type>(i), static_cast<index_type>(i), sigma);
-
-        for(int j = 0; j < n; ++j)
-            for(typename sparse_type::InnerIterator it(A, j); it; ++it)
-                triplets.emplace_back(static_cast<index_type>(n + it.row()),
-                                      static_cast<index_type>(j), it.value());
-
-        for(int i = 0; i < m; ++i)
-            triplets.emplace_back(static_cast<index_type>(n + i), static_cast<index_type>(n + i),
-                                  -rho_inv[static_cast<std::size_t>(i)]);
-
-        K_->setFromTriplets(triplets.begin(), triplets.end());
-        K_->makeCompressed();
-
-        diag_slot_.assign(static_cast<std::size_t>(m), -1);
-        const index_type* outer = K_->outerIndexPtr();
-        const index_type* inner = K_->innerIndexPtr();
-        for(int i = 0; i < m; ++i)
-        {
-            const index_type col = static_cast<index_type>(n + i);
-            for(index_type k = outer[col]; k < outer[col + 1]; ++k)
-                if(inner[k] == col)
-                {
-                    diag_slot_[static_cast<std::size_t>(i)] = static_cast<int>(k);
-                    break;
-                }
-            if(diag_slot_[static_cast<std::size_t>(i)] < 0)
-                return false;
-        }
-
+        assemble_lower_kkt(P, A, sigma, rho_inv, *K_);
+        if(!locate_dual_diagonal(*K_, n, m, diag_slot_))
+            return false;
         ++symbolic_analyses_;
         ldlt_->analyzePattern(*K_);
         if(ldlt_->info() != Eigen::Success)
             return false;
-
         n_ = n;
         m_ = m;
-
-        // Size the resolve-path scratch once, here, where n_ + m_ is first
-        // known. Both buffers live for the analysis and are never resized on the
-        // resolve path, so solve_into allocates nothing: work_ carries the
-        // permuted intermediate through the five solve steps, and dinv_ caches
-        // the reciprocal of the factor diagonal D (value-refreshed in
-        // refactorize(), whenever the numeric factorization changes).
         work_.resize(n + m);
         dinv_.resize(n + m);
-
         analyzed_ = true;
         return true;
     }
 
-    // K_ is compressed and its pattern is fixed for the lifetime of the
-    // analysis, so the value-array indices captured in analyze() stay valid and
-    // a rho update is a values-only write -- no symbolic work is redone.
+    // K_ is compressed and its pattern is fixed for the lifetime of the analysis, so a rho update is a values-only
+    // write through the slots captured in analyze() and no symbolic work is redone.
     bool refactorize(const std::vector<Scalar>& rho_inv)
     {
         factorized_ = false;
@@ -157,39 +96,25 @@ public:
         ++numeric_factorizations_;
         ldlt_->factorize(*K_);
         factorized_ = ldlt_->info() == Eigen::Success;
+        // A rho update recomputes D, so the cached reciprocal is refreshed here or solve_into would scale by the old
+        // diagonal. vectorD() copies D, which is acceptable off the resolve path, where factorize already allocates.
         if(factorized_)
-        {
-            // A rho update recomputes the factor diagonal D, so the cached
-            // reciprocal must be refreshed here or a subsequent solve_into would
-            // silently scale by the pre-update diagonal. vectorD() returns D by
-            // value (one Eigen copy); refactorize() is off the resolve claim and
-            // already allocates inside Eigen's factorize, so materializing D once
-            // to invert it is acceptable.
             dinv_ = ldlt_->vectorD().cwiseInverse();
-        }
         return factorized_;
     }
 
-    // Manual permuted LDL^T solve into pre-sized member scratch, faithful to
-    // Eigen's internal SimplicialCholeskyBase::_solve_impl and differing only in
-    // that every step targets a reused buffer instead of an allocating temporary:
+    // Manual permuted LDL^T solve into pre-sized member scratch, faithful to Eigen's internal
+    // SimplicialCholeskyBase::_solve_impl except that every step targets a reused buffer instead of a temporary:
     //   work = P * rhs; L y = work; work *= 1/D; L^T z = work; out = Pinv * work.
-    // The final un-permute writes into out (a distinct buffer), which keeps it on
-    // Eigen's non-aliased scatter branch; an in-place aliased permutation would
-    // heap-allocate a mask every call. The reciprocal diagonal is read from the
-    // dinv_ cache rather than recomputed, because vectorD() would copy D by value
-    // on each call. Given a warm factorization this allocates nothing.
+    // The final un-permute writes into the distinct out, which keeps it on Eigen's non-aliased scatter branch; an
+    // in-place permutation would heap-allocate a mask every call. Given a warm factorization this allocates nothing.
+    // Sizing out is a no-op on the warm resolve path, but it is the only place the polish sizes its solution vectors.
     void solve_into(const argmin::vector<Scalar>& rhs, argmin::vector<Scalar>& out) const
     {
-        // Required: sizing out is a no-op on the warm resolve path (out already
-        // has rows() entries) but is the only place the polish path's reduced
-        // solution vectors are sized.
         out.resize(rows());
         if(!ldlt_ || ldlt_->info() != Eigen::Success)
             return;
-
-        // Guard the triangular solves for a degenerate fully-diagonal factor
-        // (L == I, no stored off-diagonal), mirroring _solve_impl's own guard.
+        // The guard for a fully diagonal factor (L == I) mirrors _solve_impl's own.
         const bool has_off_diagonal = ldlt_->matrixL().nestedExpression().nonZeros() > 0;
 
         work_ = ldlt_->permutationP() * rhs;
@@ -222,9 +147,9 @@ public:
     std::size_t numeric_factorizations() const { return numeric_factorizations_; }
 
     // The sizes follow analyzed_, so a moved-from instance reports none of the analysis that moved.
-    int rows() const { return analyzed_ ? n_ + m_ : 0; }
-    int primal_size() const { return analyzed_ ? n_ : 0; }
-    int dual_size() const { return analyzed_ ? m_ : 0; }
+    std::int32_t rows() const { return analyzed_ ? n_ + m_ : 0; }
+    std::int32_t primal_size() const { return analyzed_ ? n_ : 0; }
+    std::int32_t dual_size() const { return analyzed_ ? m_ : 0; }
     bool analyzed() const { return analyzed_; }
     bool factorized() const { return factorized_; }
 
@@ -233,17 +158,29 @@ private:
     // is not movable at all, so by-value members would make every owner copy on move or not move.
     std::unique_ptr<sparse_type> K_;
     std::unique_ptr<factorization_type> ldlt_;
-    std::vector<int> diag_slot_;
-    // Resolve-path scratch, sized in analyze() and (dinv_) value-refreshed in
-    // refactorize(); mutable so solve_into stays const for its const callers.
+    std::vector<std::int32_t> diag_slot_;
+    // Resolve-path scratch, sized in analyze() and (dinv_) value-refreshed in refactorize(); mutable so solve_into
+    // stays const for its const callers.
     mutable argmin::vector<Scalar> work_;
     mutable argmin::vector<Scalar> dinv_;
     std::size_t symbolic_analyses_{0};
     std::size_t numeric_factorizations_{0};
-    int n_{0};
-    int m_{0};
+    std::int32_t n_{0};
+    std::int32_t m_{0};
     reset_on_move_flag analyzed_{false};
     reset_on_move_flag factorized_{false};
+
+    void discard_analysis(std::int32_t dim)
+    {
+        analyzed_ = false;
+        factorized_ = false;
+        n_ = 0;
+        m_ = 0;
+        diag_slot_.clear();
+        K_ = std::make_unique<sparse_type>(dim, dim);
+        if(!ldlt_)
+            ldlt_ = std::make_unique<factorization_type>();
+    }
 };
 
 }

@@ -83,6 +83,36 @@ std::optional<qp_error> validate_dense_form(const Eigen::MatrixBase<PD>& P, cons
     return std::nullopt;
 }
 
+// Walks the stored entries rather than the value array, because the caller is not required to hand over a compressed
+// matrix and coeffs() asserts on an uncompressed one.
+template <class SparseMatrix>
+bool stored_entries_finite(const SparseMatrix& M)
+{
+    for(std::int32_t j = 0; j < static_cast<std::int32_t>(M.cols()); ++j)
+        for(typename SparseMatrix::InnerIterator it(M, j); it; ++it)
+            if(!std::isfinite(it.value()))
+                return false;
+    return true;
+}
+
+// The column-major sparse form: shapes, then n > 0, then finiteness. There is no capacity, since the storage follows
+// the problem.
+template <class SparseMatrix, class QD, class LD, class UD>
+std::optional<qp_error> validate_sparse_form(const SparseMatrix& P, const Eigen::MatrixBase<QD>& q, const SparseMatrix& A, const Eigen::MatrixBase<LD>& l,
+                                             const Eigen::MatrixBase<UD>& u)
+{
+    const std::int32_t n = static_cast<std::int32_t>(P.rows());
+    const std::int32_t m = static_cast<std::int32_t>(A.rows());
+    if(static_cast<std::int32_t>(P.cols()) != n || static_cast<std::int32_t>(A.cols()) != n || static_cast<std::int32_t>(q.size()) != n
+       || static_cast<std::int32_t>(l.size()) != m || static_cast<std::int32_t>(u.size()) != m)
+        return qp_error::dimension_mismatch;
+    if(n <= 0)
+        return qp_error::dimension_mismatch;
+    if(!stored_entries_finite(P) || !stored_entries_finite(A) || !q.allFinite())
+        return qp_error::non_finite_input;
+    return std::nullopt;
+}
+
 // An infinite bound is a valid one-sided row; a NaN bound is not.
 template <class LD, class UD>
 std::optional<qp_error> validate_bound_rows(const Eigen::MatrixBase<LD>& l, const Eigen::MatrixBase<UD>& u)
