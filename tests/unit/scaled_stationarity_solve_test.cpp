@@ -359,16 +359,16 @@ TEST_CASE("an opted-in gradient solve is judged on the start gradient's scale", 
     CHECK(s.iterations <= a.iterations);
 }
 
-TEST_CASE("the default options solve exactly as the explicit absolute mode", "[scaled_stationarity]")
+TEST_CASE("the default options solve exactly as the explicit initial-gradient mode", "[scaled_stationarity]")
 {
     const rosenbrock<double, 2> problem;
     step_budget_solver defaulted{lbfgsb2{}, problem, problem.initial_point(), solver_options<>{}};
-    step_budget_solver raw{lbfgsb2{}, problem, problem.initial_point(), absolute};
+    step_budget_solver opted_in{lbfgsb2{}, problem, problem.initial_point(), scaled};
     const solve_result<double, 2> d = defaulted.solve();
-    const solve_result<double, 2> a = raw.solve();
-    check_same_solve(d, a);
-    CHECK(d.function_evaluations == a.function_evaluations);
-    CHECK(d.stationarity_scale == 1.0);
+    const solve_result<double, 2> s = opted_in.solve();
+    check_same_solve(d, s);
+    CHECK(d.function_evaluations == s.function_evaluations);
+    CHECK(d.stationarity_scale == gradient_scale(problem, problem.initial_point()));
 }
 
 TEST_CASE("the time-budget driver reports the start gradient's scale", "[scaled_stationarity]")

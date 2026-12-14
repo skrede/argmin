@@ -34,6 +34,9 @@ solve_from(const Problem& problem, const Eigen::Vector<typename Policy::scalar_t
     using scalar = typename Policy::scalar_type;
     solver_options<default_convergence<scalar>> opts;
     opts.max_iterations = 200;
+    // The cases pin the points the inner-failure paths reach; scaled_halfplane's start gradient of 2e4 would loosen the
+    // float stop past its 1e-5 relative objective bound.
+    opts.stationarity_scaling = stationarity_scaling_mode::absolute;
     step_budget_solver<Policy, Problem::problem_dimension, Problem> solver{Policy{}, problem, x0, opts, policy_options};
     return solver.solve(opts);
 }

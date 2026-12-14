@@ -48,7 +48,7 @@ void judge_solve(const Policy& policy, const Problem& problem, const solver_opti
 {
     step_budget_solver solver{policy, problem, problem.initial_point(), options};
     const auto result = solver.solve(options);
-    const oracle::tolerances<double> tol = oracle::tolerances_of(options);
+    const oracle::tolerances<double> tol = oracle::judged_tolerances<Policy>(problem, problem.initial_point(), result, options);
     const oracle::verdict<double> v = oracle::judge(problem, result, tol);
     const oracle::claim held = std::min(v.claimed, cap);
     RC_TAG(static_cast<std::int32_t>(result.status));

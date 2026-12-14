@@ -43,6 +43,12 @@ Both N&W-flavour SQP variants can accept an iter-0 step that satisfies the *line
 
 **Workaround:** for those specific landscapes, run with multiple seeds and take the best, or use `restarting_policy` wrapping `cmaes`, which passes `rastrigin_2` but does not close the Ackley / Schwefel gap. The active covariance update that the reference uses is not implemented yet.
 
+### GCMMA variants at the saddle of the Wood function (HS038)
+
+Under the default start-gradient scale, `alternative::gcmma::raa_augmented_policy`, `alternative::gcmma::rho_wval_policy` and `alternative::gcmma::move_limit_shrink_policy` claim `converged` on the bound-constrained Wood function from its standard start (-3, -1, -3, -1) at its saddle point, f = 7.877, instead of the minimum f = 0. The start gradient is about 12000, so the scale is capped at 1000, and the claimed point meets the first-order test at that scale; a first-order test cannot tell a saddle from a minimizer.
+
+**Workaround:** set `solver_options::stationarity_scaling` to `stationarity_scaling_mode::absolute`. The first two variants then converge to the minimum and the shrinking move limit approaches it (f = 4.8e-7 at a 30000-iteration budget), at the cost of 14000 to 30000 iterations. `ccsa_quadratic_policy` reaches the minimum under the default scale.
+
 ### MMA / GCMMA conjoined-gate FAILs
 
 MMA and GCMMA reach the correct objective on the cells they were designed for (HS076 within 1e-3 of the published reference value), but fail the conjoined "objective AND iteration-count" gate on HS043 and a handful of related cells when the iteration budget is tightened against the published reference budget. This is a convergence-speed issue, not a wrong-answer issue — the solvers reach the right objective; they just take more iterations than the reference. Ongoing (cv-aware descent rejection).

@@ -128,11 +128,13 @@ def test_a_reexpressed_constrained_objective_matches_the_compiled_one(method):
     assert abs(native.objective_value - problem.optimal_value()) <= OBJECTIVE_TOLERANCE
 
 
+# The published-optimum bounds are absolute, so both solves are measured unscaled.
 def test_both_paths_reach_the_published_optimum():
     problem = rosenbrock_problem()
-    native = problem.solve_native("lbfgsb", max_iterations=BUDGET)
+    absolute = argmin.StationarityScalingMode.absolute
+    native = problem.solve_native("lbfgsb", max_iterations=BUDGET, stationarity_scaling=absolute)
     interpreted = wrapped_lbfgsb(
-        problem, reexpressed_rosenbrock, reexpressed_rosenbrock_gradient
+        problem, reexpressed_rosenbrock, reexpressed_rosenbrock_gradient, stationarity_scaling=absolute
     ).solve()
 
     assert abs(native.objective_value - problem.optimal_value()) <= OBJECTIVE_TOLERANCE

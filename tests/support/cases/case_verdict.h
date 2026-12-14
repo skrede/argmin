@@ -27,7 +27,7 @@ public:
             return;
         auto solver = make_solver();
         const auto result = solver.solve(options);
-        verdict_.emplace(oracle::judge(problem, result, oracle::tolerances_of(options)));
+        verdict_.emplace(oracle::judge(problem, result, oracle::judged_tolerances<typename decltype(solver)::policy_type>(problem, problem.initial_point(), result, options)));
     }
 
     const std::optional<oracle::verdict<double>>& verdict() const { return verdict_; }

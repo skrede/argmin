@@ -26,9 +26,10 @@ template <sqp_mode Mode, typename Problem>
 oracle::verdict<double> judge_tr_sqp(const Problem& problem)
 {
     const solver_options<> opts = cases::gradient_options();
-    step_budget_solver solver{tr_sqp_policy<double, dynamic_dimension, Mode>{}, problem, problem.initial_point(), opts};
+    using policy = tr_sqp_policy<double, dynamic_dimension, Mode>;
+    step_budget_solver solver{policy{}, problem, problem.initial_point(), opts};
     const auto result = solver.solve(opts);
-    return oracle::judge(problem, result, oracle::tolerances_of(opts));
+    return oracle::judge(problem, result, oracle::judged_tolerances<policy>(problem, problem.initial_point(), result, opts));
 }
 
 template <sqp_mode Mode, typename Problem>

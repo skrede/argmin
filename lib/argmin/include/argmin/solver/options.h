@@ -59,7 +59,7 @@ struct solver_options
     // The first-order level a stalled or xtol_reached claim must meet, independent of the gradient threshold.
     scalar_type acceptable_stationarity{convergence_defaults<scalar_type>::acceptable_stationarity};
     // The scale the first-order tests are measured on.
-    stationarity_scaling_mode stationarity_scaling{stationarity_scaling_mode::absolute};
+    stationarity_scaling_mode stationarity_scaling{stationarity_scaling_mode::initial_gradient};
     Convergence convergence{};
 
     // A caller who sets constraint_tolerance expects the claims and the returned iterate to honor it, so it takes

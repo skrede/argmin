@@ -62,6 +62,8 @@ solve_result<double, 2> solve_disk()
     opts.set_gradient_threshold(threshold);
     opts.set_objective_threshold(1e-16);
     opts.set_step_threshold(1e-16);
+    // The cases pin complementarity against the threshold as given, which the start-gradient scale would multiply.
+    opts.stationarity_scaling = stationarity_scaling_mode::absolute;
     const scaled_disk problem;
     step_budget_solver<Policy, 2, scaled_disk> solver(problem, problem.initial_point(), opts);
     return solver.solve(opts);
@@ -165,6 +167,8 @@ TEST_CASE("a box-only point whose bound multiplier-slack product exceeds the thr
         const Eigen::Vector<double, 1> x0{{std::nextafter(std::nextafter(1.0, 0.0), 0.0)}};
         solver_options<> opts{};
         opts.max_iterations = 3;
+        // The case pins complementarity against the threshold as given, which the start-gradient scale would multiply.
+        opts.stationarity_scaling = stationarity_scaling_mode::absolute;
         step_budget_solver<lbfgsb_policy<double, 1>, 1, steep_ramp> solver(problem, x0, opts);
         const auto r = solver.solve();
         CHECK(r.status != solver_status::converged);

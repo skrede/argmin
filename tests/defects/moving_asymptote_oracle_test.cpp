@@ -30,7 +30,7 @@ oracle::verdict<double> judge(const Problem& problem, const solver_options<>& op
 {
     step_budget_solver solver{Policy{}, problem, problem.initial_point(), opts};
     const auto result = solver.solve(opts);
-    return oracle::judge(problem, result, oracle::tolerances_of(opts));
+    return oracle::judge(problem, result, oracle::judged_tolerances<Policy>(problem, problem.initial_point(), result, opts));
 }
 
 void check_optimality_claim(const oracle::verdict<double>& v)
@@ -66,11 +66,6 @@ TEST_CASE("mma and gcmma move_limit_shrink stay feasible on the bound-only Wood 
 TEST_CASE("mma makes an optimality claim the oracle accepts on the bound-only Wood problem", "[known-defect][!shouldfail]")
 {
     check_optimality_claim(judge<mma_policy<double, n>>(cases::no_constraint_rows<hs038<>>{}, cases::moving_asymptote_options()));
-}
-
-TEST_CASE("gcmma move_limit_shrink makes an optimality claim the oracle accepts on the bound-only Wood problem", "[known-defect][!shouldfail]")
-{
-    check_optimality_claim(judge<move_limit_shrink>(cases::no_constraint_rows<hs038<>>{}, cases::moving_asymptote_options()));
 }
 
 TEST_CASE("gcmma move_limit_shrink stays feasible on hs076", "[moving_asymptote]")

@@ -161,17 +161,19 @@ The full concept definitions are in
 - `result.constraint_violation` -- the infinity-norm of the constraint residual
   at `result.x`; bounds are not constraint rows and are not included.
 - `result.stationarity_scale` -- the scale the first-order tests were measured
-  on: 1 unless the solve opted into the start-gradient scale below.
+  on: 1 for derivative-free methods and under
+  `stationarity_scaling_mode::absolute`.
 
-The first-order tests can be measured on the problem's own gradient scale. With
-`solver_options::stationarity_scaling` set to
-`stationarity_scaling_mode::initial_gradient`, the gradient threshold, the
+The first-order tests are measured on the problem's own gradient scale. Under
+the default `stationarity_scaling_mode::initial_gradient` of
+`solver_options::stationarity_scaling`, the gradient threshold, the
 stationarity threshold of the objective tests and `acceptable_stationarity` are
 each multiplied by `max(1, ||grad f(x0)||_inf)`, the largest magnitude of the
 objective gradient at the start point, capped at
-`convergence_defaults<Scalar>::stationarity_scale_cap`, 1000 in every scalar type,
-the ratio of Knitro's default absolute and relative optimality tolerances; it keeps
-a very steep start from loosening the tests without limit. The
+`convergence_defaults<Scalar>::stationarity_scale_cap`. The cap is argmin's own
+bound, 1000 in every scalar type: the ratio of Knitro's default `opttol_abs` and
+`opttol`, the most Knitro's scaled test loosens at its defaults. It keeps a very
+steep start from loosening the tests without limit. The
 scale is fixed for a solve, and `reset` and `reset_clear` recompute it at their
 new start; least-squares methods take it from `J^T r` at the start. It
 multiplies only the first-order part of the KKT residual (stationarity, dual
@@ -185,8 +187,12 @@ Knitro's scaled optimality test (Knitro user guide, "Termination criteria"),
 which evaluates that gradient at the current iterate; argmin fixes it at the
 start point, as Ipopt's default gradient-based NLP scaling computes its factors
 at the starting point (Ipopt options reference, `nlp_scaling_method`).
+`stationarity_scaling_mode::initial_gradient` is the default;
 `stationarity_scaling_mode::absolute` measures the tests against the tolerances
-as given, and is the current default.
+as given. A start far steeper than the problem near its stationary points loosens
+the tests there by the same factor; the known limitations in
+[Choosing a Solver](choosing-a-solver.md) list a case where that admits a saddle
+point. Set `absolute` where the tolerances must hold as given.
 
 For a constrained solve, the driver also exposes
 `solver.constraint_violation()` (the infinity-norm of the constraint

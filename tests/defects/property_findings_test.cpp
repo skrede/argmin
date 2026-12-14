@@ -56,7 +56,7 @@ void check_reported_violation(const Policy& policy, std::uint32_t budget)
     const solver_options<> opts = cases::moving_asymptote_options();
     step_budget_solver solver{policy, p, p.initial_point(), opts};
     const auto result = solver.step_n(budget, opts);
-    const oracle::verdict<double> v = oracle::judge(p, result, oracle::tolerances_of(opts));
+    const oracle::verdict<double> v = oracle::judge(p, result, oracle::judged_tolerances<Policy>(p, p.initial_point(), result, opts));
     CAPTURE(budget, static_cast<int>(result.status), result.constraint_violation, v.legs.inequality_violation);
     CHECK(result.constraint_violation == Catch::Approx(v.legs.inequality_violation).epsilon(1e-12));
 }
