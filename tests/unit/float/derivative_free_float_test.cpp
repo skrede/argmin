@@ -78,6 +78,8 @@ void check_bobyqa_tracks_double()
     const auto result_d = drive<bobyqa<double>>(problem_d);
     const auto result_f = drive<bobyqa<float>>(problem_f);
 
+    CAPTURE(static_cast<int>(result_d.status), static_cast<int>(result_f.status), result_d.iterations, result_f.iterations);
+    CAPTURE(result_d.objective_value, result_f.objective_value, relative_gap(result_f.x, result_d.x));
     REQUIRE(accepted(bobyqa_accepted_statuses, result_d.status));
     REQUIRE(accepted(bobyqa_accepted_statuses, result_f.status));
     CHECK(tracks(result_f.x, result_d.x, k_derivative_free));
