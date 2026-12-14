@@ -133,7 +133,7 @@ TEST_CASE("the stall history starts over on reset and reset_clear as a fresh sol
             used.reset(problem.initial_point());
         const auto again = used.solve();
         CHECK(again.status == solver_status::converged);
-        CHECK(again.iterations == (clear ? 20u : 13u));
+        CHECK(again.iterations == (clear ? 20u : 14u));
         CHECK(std::get<stall_tolerance_criterion<>>(used.convergence().criteria).window_in_force(used.convergence().policy_hints()) == 3);
     }
 }

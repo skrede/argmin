@@ -70,8 +70,8 @@ Policies available at HEAD, grouped by problem class:
   `polish_violation_tol` is refused with `invalid_options`. Python's
   `SparseQpOptions` and `DenseQpOptions` expose all three.
 - `solver_options::stationarity_scaling`, taking
-  `stationarity_scaling_mode::initial_gradient` (the default) or
-  `stationarity_scaling_mode::absolute`. Under
+  `stationarity_scaling_mode::initial_gradient` or
+  `stationarity_scaling_mode::absolute` (the default). Under
   `initial_gradient` the first-order measure of the gradient, objective
   stationarity and acceptable-level tests is compared against the tolerance
   times `max(1, ||grad f(x0)||_inf)`, fixed per solve at the start point,
@@ -94,16 +94,6 @@ Policies available at HEAD, grouped by problem class:
 
 ### Changed
 
-- Breaking: the default `solver_options::stationarity_scaling` is
-  `stationarity_scaling_mode::initial_gradient`. A solve whose start gradient
-  exceeds 1 in the infinity norm measures its first-order tests against the
-  tolerances times that scale, at most 1000, so it may stop earlier, with a
-  claim that would have needed more iterations before. On the Wood function
-  (HS038) from its standard start the `alternative::gcmma` variants
-  `raa_augmented_policy`, `rho_wval_policy` and `move_limit_shrink_policy` now
-  claim `converged` at its saddle point (f = 7.877). Set
-  `stationarity_scaling_mode::absolute` (Python
-  `StationarityScalingMode.absolute`) for the previous tests.
 - Breaking: a terminal status stays until `reset(x0)` or `reset_clear(x0)`.
   `step()` checks `abort()` on entry and ends `aborted` without running the
   policy, and from any terminal status it returns that status with an

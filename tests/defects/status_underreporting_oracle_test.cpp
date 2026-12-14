@@ -32,8 +32,7 @@ void check_optimality_claim(const Problem& problem)
 {
     const solver_options<> opts = cases::gradient_options();
     step_budget_solver solver{Policy{}, problem, problem.initial_point(), opts};
-    const auto result = solver.solve(opts);
-    const oracle::verdict<double> v = oracle::judge(problem, result, oracle::judged_tolerances<Policy>(problem, problem.initial_point(), result, opts));
+    const oracle::verdict<double> v = oracle::judge(problem, solver.solve(opts), oracle::tolerances_of(opts));
     CAPTURE(v.legs.stationarity);
     CHECK((v.claimed == oracle::claim::optimality || v.claimed == oracle::claim::ftol_optimality));
     CHECK(v.ok);

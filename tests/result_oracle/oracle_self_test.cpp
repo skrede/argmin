@@ -41,11 +41,6 @@ solve_result<double, 4> solve_hs071()
     return solver.solve(opts);
 }
 
-oracle::tolerances<double> hs071_tolerances(const solve_result<double, 4>& result)
-{
-    return oracle::judged_tolerances<kraft_slsqp_policy<double, 4>>(hs071<>{}, hs071<>{}.initial_point(), result, hs071_options());
-}
-
 // A rotation in the (x1, x2) plane keeps x1^2 + x2^2, so the equality row holds while the point leaves
 // the optimum along the constraint surface.
 solve_result<double, 4> rotated_off_optimum(solve_result<double, 4> result, double distance)
@@ -64,7 +59,7 @@ solve_result<double, 4> rotated_off_optimum(solve_result<double, 4> result, doub
 TEST_CASE("oracle accepts a real kraft_slsqp solve of hs071", "[oracle]")
 {
     const solve_result<double, 4> result = solve_hs071();
-    const oracle::verdict<double> v = oracle::judge(hs071<>{}, result, hs071_tolerances(result));
+    const oracle::verdict<double> v = oracle::judge(hs071<>{}, result, oracle::tolerances_of(hs071_options()));
     CAPTURE(static_cast<int>(result.status), v.failing);
     CHECK(v.claimed != oracle::claim::none);
     CHECK(v.ok);
@@ -74,7 +69,7 @@ TEST_CASE("the hs071 point kraft_slsqp returns meets the converged claim", "[ora
 {
     solve_result<double, 4> result = solve_hs071();
     result.status = solver_status::converged;
-    const oracle::verdict<double> v = oracle::judge(hs071<>{}, result, hs071_tolerances(result));
+    const oracle::verdict<double> v = oracle::judge(hs071<>{}, result, oracle::tolerances_of(hs071_options()));
     CAPTURE(v.failing, v.legs.stationarity, v.legs.equality_violation, v.legs.inequality_violation, v.legs.complementarity, v.legs.dual_sign_breach);
     CHECK(v.ok);
 }
@@ -83,7 +78,7 @@ TEST_CASE("oracle rejects a converged claim moved off the hs071 optimum along a 
 {
     solve_result<double, 4> moved = rotated_off_optimum(solve_hs071(), 1e-2);
     moved.status = solver_status::converged;
-    const oracle::verdict<double> v = oracle::judge(hs071<>{}, moved, hs071_tolerances(moved));
+    const oracle::verdict<double> v = oracle::judge(hs071<>{}, moved, oracle::tolerances_of(hs071_options()));
     CAPTURE(v.legs.stationarity, v.legs.equality_violation, v.legs.inequality_violation);
     CHECK_FALSE(v.ok);
     CHECK(v.failing == "stationarity");

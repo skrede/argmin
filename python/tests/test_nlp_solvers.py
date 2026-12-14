@@ -14,7 +14,6 @@ from nlp_factories import (
     BOUNDED,
     CONSTRAINED,
     FACTORIES,
-    FEASIBLE_START,
     X0,
     make_bobyqa,
     make_cmaes,
@@ -105,40 +104,30 @@ def test_the_acceptable_stationarity_keyword_decides_a_small_step_claim():
     assert make_lbfgsb(step_threshold=1e6).solve().iterations > 2
 
 
-def start_scale(gradient):
-    return max(1.0, min(1000.0, float(np.max(np.abs(gradient)))))
-
-
-DERIVATIVE_FREE = ("bobyqa", "cobyla", "cmaes")
-
-
-def default_scale(method):
-    if method in DERIVATIVE_FREE:
-        return 1.0
-    return start_scale(rosenbrock_gradient(X0 if method == "lbfgsb" else FEASIBLE_START))
-
-
 @ALL_METHODS
 def test_a_default_solve_reports_the_stationarity_scale_in_force(method):
-    assert FACTORIES[method]().solve().stationarity_scale == default_scale(method)
+    assert FACTORIES[method]().solve().stationarity_scale == 1.0
     assert argmin.SolveResult(stationarity_scale=3.0).stationarity_scale == 3.0
+
+
+def start_scale(gradient):
+    cap = 1.0 / np.sqrt(np.finfo(float).eps)
+    return max(1.0, min(cap, float(np.max(np.abs(gradient)))))
 
 
 SCALING_MODES = pytest.mark.parametrize(
     "mode", sorted(argmin.StationarityScalingMode.__members__.values(), key=lambda mode: mode.name)
 )
 INITIAL_GRADIENT = argmin.StationarityScalingMode.initial_gradient
-ABSOLUTE = argmin.StationarityScalingMode.absolute
 
 
-def test_the_default_solve_reports_the_start_gradient_scale():
+def test_an_opted_in_solve_reports_the_start_gradient_scale():
     scaled = make_lbfgsb(stationarity_scaling=INITIAL_GRADIENT).solve()
     assert scaled.stationarity_scale == start_scale(rosenbrock_gradient(X0))
     assert scaled.stationarity_scale > 1.0
     unset = make_lbfgsb()
-    assert unset.solve().stationarity_scale == scaled.stationarity_scale
-    assert unset.options().stationarity_scaling == INITIAL_GRADIENT
-    assert make_lbfgsb(stationarity_scaling=ABSOLUTE).solve().stationarity_scale == 1.0
+    assert unset.solve().stationarity_scale == 1.0
+    assert unset.options().stationarity_scaling == argmin.SolverOptions().stationarity_scaling
 
 
 def test_the_stationarity_scaling_keyword_refuses_a_value_outside_the_enumeration():
@@ -190,8 +179,7 @@ NATIVE = {
 def test_the_native_entry_points_take_the_stationarity_scaling_keyword(entry):
     solve, expected = NATIVE[entry]
     assert solve(stationarity_scaling=INITIAL_GRADIENT).stationarity_scale == expected()
-    assert solve().stationarity_scale == expected()
-    assert solve(stationarity_scaling=ABSOLUTE).stationarity_scale == 1.0
+    assert solve().stationarity_scale == 1.0
 
 
 # Every policy bound here carries its own stall window. It is a hint: the

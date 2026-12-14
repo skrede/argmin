@@ -33,8 +33,7 @@ oracle::verdict<double> judge_hs076()
     const solver_options<> opts = cases::moving_asymptote_options();
     const hs076<> problem{};
     step_budget_solver solver{Policy{}, problem, problem.initial_point(), opts};
-    const auto result = solver.solve(opts);
-    return oracle::judge(problem, result, oracle::judged_tolerances<Policy>(problem, problem.initial_point(), result, opts));
+    return oracle::judge(problem, solver.solve(opts), oracle::tolerances_of(opts));
 }
 
 using mma = mma_policy<double, n>;

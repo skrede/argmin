@@ -18,7 +18,7 @@ struct known_defect
 };
 
 // Each entry is skipped by the oracle coverage and asserted by an expected-fail case under tests/defects.
-inline constexpr std::array<known_defect, 12> known_defect_cases{{
+inline constexpr std::array<known_defect, 13> known_defect_cases{{
     {"projected_gradient_gn",
      "bound",
      "projecting the full Gauss-Newton step onto the box crawls along the free variable once a bound is active, so the "
@@ -31,6 +31,10 @@ inline constexpr std::array<known_defect, 12> known_defect_cases{{
      "bound",
      "with zero constraint rows the iterate stops changing at a non-stationary point of the Wood function, so the run "
      "ends max_iterations"},
+    {"gcmma_move_limit_shrink",
+     "bound",
+     "the shrinking move limit slows progress on the Wood function so far that the run ends max_iterations short of "
+     "stationarity"},
     {"cobyla",
      "bound",
      "from the default initial radius the linear models stall near the saddle of the Wood function at f = 7.877, so the run "

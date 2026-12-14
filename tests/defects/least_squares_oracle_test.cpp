@@ -23,7 +23,7 @@ oracle::verdict<double> judge_bounded_rosenbrock(const cases::bounded_rosenbrock
     const solver_options<> opts = cases::least_squares_options();
     step_budget_solver solver{projected_gradient_gn_policy<>{}, problem, problem.initial_point(), opts};
     const solve_result<double, 2> result = solver.solve(opts);
-    return oracle::judge(problem, result, oracle::judged_tolerances<projected_gradient_gn_policy<>>(problem, problem.initial_point(), result, opts));
+    return oracle::judge(problem, result, oracle::tolerances_of(opts));
 }
 
 }

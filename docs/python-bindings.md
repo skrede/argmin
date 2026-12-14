@@ -154,8 +154,8 @@ where it ends `SolverStatus.objective_stalled`. `CobylaSolver` and `BobyqaSolver
 end on their own final trust radius and are exempt.
 
 The `stationarity_scaling` keyword takes a `StationarityScalingMode`:
-`initial_gradient` (the default) measures the first-order tests on the start
-point's gradient scale, and `absolute` against the tolerances as given.
+`initial_gradient` measures the first-order tests on the start point's gradient
+scale, and `absolute` against the tolerances as given (the current default).
 `SolverOptions.stationarity_scaling` reports the mode in force, and
 `SolveResult.stationarity_scale` the scale a solve was judged on, which is
 always 1 for `CobylaSolver`, `BobyqaSolver` and `CmaesSolver`. Every nonlinear

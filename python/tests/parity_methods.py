@@ -54,7 +54,7 @@ def reexpressed_constraint_jacobian(x):
     return np.array([[-20.0 * x[0], 10.0]])
 
 
-def wrapped_lbfgsb(problem, objective, gradient, **options):
+def wrapped_lbfgsb(problem, objective, gradient):
     lower, upper = BOX
     return argmin.LbfgsbSolver(
         objective,
@@ -63,7 +63,6 @@ def wrapped_lbfgsb(problem, objective, gradient, **options):
         lower_bounds=lower,
         upper_bounds=upper,
         max_iterations=BUDGET,
-        **options,
     )
 
 

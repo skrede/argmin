@@ -109,7 +109,7 @@ oracle::verdict<double> judge_finding(const Policy& policy, const Problem& probl
 {
     step_budget_solver solver{policy, problem, problem.initial_point(), options};
     const auto result = solver.solve(options);
-    return oracle::judge(problem, result, oracle::judged_tolerances<Policy>(problem, problem.initial_point(), result, options));
+    return oracle::judge(problem, result, oracle::tolerances_of(options));
 }
 
 }

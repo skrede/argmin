@@ -1,7 +1,6 @@
 include(Catch)
 
 add_executable(argmin_defect_tests
-    acceptable_level_solve_test.cpp
     bound_ls_al_augmented_lagrangian_test.cpp
     bound_ls_al_detail_test.cpp
     bound_ls_al_least_squares_test.cpp

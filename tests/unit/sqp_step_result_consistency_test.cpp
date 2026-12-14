@@ -255,8 +255,6 @@ TEMPLATE_TEST_CASE(
         opts.max_iterations = 200;
         opts.set_step_threshold(1e-12);
         opts.set_objective_threshold(1e-12);
-        // The KKT-point bar below is absolute, so the stop is measured unscaled.
-        opts.stationarity_scaling = stationarity_scaling_mode::absolute;
         if constexpr(std::is_same_v<Policy,
                          tr_sqp_policy<double, dynamic_dimension, sqp_mode::fast>>
                   || std::is_same_v<Policy,

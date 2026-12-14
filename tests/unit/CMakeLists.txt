@@ -79,6 +79,7 @@ add_executable(argmin_unit_tests
     box_claim_test.cpp
     box_residual_claim_test.cpp
     acceptable_level_test.cpp
+    acceptable_level_solve_test.cpp
     rejected_stop_cap_test.cpp
     rejected_stop_window_test.cpp
     rejected_stop_exemption_test.cpp

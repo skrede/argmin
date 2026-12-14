@@ -121,8 +121,6 @@ TEST_CASE("filter_slsqp on hock-schittkowski problems", "[hs][filter_slsqp]")
         opts.max_iterations = 200;
         opts.set_step_threshold(1e-12);
         opts.set_objective_threshold(1e-10);
-        // The gradient-norm bar below is absolute, so the stop is measured unscaled.
-        opts.stationarity_scaling = stationarity_scaling_mode::absolute;
 
         step_budget_solver solver{filter_slsqp_policy<double, hs035<>::problem_dimension>{}, problem, x0, opts};
         auto result = solver.solve(opts);
@@ -327,8 +325,6 @@ TEST_CASE("filter_slsqp converges on HS028 quadratic with linear equality",
     opts.max_iterations = 200;
     opts.set_step_threshold(1e-12);
     opts.set_objective_threshold(1e-12);
-    // The gradient-norm bar below is absolute, so the stop is measured unscaled.
-    opts.stationarity_scaling = stationarity_scaling_mode::absolute;
 
     step_budget_solver solver{filter_slsqp_policy<double, hs028<>::problem_dimension>{},
                         problem, x0, opts};

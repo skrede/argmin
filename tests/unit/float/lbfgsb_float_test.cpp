@@ -35,9 +35,6 @@ solve_result<typename Policy::scalar_type, 2> drive(const Problem& problem)
 {
     solver_options<default_convergence<typename Policy::scalar_type>> opts{};
     opts.max_iterations = max_iterations;
-    // Tracking pins the float point within a multiple of float precision of the double one; the start-gradient scale
-    // would loosen both stops past that.
-    opts.stationarity_scaling = stationarity_scaling_mode::absolute;
     step_budget_solver solver{Policy{}, problem, problem.initial_point(), opts};
     return solver.solve();
 }
