@@ -108,11 +108,11 @@ std::string claim_failure(claim claimed, const kkt_legs<Scalar>& legs, const tol
     switch(claimed)
     {
     case claim::optimality:
-        return optimality_failure(legs, tol.stationarity, tol.feasibility);
+        return optimality_failure(legs, tol.scale * tol.stationarity, tol.feasibility);
     case claim::ftol_optimality:
-        return optimality_failure(legs, tol.ftol_stationarity, tol.feasibility);
+        return optimality_failure(legs, tol.scale * tol.ftol_stationarity, tol.feasibility);
     case claim::acceptable_optimality:
-        return optimality_failure(legs, tol.acceptable, tol.feasibility);
+        return optimality_failure(legs, tol.scale * tol.acceptable, tol.feasibility);
     case claim::none:
     case claim::unfinished:
         return {};
@@ -132,6 +132,8 @@ verdict<Scalar> judge(const Problem& problem, const solve_result<Scalar, N>& res
         return verdict<Scalar>(claimed, kkt_legs<Scalar>(), "dimension");
     if(!result.x.allFinite())
         return verdict<Scalar>(claimed, kkt_legs<Scalar>(), "finite");
+    if(claimed != claim::none && !(tol.scale >= Scalar(1)))
+        return verdict<Scalar>(claimed, kkt_legs<Scalar>(), "scale");
     const Scalar active_tol = static_cast<Scalar>(safety_factor) * tol.feasibility;
     const kkt_legs<Scalar> legs = measure_kkt(problem, result.x, active_tol);
     return verdict<Scalar>(claimed, legs, claim_failure(claimed, legs, tol));

@@ -37,7 +37,7 @@ public:
             return;
         auto solver = make_solver();
         const auto result = solver.solve(options);
-        const oracle::tolerances<double> tol = oracle::tolerances_of(options);
+        const oracle::tolerances<double> tol = oracle::judged_tolerances<typename decltype(solver)::policy_type>(problem, problem.initial_point(), result, options);
         const oracle::verdict<double> v = oracle::judge(problem, result, tol);
         margins_.record(id, result.status, v, tol);
         INFO(id.key << ' ' << id.problem_class << ' ' << id.problem);

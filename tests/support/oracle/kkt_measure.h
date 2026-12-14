@@ -18,14 +18,17 @@ namespace argmin::oracle
 template <typename Scalar>
 struct tolerances
 {
-    tolerances(Scalar stationarity_tol, Scalar feasibility_tol, Scalar ftol_stationarity_tol, Scalar acceptable_tol)
-        : acceptable(acceptable_tol)
+    // The scale multiplies the dual-unit tolerances only: feasibility is a primal quantity and stays absolute.
+    tolerances(Scalar stationarity_tol, Scalar feasibility_tol, Scalar ftol_stationarity_tol, Scalar acceptable_tol, Scalar dual_scale = Scalar(1))
+        : scale(dual_scale)
+        , acceptable(acceptable_tol)
         , feasibility(feasibility_tol)
         , stationarity(stationarity_tol)
         , ftol_stationarity(ftol_stationarity_tol)
     {
     }
 
+    Scalar scale;
     Scalar acceptable;
     Scalar feasibility;
     Scalar stationarity;
