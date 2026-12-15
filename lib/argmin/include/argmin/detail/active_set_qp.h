@@ -7,7 +7,7 @@
 
 #include "argmin/detail/qp_result.h"
 #include "argmin/detail/givens_qr_update.h"
-#include "argmin/detail/householder_apply.h"
+#include "argmin/detail/blocked_householder.h"
 #include "argmin/detail/qp_equality_projection.h"
 #include "argmin/detail/qp_terminal_verification.h"
 #include "argmin/detail/qp_feasibility_projection.h"
@@ -185,9 +185,9 @@ private:
     constraint_matrix A_W_;
 
     // Phase-1 factors the n x m_eq matrix A_eq^T with m_eq <= n, so square max-bounded storage holds any equality count.
-    Eigen::HouseholderQR<n_square_matrix> qr_lambda_;
+    blocked_householder_qr<n_square_matrix> qr_lambda_;
     Eigen::ColPivHouseholderQR<qr_lambda_matrix> qr_rr_;
-    Eigen::HouseholderQR<qr_matrix> qr_full_;
+    blocked_householder_qr<qr_matrix> qr_full_;
     defined_decomposition<Eigen::LLT<n_square_matrix>> llt_reduced_;
     q_matrix Q_explicit_;
     qr_matrix R_;

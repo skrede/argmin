@@ -8,7 +8,6 @@
 #include "argmin/qp/dense_active_set_qp.h"
 
 #include "argmin/detail/kraft_lsq_qp.h"
-#include "argmin/detail/active_set_qp.h"
 
 #include "argmin/options/qp_options.h"
 
@@ -96,26 +95,6 @@ box_subproblem box_subproblems(const mpc_layout& s, const std::vector<canonical_
     return b;
 }
 
-qp_window active_set_subproblems(const mpc_layout& s)
-{
-    const std::int32_t n = s.dimension();
-    const std::vector<canonical_qp> seq = defects::qp_sequence(s, false, 1.0);
-    const box_subproblem b = box_subproblems(s, seq);
-    const Eigen::MatrixXd A_in(0, n);
-    const Eigen::VectorXd b_in(0);
-    Eigen::VectorXd start = Eigen::VectorXd::Zero(n);
-    detail::active_set_qp_solver<double> solver(n, s.equality_rows() + 2 * n);
-    detail::active_set_qp_solver<double>::result_type out;
-    const qp_options<> opts{};
-    std::int32_t optimal = 0;
-    const std::size_t mallocs = defects::armed_sequence([&](std::size_t k) {
-        solver.solve_into(seq[k].P, seq[k].q, b.A_eq[k], b.b_eq[k], A_in, b_in, b.lower, b.upper, start, opts, out);
-        start = out.x;
-        optimal += k >= 3 && out.iterations > 0 && out.status == detail::qp_status::optimal ? 1 : 0;
-    });
-    return {optimal, mallocs};
-}
-
 qp_window least_squares_subproblems(const mpc_layout& s)
 {
     const std::vector<canonical_qp> seq = defects::qp_sequence(s, false, 1.0);
@@ -163,16 +142,6 @@ TEST_CASE("the dense active-set resolve at 32 variables solves with the partitio
 TEST_CASE("the dense active-set QP resolves with the partition held at 32 variables without heap allocation", "[known-defect][!shouldfail]")
 {
     CHECK(adapter_resolves<Eigen::Dynamic>(mpc_layout{10}, false).eigen_malloc == 0);
-}
-
-TEST_CASE("the active-set QP solves the equality-constrained subproblem at 62 variables", "[qp-alloc]")
-{
-    CHECK(active_set_subproblems(mpc_layout{20}).witnessed == 6);
-}
-
-TEST_CASE("the active-set QP solves the equality-constrained subproblem at 62 variables without heap allocation", "[known-defect][!shouldfail]")
-{
-    CHECK(active_set_subproblems(mpc_layout{20}).eigen_malloc == 0);
 }
 
 TEST_CASE("the least-squares QP solves the subproblem with 48 equality rows", "[qp-alloc]")

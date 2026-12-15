@@ -2,6 +2,7 @@
 #define HPP_GUARD_ARGMIN_DETAIL_ACTIVE_SET_NULL_SPACE_H
 
 #include "argmin/detail/active_set_qp.h"
+#include "argmin/detail/blocked_householder_sequence.h"
 
 #include <Eigen/Core>
 
@@ -19,9 +20,11 @@ inline void active_set_qp_solver<Scalar, N, M>::full_qr_factorize(const Eigen::R
 {
     qr_full_in_.setZero(n, n);
     qr_full_in_.leftCols(m) = A_W.transpose();
-    qr_full_.compute(qr_full_in_);
+    // The subproblem writes each of these before it reads it, so they are free while the factor is formed.
+    block_reflector_workspace<n_square_matrix> reflectors{ZtGZ_, ZtG_, AY_pad_};
+    qr_full_.compute(qr_full_in_, reflectors);
     Q_explicit_.setIdentity(n, n);
-    qr_full_.householderQ().applyThisOnTheLeft(Q_explicit_, residual_);
+    apply_householder_sequence_on_the_left(qr_full_, Q_explicit_, residual_, reflectors);
     R_.topLeftCorner(n, m).setZero();
     // matrixQR() returns the decomposition's internal matrix by const reference; a copy would materialize a full n x n
     // heap matrix every refactorization.

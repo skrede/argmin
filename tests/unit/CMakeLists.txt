@@ -91,6 +91,7 @@ add_executable(argmin_unit_tests
     active_set_qp_equilibration_test.cpp
     active_set_qp_dependent_rows_test.cpp
     active_set_qp_status_test.cpp
+    blocked_householder_test.cpp
     lsei_mode4_test.cpp
     compact_lbfgs_test.cpp
     test_functions_test.cpp
@@ -207,6 +208,7 @@ add_executable(argmin_alloc_gate_test
     alloc_gate_line_search_failure_test.cpp
     alloc_gate_sparse_move_test.cpp
     alloc_gate_reduced_hessian_test.cpp
+    alloc_gate_active_set_test.cpp
     alloc_gate_kkt_multiplier_test.cpp
     alloc_gate_first_solve_test.cpp
 )
@@ -255,6 +257,9 @@ if(_argmin_alloc_gate_sanitizer EQUAL -1)
     # Pins a dynamic-path allocation count rather than a real-time gate, so it stays unlabeled.
     catch_discover_tests(argmin_alloc_gate_test
         TEST_SPEC "[qp-reduced-hessian-alloc]")
+    # Measures a factorization kernel in isolation rather than a solver step, so it stays unlabeled.
+    catch_discover_tests(argmin_alloc_gate_test
+        TEST_SPEC "[blocked-householder-alloc]")
 else()
     set_target_properties(argmin_alloc_gate_test PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
