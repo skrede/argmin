@@ -2,6 +2,7 @@
 #define HPP_GUARD_ARGMIN_DETAIL_LSEI_WORKSPACE_H
 
 #include "argmin/detail/lsi_workspace.h"
+#include "argmin/detail/blocked_householder.h"
 
 #include <Eigen/QR>
 #include <Eigen/Core>
@@ -13,9 +14,9 @@ namespace argmin::detail
 {
 
 // Sized once by resize() at the largest shape; smaller shapes reuse the storage. Both QR factorizations (C^T and the
-// reduced E) and their Householder apply destinations carry an inline MaxN x MaxN capacity, so the apply's internal
-// product temporary stays off the heap; MaxN == Eigen::Dynamic makes every bounded member heap-backed. The nested
-// lsi_workspace carries the same bound.
+// reduced E) and their Householder apply destinations carry an inline MaxN x MaxN capacity; MaxN == Eigen::Dynamic
+// makes every bounded member heap-backed. hseq_qtf holds the scaled reflector of the one-column apply to Qt_f. The
+// nested lsi_workspace carries the same bound.
 template <typename Scalar, int MaxN = Eigen::Dynamic>
 struct lsei_workspace
 {
@@ -40,7 +41,7 @@ struct lsei_workspace
     vector_t y2_dyn;
     vector_t y;
 
-    Eigen::HouseholderQR<qr_matrix_t> qr_c;
+    blocked_householder_qr<qr_matrix_t> qr_c;
     Eigen::HouseholderQR<qr_matrix_t> qr_e;
 
     qr_vector_t hseq_qc;
@@ -74,7 +75,7 @@ struct lsei_workspace
         lambda_eq_resid.resize(n);
         lambda_eq_qgrad.resize(n);
         hseq_qc.resize(n);
-        hseq_qtf.resize(1);
+        hseq_qtf.resize(n);
         // The inner lsi runs at n on the pure LSI path (m_eq == 0) and at the reduced n2 otherwise.
         lsi_ws.resize(m_eq > 0 ? std::max(n2, 0) : n, m_ineq);
     }

@@ -7,8 +7,6 @@
 #include "argmin/qp/qp_types.h"
 #include "argmin/qp/dense_active_set_qp.h"
 
-#include "argmin/detail/kraft_lsq_qp.h"
-
 #include "argmin/options/qp_options.h"
 
 #include <Eigen/Core>
@@ -73,45 +71,6 @@ qp_window adapter_resolves(const mpc_layout& s, bool partition_change)
     return {solved, mallocs};
 }
 
-struct box_subproblem
-{
-    Eigen::VectorXd lower;
-    Eigen::VectorXd upper;
-    std::vector<Eigen::MatrixXd> A_eq;
-    std::vector<Eigen::VectorXd> b_eq;
-};
-
-// The SQP subproblem shape: the dynamics rows as equalities, the inputs boxed to 0.5 and the states to 1e3.
-box_subproblem box_subproblems(const mpc_layout& s, const std::vector<canonical_qp>& seq)
-{
-    box_subproblem b{Eigen::VectorXd::Constant(s.dimension(), -1e3), Eigen::VectorXd::Constant(s.dimension(), 1e3), {}, {}};
-    for(const canonical_qp& c : seq)
-    {
-        b.A_eq.push_back(c.A.topRows(s.equality_rows()));
-        b.b_eq.push_back(c.l.head(s.equality_rows()));
-    }
-    b.lower.tail(s.horizon).setConstant(-0.5);
-    b.upper.tail(s.horizon).setConstant(0.5);
-    return b;
-}
-
-qp_window least_squares_subproblems(const mpc_layout& s)
-{
-    const std::vector<canonical_qp> seq = defects::qp_sequence(s, false, 1.0);
-    const box_subproblem b = box_subproblems(s, seq);
-    const Eigen::MatrixXd A_in(0, s.dimension());
-    const Eigen::VectorXd b_in(0);
-    detail::kraft_lsq_qp_solver<double> solver;
-    solver.resize(s.dimension(), s.equality_rows(), 0, b.lower, b.upper);
-    detail::qp_result<double> out;
-    std::int32_t optimal = 0;
-    const std::size_t mallocs = defects::armed_sequence([&](std::size_t k) {
-        solver.template solve_into<Eigen::Dynamic>(out, seq[k].P, seq[k].q, b.A_eq[k], b.b_eq[k], A_in, b_in, b.lower, b.upper);
-        optimal += k >= 3 && out.status == detail::qp_status::optimal ? 1 : 0;
-    });
-    return {optimal, mallocs};
-}
-
 }
 
 TEST_CASE("the dense active-set resolve at a fixed dimension solves across partition changes", "[qp-alloc]")
@@ -142,14 +101,4 @@ TEST_CASE("the dense active-set resolve at 32 variables solves with the partitio
 TEST_CASE("the dense active-set QP resolves with the partition held at 32 variables without heap allocation", "[known-defect][!shouldfail]")
 {
     CHECK(adapter_resolves<Eigen::Dynamic>(mpc_layout{10}, false).eigen_malloc == 0);
-}
-
-TEST_CASE("the least-squares QP solves the subproblem with 48 equality rows", "[qp-alloc]")
-{
-    CHECK(least_squares_subproblems(mpc_layout{23}).witnessed == 6);
-}
-
-TEST_CASE("the least-squares QP solves the subproblem with 48 equality rows without heap allocation", "[known-defect][!shouldfail]")
-{
-    CHECK(least_squares_subproblems(mpc_layout{23}).eigen_malloc == 0);
 }

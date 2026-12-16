@@ -7,6 +7,7 @@
 
 #include "argmin/detail/ldp.h"
 #include "argmin/detail/lsi_workspace.h"
+#include "argmin/detail/householder_apply.h"
 #include "argmin/types.h"
 
 #include <Eigen/QR>
@@ -38,7 +39,8 @@ bool lsi_factor(const Eigen::Matrix<Scalar, N, N>& E, const Eigen::Vector<Scalar
     ws.R = ws.qr.matrixR().template triangularView<Eigen::Upper>();
     if(ws.y1.size() != n) ws.y1.resize(n);
     ws.y1 = f;
-    ws.qr.matrixQ().transpose().applyThisOnTheLeft(ws.y1, ws.hseq_y1, false);
+    if(ws.hseq_y1.size() != n) ws.hseq_y1.resize(n);
+    apply_householder_q_on_the_left(ws.qr, n, true, ws.y1, ws.hseq_y1);
     return true;
 }
 

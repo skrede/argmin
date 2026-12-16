@@ -2,6 +2,8 @@
 #define HPP_GUARD_ARGMIN_DETAIL_LSEI_ELIMINATION_H
 
 #include "argmin/detail/lsei_workspace.h"
+#include "argmin/detail/householder_apply.h"
+#include "argmin/detail/blocked_householder_sequence.h"
 
 #include <Eigen/QR>
 #include <Eigen/Core>
@@ -14,17 +16,26 @@
 namespace argmin::detail
 {
 
-// Q_c is formed by applying the reflectors to an identity in place with a persistent apply workspace, instead of the
-// householderQ() * Identity product and its two temporaries.
+// Q_c is formed by applying the reflectors to an identity in place, instead of the householderQ() * Identity product
+// and its two temporaries. From 48 equality rows the QR and the application run by blocks, with T in R_c_upper and
+// V^H A, T V^H A in the halves of E_tilde: both are written only after Q_c is formed, and for 48 <= m_eq <= n neither
+// product exceeds n^2 / 2 coefficients.
 template <typename Scalar, int N, int MaxN>
 void lsei_constraint_qr(const Eigen::Matrix<Scalar, Eigen::Dynamic, N>& C, lsei_workspace<Scalar, MaxN>& ws, std::int32_t n, std::int32_t m_eq)
 {
-    ws.qr_c.compute(C.transpose());
-    if(ws.Qc.rows() != n || ws.Qc.cols() != n) ws.Qc.resize(n, n);
-    ws.Qc.setIdentity();
-    ws.qr_c.householderQ().applyThisOnTheLeft(ws.Qc, ws.hseq_qc, true);
+    using storage_type = Eigen::Map<Eigen::Vector<Scalar, Eigen::Dynamic>>;
     if(ws.R_c_upper.rows() != m_eq || ws.R_c_upper.cols() != m_eq)
         ws.R_c_upper.resize(m_eq, m_eq);
+    if(ws.E_tilde.rows() != n || ws.E_tilde.cols() != n) ws.E_tilde.resize(n, n);
+    const Eigen::Index half = ws.E_tilde.size() / 2;
+    storage_type factor(ws.R_c_upper.data(), ws.R_c_upper.size());
+    storage_type product(ws.E_tilde.data(), half);
+    storage_type update(ws.E_tilde.data() + half, ws.E_tilde.size() - half);
+    block_reflector_workspace<storage_type> reflectors{factor, product, update};
+    ws.qr_c.compute(C.transpose(), reflectors);
+    if(ws.Qc.rows() != n || ws.Qc.cols() != n) ws.Qc.resize(n, n);
+    ws.Qc.setIdentity();
+    apply_householder_sequence_on_the_left(ws.qr_c, ws.Qc, ws.hseq_qc, reflectors, true);
     ws.R_c_upper = ws.qr_c.matrixQR().topLeftCorner(m_eq, m_eq).template triangularView<Eigen::Upper>();
 }
 
@@ -61,7 +72,6 @@ void lsei_reduce(const Eigen::Vector<Scalar, Eigen::Dynamic>& d,
 {
     if(ws.y1.size() != m_eq) ws.y1.resize(m_eq);
     ws.y1 = ws.R_c_upper.transpose().template triangularView<Eigen::Lower>().solve(d);
-    if(ws.E_tilde.rows() != n || ws.E_tilde.cols() != n) ws.E_tilde.resize(n, n);
     ws.E_tilde.noalias() = E * ws.Qc;
     if(ws.f_red.size() != n) ws.f_red.resize(n);
     ws.f_red.noalias() = f - ws.E_tilde.leftCols(m_eq) * ws.y1;
@@ -83,7 +93,8 @@ void lsei_reduced_qr(lsei_workspace<Scalar, MaxN>& ws, std::int32_t n, std::int3
     ws.R_e = ws.qr_e.matrixQR().topLeftCorner(n2, n2).template triangularView<Eigen::Upper>();
     if(ws.Qt_f.size() != n) ws.Qt_f.resize(n);
     ws.Qt_f = ws.f_red;
-    ws.qr_e.householderQ().transpose().applyThisOnTheLeft(ws.Qt_f, ws.hseq_qtf, false);
+    if(ws.hseq_qtf.size() != n) ws.hseq_qtf.resize(n);
+    apply_householder_q_on_the_left(ws.qr_e, n2, true, ws.Qt_f, ws.hseq_qtf);
     if(ws.y2_dyn.size() != n2) ws.y2_dyn.resize(n2);
 }
 

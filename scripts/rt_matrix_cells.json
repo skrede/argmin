@@ -143,9 +143,11 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
+              "qualifier": "fixed N, up to 48 variables left free by the equality rows; gated to 84 rows on 124 variables",
               "evidence": [
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_kraft", "note": "zero-allocation assertion over the armed steady-state window"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_first_solve_half_box", "note": "zero-allocation assertion over the first solve after construction, on a box with infinite entries"},
+                {"kind": "ctest_test", "name": "kraft_slsqp steps without heap allocation at 48 and 84 equality rows", "note": "warm-reset ticks whose armed step runs LSEI at 48 rows on 48 variables and at 84 rows on 124"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ]
             },
@@ -197,11 +199,13 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
+              "qualifier": "fixed N, up to 48 variables left free by the equality rows; gated to 84 rows on 124 variables",
               "evidence": [
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_filter_slsqp", "note": "zero-allocation assertion over the warm-started armed window"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_first_solve_half_box", "note": "zero-allocation assertion over the first solve after construction, on a box with infinite entries"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_restoration", "note": "a counting window over the policy's hybrid restoration on its own state, entered from an infeasible start where the L1 leaf exhausts its budget and the feasibility QP runs"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_degenerate_vertex", "note": "warm-reset ticks at a degenerate vertex, including the steps that enter restoration in an -O3 -march=native build"},
+                {"kind": "ctest_test", "name": "filter_slsqp steps without heap allocation at 48 and 84 equality rows", "note": "warm-reset ticks whose armed step runs LSEI at 48 rows on 48 variables and at 84 rows on 124"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ],
               "footnotes": ["restore"]

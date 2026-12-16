@@ -86,7 +86,7 @@ bool lsei_determined_feasible(const Eigen::Matrix<Scalar, Eigen::Dynamic, N>& G,
     using std::sqrt;
     constexpr Scalar eps = std::numeric_limits<Scalar>::epsilon();
     const Scalar feas_tol = sqrt(eps) * std::max(Scalar(1), h.cwiseAbs().maxCoeff());
-    if((G * x - h).minCoeff() < -feas_tol)
+    if((G.lazyProduct(x) - h).minCoeff() < -feas_tol)
         return false;
     return true;
 }

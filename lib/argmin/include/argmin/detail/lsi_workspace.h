@@ -11,8 +11,8 @@ namespace argmin::detail
 
 // Sized once by resize() at the largest shape; smaller shapes reuse the storage. The QR and its Householder apply
 // destinations are runtime-sized with an inline MaxN x MaxN capacity: the factorization runs the same kernel as a plain
-// dynamic matrix, but the apply's internal product temporary stays in the inline storage instead of the heap.
-// MaxN == Eigen::Dynamic makes every bounded member heap-backed.
+// dynamic matrix. hseq_y1 holds the scaled reflector of the one-column apply to y1. MaxN == Eigen::Dynamic makes every
+// bounded member heap-backed.
 template <typename Scalar, int MaxN = Eigen::Dynamic>
 struct lsi_workspace
 {
@@ -49,7 +49,7 @@ struct lsi_workspace
         rhs.resize(n);
         y.resize(n);
         ldp_lambda.resize(m_ineq);
-        hseq_y1.resize(1);
+        hseq_y1.resize(n);
     }
 };
 
