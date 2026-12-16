@@ -6,12 +6,12 @@
 // P and A are column-major Eigen sparse matrices; P is expected FULL symmetric (no triangular convention is imposed on
 // the caller). The solver copies and compresses its own storage, so the caller's matrices are neither mutated nor
 // aliased and need not be compressed on entry. A sparsity-pattern change is a re-pose, never a resolve.
-// Contract: the factorization is computed once at pose, and pose allocates its storage -- a one-time real-time setup
-// cost. resolve() performs no factorization and no pattern work, and, given a warm pose and polish off, its
-// vectors-only iteration performs no heap allocation; that property is held by a labeled allocation gate. Polish
-// re-analyzes and re-allocates its reduced KKT whenever the active-set pattern, the delta or the pose changes -- which
-// a real-time tracking workload does on nearly every step -- so a real-time deployment runs with polish off, and this
-// is a host-tier solver.
+// Contract: the KKT pattern is analyzed once at pose, and pose allocates its storage -- a one-time real-time setup
+// cost. resolve() performs no pattern work; an adaptive-rho update refactors the fixed pattern in place. Given a warm
+// pose, a resolve performs no heap allocation, rho updates and a polish on an unchanged active set included; labeled
+// allocation gates hold that. Polish re-analyzes and re-allocates its reduced KKT whenever the active set, the delta or
+// the pose changes -- which a real-time tracking workload does on nearly every step -- so a real-time deployment runs
+// with polish off, and this is a host-tier solver.
 // Reference: Stellato, Banjac, Goulart, Bemporad, Boyd (2020), "OSQP: An operator splitting solver for quadratic
 //            programs," Math. Prog. Comp. 12:637-672. The equality-row rho boost 1e3 and the clamp range [1e-6, 1e6]
 //            follow Section 5.2 and the reference implementation; the solved-inaccurate report uses a relaxed

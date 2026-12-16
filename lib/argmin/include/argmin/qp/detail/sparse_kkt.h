@@ -29,6 +29,7 @@
 
 #include "argmin/qp/detail/reset_on_move_flag.h"
 #include "argmin/qp/detail/sparse_kkt_assembly.h"
+#include "argmin/qp/detail/sparse_ldlt_refactor.h"
 
 #include "argmin/types.h"
 
@@ -70,8 +71,8 @@ public:
         if(!locate_dual_diagonal(*K_, n, m, diag_slot_))
             return false;
         ++symbolic_analyses_;
-        ldlt_->analyzePattern(*K_);
-        if(ldlt_->info() != Eigen::Success)
+        ldlt_->analyze_twisted(*K_);
+        if(ldlt_->info() != Eigen::Success || !ldlt_->twisted_diagonal_slots(static_cast<index_type>(n), m, twisted_slot_))
             return false;
         n_ = n;
         m_ = m;
@@ -81,8 +82,8 @@ public:
         return true;
     }
 
-    // K_ is compressed and its pattern is fixed for the lifetime of the analysis, so a rho update is a values-only
-    // write through the slots captured in analyze() and no symbolic work is redone.
+    // K_ and its twisted copy are compressed and their patterns are fixed for the lifetime of the analysis, so a rho
+    // update is a values-only write through the slots captured in analyze() and no symbolic work is redone.
     bool refactorize(const std::vector<Scalar>& rho_inv)
     {
         factorized_ = false;
@@ -90,16 +91,20 @@ public:
             return false;
 
         Scalar* values = K_->valuePtr();
+        Scalar* twisted = ldlt_->twisted_values();
         for(std::size_t i = 0; i < rho_inv.size(); ++i)
+        {
             values[diag_slot_[i]] = -rho_inv[i];
+            twisted[twisted_slot_[i]] = -rho_inv[i];
+        }
 
         ++numeric_factorizations_;
-        ldlt_->factorize(*K_);
+        ldlt_->refactor_twisted();
         factorized_ = ldlt_->info() == Eigen::Success;
         // A rho update recomputes D, so the cached reciprocal is refreshed here or solve_into would scale by the old
-        // diagonal. vectorD() copies D, which is acceptable off the resolve path, where factorize already allocates.
+        // diagonal.
         if(factorized_)
-            dinv_ = ldlt_->vectorD().cwiseInverse();
+            dinv_ = ldlt_->diagonal().cwiseInverse();
         return factorized_;
     }
 
@@ -157,8 +162,9 @@ private:
     // Both are heap-boxed because Eigen 3.4's SparseMatrix has no move members and SimplicialLDLT
     // is not movable at all, so by-value members would make every owner copy on move or not move.
     std::unique_ptr<sparse_type> K_;
-    std::unique_ptr<factorization_type> ldlt_;
+    std::unique_ptr<sparse_ldlt_refactor<factorization_type>> ldlt_;
     std::vector<std::int32_t> diag_slot_;
+    std::vector<std::int32_t> twisted_slot_;
     // Resolve-path scratch, sized in analyze() and (dinv_) value-refreshed in refactorize(); mutable so solve_into
     // stays const for its const callers.
     mutable argmin::vector<Scalar> work_;
@@ -177,9 +183,10 @@ private:
         n_ = 0;
         m_ = 0;
         diag_slot_.clear();
+        twisted_slot_.clear();
         K_ = std::make_unique<sparse_type>(dim, dim);
         if(!ldlt_)
-            ldlt_ = std::make_unique<factorization_type>();
+            ldlt_ = std::make_unique<sparse_ldlt_refactor<factorization_type>>();
     }
 };
 

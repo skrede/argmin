@@ -425,10 +425,9 @@ Eigen::SparseMatrix<double> sparse_from_triplets(int rows, int cols,
 // armed window, where allocation is in contract); two unarmed warm resolves then
 // absorb any lazy first-use sizing before the armed window. Each armed step
 // re-solves through resolve_into with a small (q, l, u) perturbation, so the
-// window is a real warm-started re-solve. polish is off (asserted below) because
-// polish re-analyzes a freshly shaped reduced KKT and allocates per call, and
-// adaptive_rho is off because an accepted rho update refactorizes -- a
-// pose-class factorization event, outside the resolve claim. The path-entry
+// window is a real warm-started re-solve. polish and adaptive_rho are off
+// (polish asserted below), so this gate holds the plain iteration; the rho
+// refactorization and the polish cache hit have their own gates. The path-entry
 // witnesses (every step iterates, no step polishes) and a separate unarmed solve
 // reaching its analytic optimum keep the zero-allocation pass non-vacuous.
 TEST_CASE("qp_alloc_gate_sparse_admm_resolve", "[alloc-gate]")
@@ -452,9 +451,6 @@ TEST_CASE("qp_alloc_gate_sparse_admm_resolve", "[alloc-gate]")
     l << -0.2, -0.2, -0.2, -0.1;
     u << 0.2, 0.2, 0.2, 0.1;
 
-    // The claim scope: resolve is allocation-free given a warm pose and polish
-    // off. adaptive_rho is disabled to keep any refactorization -- a pose-class
-    // allocation event -- out of the armed resolve window.
     argmin::sparse_qp_options<> opts;
     opts.polish = false;
     opts.adaptive_rho = false;

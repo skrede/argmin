@@ -1169,9 +1169,11 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "resolve hot loop only, given a warm pose and polish off: the KKT is factored once at pose and the vectors-only resolve iteration performs no factorization, no pattern work, and no heap allocation; pose allocates its storage one-time and polish re-analyzes a freshly shaped reduced KKT and allocates per call, so both are outside the claim; host-tier",
+              "qualifier": "resolve given a warm pose: the KKT pattern is analyzed once at pose, an adaptive-rho update refactors it in place, and a polish on an unchanged active set reuses its factor, all with no heap allocation up to a KKT dimension n + m of 16384 (32768 for float; first allocating at 16385 and 32769, where the refactorization scratch exceeds Eigen's default stack-allocation limit of 128 KiB); a polish whose active set changed re-analyzes and re-allocates its reduced KKT and is the one exclusion; pose allocates its storage one-time; host-tier",
               "evidence": [
                 {"kind": "ctest_test", "name": "qp_alloc_gate_sparse_admm_resolve", "note": "zero-allocation assertion over the warm-started resolve hot loop with polish and adaptive-rho off; every armed resolve runs the option-domain validation and consumes the retained seed through the length-checked seeding path, so both are covered without a separate gate"},
+                {"kind": "ctest_test", "name": "the sparse ADMM QP resolves with adaptive rho without heap allocation", "note": "ctrlpp's 2/1 MPC layout at horizon 20 (62 variables), polish off, tolerances 1e-8; the gradient swings by 100 between steps, every armed resolve iterates and the window refactors for a rho update"},
+                {"kind": "ctest_test", "name": "the sparse ADMM QP resolves at its defaults without heap allocation while the polish set is unchanged", "note": "polish, warm start and adaptive rho on; every armed resolve polishes, the polish analysis count does not grow across the window and the window refactors for a rho update"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ]
             },
