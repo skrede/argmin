@@ -439,7 +439,7 @@ jobs:
           # guard exists to catch a dropped gate; it must not miscount silently.
           count=$(ctest -N -L alloc-gate | grep -cE '^ *Test +#')
           echo "allocation gates registered: $count"
-          test "$count" -eq 30 || { echo "expected 30 allocation gates, found $count"; exit 1; }
+          test "$count" -eq 33 || { echo "expected 33 allocation gates, found $count"; exit 1; }
 
       # The literal is deliberate: fixing a known defect turns its case red, and the fixing change lowers it.
       - name: Verify the full known-defect set registered
@@ -447,7 +447,7 @@ jobs:
           cd build
           count=$(ctest -N -L known-defect | grep -cE '^ *Test +#')
           echo "known defects registered: $count"
-          test "$count" -eq 147 || { echo "expected 147 known defects, found $count"; exit 1; }
+          test "$count" -eq 144 || { echo "expected 144 known defects, found $count"; exit 1; }
 
       # The literal is deliberate: adding or removing an oracle pin should force a visible edit.
       - name: Verify the full oracle-pin set registered

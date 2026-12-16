@@ -212,6 +212,7 @@ add_executable(argmin_alloc_gate_test
     alloc_gate_reduced_hessian_test.cpp
     alloc_gate_active_set_test.cpp
     alloc_gate_kkt_multiplier_test.cpp
+    alloc_gate_dense_active_set_test.cpp
     alloc_gate_first_solve_test.cpp
 )
 # Sensor B (the glibc __libc_* strong-symbol overrides) links only on Linux; the

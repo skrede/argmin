@@ -19,36 +19,15 @@ inline bool dense_active_set_qp_solver<Scalar, N>::is_equality_row(std::int32_t 
     return detail::is_equality_bound(l_[i], u_[i], Scalar(opts.equality_tolerance));
 }
 
+// Scatters the OSQP rows into the leading rows of the bounded partition blocks, tracking each mapped row's originating
+// OSQP index (and, for inequality rows, whether it is the upper-bound reflection) so the dual sign-map can scatter
+// multipliers back onto y. Returns the inequality row count.
 template <scalar Scalar, int N>
-inline std::int32_t dense_active_set_qp_solver<Scalar, N>::count_inequality_rows(const options_type& opts) const
+inline std::int32_t dense_active_set_qp_solver<Scalar, N>::split_rows(const options_type& opts)
 {
-    std::int32_t m_in = 0;
-    for(std::int32_t i = 0; i < m_; ++i)
-    {
-        if(is_equality_row(i, opts))
-            continue;
-        if(std::isfinite(l_[i]))
-            ++m_in;
-        if(std::isfinite(u_[i]))
-            ++m_in;
-    }
-    return m_in;
-}
-
-// Two-pass OSQP-row split into adapter-owned buffers: count then scatter, tracking each mapped row's originating OSQP
-// index (and, for inequality rows, whether it is the upper-bound reflection) so the dual sign-map can scatter
-// multipliers back onto y.
-template <scalar Scalar, int N>
-inline void dense_active_set_qp_solver<Scalar, N>::split_rows(std::int32_t m_eq, const options_type& opts)
-{
-    const std::int32_t m_in = count_inequality_rows(opts);
-    A_eq_.resize(m_eq, n_);
-    b_eq_.resize(m_eq);
-    A_in_.resize(m_in, n_);
-    b_in_.resize(m_in);
-    eq_src_.resize(static_cast<std::size_t>(m_eq));
-    in_src_.resize(static_cast<std::size_t>(m_in));
-    in_upper_.resize(static_cast<std::size_t>(m_in));
+    eq_src_.clear();
+    in_src_.clear();
+    in_upper_.clear();
     std::int32_t re = 0;
     std::int32_t ri = 0;
     for(std::int32_t i = 0; i < m_; ++i)
@@ -58,6 +37,7 @@ inline void dense_active_set_qp_solver<Scalar, N>::split_rows(std::int32_t m_eq,
         else
             copy_inequality_rows(i, ri);
     }
+    return ri;
 }
 
 template <scalar Scalar, int N>
@@ -65,7 +45,7 @@ inline void dense_active_set_qp_solver<Scalar, N>::copy_equality_row(std::int32_
 {
     A_eq_.row(re) = A_.row(i).head(n_);
     b_eq_[re] = l_[i];
-    eq_src_[static_cast<std::size_t>(re)] = i;
+    eq_src_.push_back(i);
     ++re;
 }
 
@@ -76,16 +56,16 @@ inline void dense_active_set_qp_solver<Scalar, N>::copy_inequality_rows(std::int
     {
         A_in_.row(ri) = A_.row(i).head(n_);
         b_in_[ri] = l_[i];
-        in_src_[static_cast<std::size_t>(ri)] = i;
-        in_upper_[static_cast<std::size_t>(ri)] = 0;
+        in_src_.push_back(i);
+        in_upper_.push_back(0);
         ++ri;
     }
     if(std::isfinite(u_[i]))
     {
         A_in_.row(ri) = -A_.row(i).head(n_);
         b_in_[ri] = -u_[i];
-        in_src_[static_cast<std::size_t>(ri)] = i;
-        in_upper_[static_cast<std::size_t>(ri)] = 1;
+        in_src_.push_back(i);
+        in_upper_.push_back(1);
         ++ri;
     }
 }
@@ -112,9 +92,7 @@ inline void dense_active_set_qp_solver<Scalar, N>::scatter_duals(result_type& ou
 {
     const std::int32_t m_eq = static_cast<std::int32_t>(eq_src_.size());
     const std::int32_t m_in = static_cast<std::int32_t>(in_src_.size());
-    out.y.resize(m_);
-    if(m_ > 0)
-        out.y.setZero();
+    out.y.setZero(m_);
     for(std::int32_t k = 0; k < m_eq; ++k)
         out.y[eq_src_[static_cast<std::size_t>(k)]] = -held_res_.lambda[k];
     for(std::int32_t k = 0; k < m_in; ++k)

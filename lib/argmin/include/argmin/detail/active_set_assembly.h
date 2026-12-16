@@ -12,13 +12,13 @@ namespace argmin::detail
 
 // Equalities occupy the first m_eq rows of the member constraint block; inequalities follow.
 template <typename Scalar, int N, int M>
-template <int Meq, int Mineq>
+template <typename AEqD, typename BEqD, typename AInD, typename BInD>
 inline void active_set_qp_solver<Scalar, N, M>::assemble_constraints(std::int32_t m_eq,
                                                                      std::int32_t m_ineq,
-                                                                     const Eigen::Matrix<Scalar, Meq, N>& A_eq,
-                                                                     const Eigen::Vector<Scalar, Meq>& b_eq,
-                                                                     const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
-                                                                     const Eigen::Vector<Scalar, Mineq>& b_ineq)
+                                                                     const Eigen::MatrixBase<AEqD>& A_eq,
+                                                                     const Eigen::MatrixBase<BEqD>& b_eq,
+                                                                     const Eigen::MatrixBase<AInD>& A_ineq,
+                                                                     const Eigen::MatrixBase<BInD>& b_ineq)
 {
     if(m_eq > 0)
     {

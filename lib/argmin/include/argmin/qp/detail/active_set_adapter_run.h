@@ -9,11 +9,27 @@
 #include <Eigen/Core>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <algorithm>
 
 namespace argmin
 {
+
+// run() rejects more than n equality rows, so the equality block needs min(m, n) rows and the delegated multipliers 2m;
+// sized to those bounds here, a partition change reallocates nothing.
+template <scalar Scalar, int N>
+inline dense_active_set_qp_solver<Scalar, N>::dense_active_set_qp_solver(std::int32_t n, std::int32_t m)
+    : n_cap_(n), m_cap_(m), held_(n, 2 * m), P_(n, n), q_(n), A_(m, n), l_(m), u_(m), A_eq_(std::min(m, n), n), b_eq_(std::min(m, n)), A_in_(2 * m, n), b_in_(2 * m), x0_(n), ax_(m), Px_(n), Aty_(n)
+{
+    eq_src_.reserve(static_cast<std::size_t>(std::min(m, n)));
+    in_src_.reserve(static_cast<std::size_t>(2 * m));
+    in_upper_.reserve(static_cast<std::size_t>(2 * m));
+    held_res_.x.setZero(n);
+    held_res_.lambda.setZero(2 * m);
+    x0_.setZero();
+}
 
 template <scalar Scalar, int N>
 inline std::optional<qp_error> dense_active_set_qp_solver<Scalar, N>::run(result_type& out, const options_type& opts)
@@ -23,11 +39,11 @@ inline std::optional<qp_error> dense_active_set_qp_solver<Scalar, N>::run(result
         return qp_error::invalid_problem;
     if(m_ > 0 && !start_feasible(opts))
         return qp_error::infeasible_start;
-    split_rows(m_eq, opts);
+    const std::int32_t m_in = split_rows(opts);
     argmin::qp_options<Scalar> inner;
     inner.max_iterations = opts.max_iterations;
     inner.tolerance = opts.tolerance;
-    held_.solve_into(P_, q_.head(n_), A_eq_, b_eq_, A_in_, b_in_, x0_.head(n_), inner, held_res_);
+    held_.solve_into(P_, q_.head(n_), A_eq_.topRows(m_eq), b_eq_.head(m_eq), A_in_.topRows(m_in), b_in_.head(m_in), x0_.head(n_), inner, held_res_);
     if(held_res_.status == detail::qp_status::indefinite_hessian)
         return qp_error::invalid_problem;
     scatter_result(out);

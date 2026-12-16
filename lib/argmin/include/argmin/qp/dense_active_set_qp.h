@@ -34,7 +34,6 @@
 
 #include <cmath>
 #include <vector>
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -52,14 +51,7 @@ public:
 
     // A row maps to at most two inequality rows, so the delegated solver is sized for 2m rows; that bound is a runtime
     // capacity, never a compile-time cap (the delegated M axis is dynamic).
-    dense_active_set_qp_solver(std::int32_t n, std::int32_t m)
-        : n_cap_(n), m_cap_(m), held_(n, 2 * m), P_(n, n), q_(n), A_(m, n), l_(m), u_(m), A_eq_(n, n), b_eq_(n), A_in_(2 * m, n), b_in_(2 * m), x0_(n), ax_(m), Px_(n), Aty_(n)
-    {
-        eq_src_.reserve(static_cast<std::size_t>(n));
-        in_src_.reserve(static_cast<std::size_t>(2 * m));
-        in_upper_.reserve(static_cast<std::size_t>(2 * m));
-        x0_.setZero();
-    }
+    dense_active_set_qp_solver(std::int32_t n, std::int32_t m);
 
     dense_active_set_qp_solver() = default;
 
@@ -182,8 +174,7 @@ private:
     std::int32_t count_equality_rows(const options_type& opts) const;
     bool start_feasible(const options_type& opts);
     bool is_equality_row(std::int32_t i, const options_type& opts) const;
-    std::int32_t count_inequality_rows(const options_type& opts) const;
-    void split_rows(std::int32_t m_eq, const options_type& opts);
+    std::int32_t split_rows(const options_type& opts);
     void copy_equality_row(std::int32_t i, std::int32_t& re);
     void copy_inequality_rows(std::int32_t i, std::int32_t& ri);
     void scatter_result(result_type& out);

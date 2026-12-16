@@ -57,14 +57,14 @@ inline active_set_qp_solver<Scalar, N, M>::active_set_qp_solver(std::int32_t n, 
 }
 
 template <typename Scalar, int N, int M>
-template <int Meq, int Mineq>
+template <typename DD, typename AEqD, typename BEqD, typename AInD, typename BInD, typename XD>
 inline typename active_set_qp_solver<Scalar, N, M>::result_type active_set_qp_solver<Scalar, N, M>::solve(const Eigen::Matrix<Scalar, N, N>& G,
-                                                                                                         const Eigen::Vector<Scalar, N>& d,
-                                                                                                         const Eigen::Matrix<Scalar, Meq, N>& A_eq,
-                                                                                                         const Eigen::Vector<Scalar, Meq>& b_eq,
-                                                                                                         const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
-                                                                                                         const Eigen::Vector<Scalar, Mineq>& b_ineq,
-                                                                                                         const Eigen::Vector<Scalar, N>& x0,
+                                                                                                         const Eigen::MatrixBase<DD>& d,
+                                                                                                         const Eigen::MatrixBase<AEqD>& A_eq,
+                                                                                                         const Eigen::MatrixBase<BEqD>& b_eq,
+                                                                                                         const Eigen::MatrixBase<AInD>& A_ineq,
+                                                                                                         const Eigen::MatrixBase<BInD>& b_ineq,
+                                                                                                         const Eigen::MatrixBase<XD>& x0,
                                                                                                          const argmin::qp_options<Scalar>& opts)
 {
     const std::int32_t n = static_cast<std::int32_t>(G.rows());
@@ -78,14 +78,14 @@ inline typename active_set_qp_solver<Scalar, N, M>::result_type active_set_qp_so
 }
 
 template <typename Scalar, int N, int M>
-template <int Meq, int Mineq>
+template <typename DD, typename AEqD, typename BEqD, typename AInD, typename BInD, typename XD>
 inline void active_set_qp_solver<Scalar, N, M>::solve_into(const Eigen::Matrix<Scalar, N, N>& G,
-                                                           const Eigen::Vector<Scalar, N>& d,
-                                                           const Eigen::Matrix<Scalar, Meq, N>& A_eq,
-                                                           const Eigen::Vector<Scalar, Meq>& b_eq,
-                                                           const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
-                                                           const Eigen::Vector<Scalar, Mineq>& b_ineq,
-                                                           const Eigen::Vector<Scalar, N>& x0,
+                                                           const Eigen::MatrixBase<DD>& d,
+                                                           const Eigen::MatrixBase<AEqD>& A_eq,
+                                                           const Eigen::MatrixBase<BEqD>& b_eq,
+                                                           const Eigen::MatrixBase<AInD>& A_ineq,
+                                                           const Eigen::MatrixBase<BInD>& b_ineq,
+                                                           const Eigen::MatrixBase<XD>& x0,
                                                            const argmin::qp_options<Scalar>& opts,
                                                            result_type& out)
 {
@@ -144,7 +144,10 @@ template <typename Scalar, int N, int M>
 inline void active_set_qp_solver<Scalar, N, M>::write_result(result_type& out, std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol) const
 {
     out.x = x_.head(n);
-    out.lambda = lambda_full_.head(m_total);
+    if(out.lambda.size() >= m_total)
+        out.lambda.head(m_total) = lambda_full_.head(m_total);
+    else
+        out.lambda = lambda_full_.head(m_total);
     out.status = status_;
     out.iterations = iters_;
     out.primal_feasible = terminal_primal_within(A_full_.leftCols(n), b_full_, x_.head(n), m_eq, m_total, terminal_verification_tolerance(tol));

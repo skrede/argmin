@@ -96,27 +96,27 @@ public:
     // moved to the nearest point satisfying every row or reported infeasible when none exists, because the
     // active-set loop requires an iterate feasible for its working set (N&W Section 16.1).
     // Precondition: m_eq <= n; over-determined equality systems are unsupported and assert in debug builds.
-    template <int Meq = argmin::dynamic_dimension, int Mineq = argmin::dynamic_dimension>
+    template <typename DD, typename AEqD, typename BEqD, typename AInD, typename BInD, typename XD>
     result_type solve(
         const Eigen::Matrix<Scalar, N, N>& G,
-        const Eigen::Vector<Scalar, N>& d,
-        const Eigen::Matrix<Scalar, Meq, N>& A_eq,
-        const Eigen::Vector<Scalar, Meq>& b_eq,
-        const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
-        const Eigen::Vector<Scalar, Mineq>& b_ineq,
-        const Eigen::Vector<Scalar, N>& x0,
+        const Eigen::MatrixBase<DD>& d,
+        const Eigen::MatrixBase<AEqD>& A_eq,
+        const Eigen::MatrixBase<BEqD>& b_eq,
+        const Eigen::MatrixBase<AInD>& A_ineq,
+        const Eigen::MatrixBase<BInD>& b_ineq,
+        const Eigen::MatrixBase<XD>& x0,
         const argmin::qp_options<Scalar>& opts = {});
 
-    // Writes into caller-owned out, reusing its x / lambda storage, so a warm steady-state solve does not allocate.
-    template <int Meq = argmin::dynamic_dimension, int Mineq = argmin::dynamic_dimension>
+    // Writes into caller-owned out, reusing its x / lambda storage; a lambda already longer than the row count keeps its length.
+    template <typename DD, typename AEqD, typename BEqD, typename AInD, typename BInD, typename XD>
     void solve_into(
         const Eigen::Matrix<Scalar, N, N>& G,
-        const Eigen::Vector<Scalar, N>& d,
-        const Eigen::Matrix<Scalar, Meq, N>& A_eq,
-        const Eigen::Vector<Scalar, Meq>& b_eq,
-        const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
-        const Eigen::Vector<Scalar, Mineq>& b_ineq,
-        const Eigen::Vector<Scalar, N>& x0,
+        const Eigen::MatrixBase<DD>& d,
+        const Eigen::MatrixBase<AEqD>& A_eq,
+        const Eigen::MatrixBase<BEqD>& b_eq,
+        const Eigen::MatrixBase<AInD>& A_ineq,
+        const Eigen::MatrixBase<BInD>& b_ineq,
+        const Eigen::MatrixBase<XD>& x0,
         const argmin::qp_options<Scalar>& opts,
         result_type& out);
 
@@ -149,9 +149,9 @@ public:
         result_type& out);
 
 private:
-    template <int Meq, int Mineq>
-    void assemble_constraints(std::int32_t m_eq, std::int32_t m_ineq, const Eigen::Matrix<Scalar, Meq, N>& A_eq, const Eigen::Vector<Scalar, Meq>& b_eq, const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
-                              const Eigen::Vector<Scalar, Mineq>& b_ineq);
+    template <typename AEqD, typename BEqD, typename AInD, typename BInD>
+    void assemble_constraints(std::int32_t m_eq, std::int32_t m_ineq, const Eigen::MatrixBase<AEqD>& A_eq, const Eigen::MatrixBase<BEqD>& b_eq, const Eigen::MatrixBase<AInD>& A_ineq,
+                              const Eigen::MatrixBase<BInD>& b_ineq);
 
     template <int Meq, int Mineq>
     std::int32_t assemble_box(std::int32_t n, const Eigen::Matrix<Scalar, Meq, N>& A_eq, const Eigen::Vector<Scalar, Meq>& b_eq, const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
