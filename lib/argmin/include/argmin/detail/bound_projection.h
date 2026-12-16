@@ -25,6 +25,13 @@ Eigen::Vector<Scalar, N> project(const Eigen::MatrixBase<XExpr>& x,
     return x.cwiseMax(lower).cwiseMin(upper).eval();
 }
 
+// The projection above written into caller storage; out may be x itself, since the projection is coefficient-wise.
+template <typename Scalar = double, int N = argmin::dynamic_dimension, typename XExpr, typename Out>
+void project_into(const Eigen::MatrixBase<XExpr>& x, const Eigen::Vector<Scalar, N>& lower, const Eigen::Vector<Scalar, N>& upper, Eigen::MatrixBase<Out>& out)
+{
+    out = x.cwiseMax(lower).cwiseMin(upper);
+}
+
 // Infinity-norm distance of x outside the box: the bound leg of primal feasibility, max(lower - x, x - upper, 0).
 template <typename Scalar, int N>
 Scalar box_violation_inf(const Eigen::Ref<const Eigen::Vector<Scalar, N>>& x, const Eigen::Ref<const Eigen::Vector<Scalar, N>>& lower, const Eigen::Ref<const Eigen::Vector<Scalar, N>>& upper)

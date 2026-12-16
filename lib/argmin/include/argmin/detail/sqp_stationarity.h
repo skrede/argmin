@@ -14,8 +14,9 @@ namespace argmin::detail
 // iterate resting on an active bound reads as stationary. Where no bound is reached each value is bit-identical to
 // its unprojected counterpart.
 
-template <typename Scalar, int N, typename State>
-Scalar lagrangian_gradient_norm(State& s)
+// grad_L is the caller's storage for the Lagrangian gradient; the overloads without it hold the gradient locally.
+template <typename Scalar, int N, typename State, typename Storage>
+Scalar lagrangian_gradient_norm(State& s, Eigen::MatrixBase<Storage>& grad_L)
 {
     if(s.n_eq + s.n_ineq == 0)
         return projected_gradient_norm<Scalar, N>(s.g, s.x, s.lower, s.upper);
@@ -25,7 +26,15 @@ Scalar lagrangian_gradient_norm(State& s)
         A.topRows(s.n_eq) = s.J_eq;
     if(s.n_ineq > 0)
         A.bottomRows(s.n_ineq) = s.J_ineq;
-    return projected_gradient_norm<Scalar, N>(lagrangian_gradient(s.g, A, s.lambda), s.x, s.lower, s.upper);
+    lagrangian_gradient(s.g, A, s.lambda, grad_L);
+    return projected_gradient_norm<Scalar, N>(grad_L.derived(), s.x, s.lower, s.upper);
+}
+
+template <typename Scalar, int N, typename State>
+Scalar lagrangian_gradient_norm(State& s)
+{
+    Eigen::Vector<Scalar, N> grad_L;
+    return lagrangian_gradient_norm<Scalar, N>(s, grad_L);
 }
 
 template <typename Scalar, int N, typename State>
@@ -37,6 +46,13 @@ Scalar multiplier_gradient_norm(const State& s)
     if(s.n_ineq > 0)
         grad_L.noalias() -= s.J_ineq.transpose() * s.bufs.kkt_mu_ineq_buf;
     return projected_gradient_norm<Scalar, N>(grad_L, s.x, s.lower, s.upper);
+}
+
+template <typename Scalar, int N, typename State, typename Storage>
+kkt_parts<Scalar> box_kkt_residual(const State& s, Eigen::MatrixBase<Storage>& grad_L)
+{
+    return kkt_residual<Scalar, N, Eigen::Dynamic, Eigen::Dynamic>(s.g, s.J_eq, s.J_ineq, s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
+                                                                   s.c_eq, s.c_ineq, s.x, s.lower, s.upper, grad_L);
 }
 
 template <typename Scalar, int N, typename State>

@@ -34,6 +34,7 @@
 #include "argmin/detail/bound_projection.h"
 #include "argmin/detail/evaluation_count.h"
 #include "argmin/detail/sqp_stationarity.h"
+#include "argmin/detail/sqp_step_scratch.h"
 #include "argmin/detail/filter_acceptance.h"
 #include "argmin/detail/filter_restoration.h"
 
@@ -259,6 +260,7 @@ struct filter_nw_sqp_policy
         int n{0};
         bool invalid_problem{false};
         bool last_step_null{false};
+        detail::dynamic_scratch<detail::line_search_sqp_scratch<Scalar, N, typename detail::active_set_qp_solver<Scalar, N, M>::result_type>, N> scratch;
     };
 
     template <typename Problem, typename Convergence>
@@ -327,6 +329,7 @@ struct filter_nw_sqp_policy
             s.upper = Eigen::Vector<Scalar, N>::Constant(s.n, inf);
         }
         s.bufs.resize_soc_projection(s.n, s.n_ineq, s.lower, s.upper);
+        s.scratch.resize(s.n, m + (has_finite_box(s.lower, s.upper) ? 2 * s.n : 0));
 
         s.hessian = detail::dense_ldl_bfgs<Scalar, N>(s.n);
         const int max_constraints = s.n_eq + s.n_ineq + 2 * s.n;
@@ -337,8 +340,6 @@ struct filter_nw_sqp_policy
         // Initialize filter with h_max based on initial constraint
         // violation, then thread the configured envelope margins onto
         // the filter (Wachter & Biegler 2006 Section 2.3, eq. 6).
-        // Defaults 1e-5 / 1e-5 preserve the previously-shipped behavior
-        // when the options are unset.
         // Reference: Wachter & Biegler 2006, eq. (8).
         Scalar h_0 = detail::constraint_violation(s.c_eq, s.c_ineq);
         s.filter.initialize(Scalar(1e4) * std::max(Scalar(1.0), h_0));
@@ -428,20 +429,13 @@ struct filter_nw_sqp_policy
         const bool has_bounds = has_finite_box(s.lower, s.upper);
         const qp_options<scalar_type>& qp_opts = options.qp;
 
-        typename decltype(s.qp_solver)::result_type qp;
+        using scratch = detail::line_search_sqp_scratch<Scalar, N, typename decltype(s.qp_solver)::result_type>;
+        auto&& qp = s.scratch.reuse(&scratch::qp);
         Eigen::Vector<Scalar, N>& p = s.bufs.p_buf;
         Eigen::VectorX<Scalar>& lambda_new = s.bufs.lam_buf;
         lambda_new.setZero(m);
         Eigen::Vector<Scalar, N>& x_trial = s.bufs.x_trial_buf;
         x_trial = s.x;
-        // c_eq_trial / c_ineq_trial views into s.bufs.c_trial_buf; no
-        // per-step VectorXd materialization. The same inline-VectorBlock
-        // pattern is used in filter_slsqp_policy to avoid the heap-alloc
-        // the helper signature would otherwise force.
-        // Reference: detail::constraint_violation / detail::l1_merit signatures
-        //            require Eigen::Vector<Scalar, M> and do not deduce from
-        //            VectorBlock head()/tail() expressions; inlining the
-        //            scalar reductions sidesteps the materialization.
         Scalar f_trial = s.objective_value;
         Scalar f_k = s.objective_value;
         Scalar h_k = Scalar(0.0);
@@ -469,7 +463,8 @@ struct filter_nw_sqp_policy
         s.bufs.b_eq_workspace = -s.c_eq;
         s.bufs.b_ineq_workspace = -s.c_ineq;
 
-        Eigen::Vector<Scalar, N> p0 = Eigen::Vector<Scalar, N>::Zero(n);
+        auto&& p0 = s.scratch.reuse(&scratch::p0);
+        p0.setZero(n);
         if(s.n_eq > 0 && s.c_eq.norm() > line_search_sqp_defaults<Scalar>::zero_guard)
         {
             // Adopted from: argmin/detail/sqp_common.h equality_feasibility_warmstart
@@ -692,7 +687,7 @@ struct filter_nw_sqp_policy
         {
             x_trial = s.x + alpha * p;
             if(has_bounds)
-                x_trial = detail::project(x_trial, s.lower, s.upper);
+                detail::project_into(x_trial, s.lower, s.upper, x_trial);
 
             f_trial = detail::counted_value<Scalar>(s.evaluations, *s.problem, x_trial);
             if(m > 0)
@@ -789,9 +784,10 @@ struct filter_nw_sqp_policy
         Scalar h_full = std::numeric_limits<Scalar>::quiet_NaN();
         if((!accepted || alpha < Scalar(1.0)) && m > 0)
         {
-            Eigen::Vector<Scalar, N> x_full = s.x + p;
+            auto&& x_full = s.scratch.reuse(&scratch::x_full);
+            x_full = s.x + p;
             if(has_bounds)
-                x_full = detail::project(x_full, s.lower, s.upper);
+                detail::project_into(x_full, s.lower, s.upper, x_full);
 
             s.problem->constraints(x_full, s.bufs.c_all);
             if(s.bufs.c_all.allFinite())
@@ -832,14 +828,15 @@ struct filter_nw_sqp_policy
             //
             // Adopted from: argmin/detail/sqp_common.h
             //               soc_seed_projection.
-            typename decltype(s.qp_solver)::result_type qp_soc;
+            auto&& qp_soc = s.scratch.reuse(&scratch::qp_soc);
+            auto&& p0_soc = s.scratch.reuse(&scratch::p0_soc);
+            p0_soc = p;
             if(has_bounds)
             {
                 // p_lo_buf / p_hi_buf already hold s.lower - s.x /
                 // s.upper - s.x from the main QP build above; reuse them.
                 // Adopted from: argmin/solver/nw_sqp_policy.h::step SOC
                 //               retry site (in-tree precedent).
-                Eigen::Vector<Scalar, N> p0_soc = p;
                 p0_soc = p0_soc.cwiseMax(s.bufs.p_lo_buf)
                              .cwiseMin(s.bufs.p_hi_buf);
                 detail::soc_seed_projection<Scalar, N>(
@@ -857,7 +854,6 @@ struct filter_nw_sqp_policy
                 // Adopted from: argmin/solver/nw_sqp_policy.h::step SOC
                 //               retry site (in-tree precedent — stateful
                 //               active_set_qp_solver, no-bounds overload).
-                Eigen::Vector<Scalar, N> p0_soc = p;
                 detail::soc_seed_projection<Scalar, N>(
                     s.J_ineq, s.bufs.b_ineq_soc_buf,
                     s.bufs.p_lo_buf, s.bufs.p_hi_buf,
@@ -877,9 +873,10 @@ struct filter_nw_sqp_policy
                 // x + p + p_soc: with the replacement-form RHS, adding p
                 // again would double-count the step and land at
                 // x + 2p + O(||p||^2).
-                Eigen::Vector<Scalar, N> x_soc = s.x + qp_soc.x;
+                auto&& x_soc = s.scratch.reuse(&scratch::x_soc);
+                x_soc = s.x + qp_soc.x;
                 if(has_bounds)
-                    x_soc = detail::project(x_soc, s.lower, s.upper);
+                    detail::project_into(x_soc, s.lower, s.upper, x_soc);
 
                 Scalar f_soc = detail::counted_value<Scalar>(s.evaluations, *s.problem, x_soc);
                 // SOC re-evaluates c at x_soc into c_all, then computes
@@ -1098,7 +1095,8 @@ struct filter_nw_sqp_policy
             s.bufs.kkt_lambda_eq_buf.setZero(s.n_eq);
             s.bufs.kkt_mu_ineq_buf.setZero(s.n_ineq);
         }
-        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s);
+        auto&& grad_L = s.scratch.reuse(&scratch::grad_L);
+        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s, grad_L);
 
         // constraint_violation is L-infinity like kkt_residual (N&W 2e Definition 12.1); the filter's h_trial above stays L1
         // for the Fletcher-Leyffer 2002 Section 2 dominance ordering.

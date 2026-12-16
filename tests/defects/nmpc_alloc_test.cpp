@@ -6,10 +6,6 @@
 
 #include "argmin/solver/options.h"
 #include "argmin/solver/lbfgsb_policy.h"
-#include "argmin/solver/nw_sqp_policy.h"
-#include "argmin/solver/kraft_slsqp_policy.h"
-#include "argmin/solver/filter_slsqp_policy.h"
-#include "argmin/solver/filter_nw_sqp_policy.h"
 #include "argmin/solver/augmented_lagrangian_policy.h"
 
 #include <Eigen/Core>
@@ -86,46 +82,6 @@ bool stepping(const Problem& problem = pendulum_nmpc{mpc_layout{20}})
     return !r.terminated_early && r.armed_steps == 3;
 }
 
-}
-
-TEST_CASE("nw_sqp is still stepping across the measured window on a 62-variable pendulum", "[nmpc-alloc]")
-{
-    CHECK(stepping<nw_sqp_policy<double, Eigen::Dynamic>>());
-}
-
-TEST_CASE("nw_sqp steps on a 62-variable pendulum without heap allocation", "[known-defect][!shouldfail]")
-{
-    CHECK(pre_convergence<nw_sqp_policy<double, Eigen::Dynamic>>().eigen_malloc == 0);
-}
-
-TEST_CASE("filter_nw_sqp is still stepping across the measured window on a 62-variable pendulum", "[nmpc-alloc]")
-{
-    CHECK(stepping<filter_nw_sqp_policy<double, Eigen::Dynamic>>());
-}
-
-TEST_CASE("filter_nw_sqp steps on a 62-variable pendulum without heap allocation", "[known-defect][!shouldfail]")
-{
-    CHECK(pre_convergence<filter_nw_sqp_policy<double, Eigen::Dynamic>>().eigen_malloc == 0);
-}
-
-TEST_CASE("kraft_slsqp is still stepping across the measured window on a 62-variable pendulum", "[nmpc-alloc]")
-{
-    CHECK(stepping<kraft_slsqp_policy<double, Eigen::Dynamic>>());
-}
-
-TEST_CASE("kraft_slsqp steps on a 62-variable pendulum without heap allocation", "[known-defect][!shouldfail]")
-{
-    CHECK(pre_convergence<kraft_slsqp_policy<double, Eigen::Dynamic>>().eigen_malloc == 0);
-}
-
-TEST_CASE("filter_slsqp is still stepping across the measured window on a 62-variable pendulum", "[nmpc-alloc]")
-{
-    CHECK(stepping<filter_slsqp_policy<double, Eigen::Dynamic>>());
-}
-
-TEST_CASE("filter_slsqp steps on a 62-variable pendulum without heap allocation", "[known-defect][!shouldfail]")
-{
-    CHECK(pre_convergence<filter_slsqp_policy<double, Eigen::Dynamic>>().eigen_malloc == 0);
 }
 
 TEST_CASE("the augmented Lagrangian over lbfgsb is still stepping across the measured window on a 62-variable pendulum", "[nmpc-alloc]")

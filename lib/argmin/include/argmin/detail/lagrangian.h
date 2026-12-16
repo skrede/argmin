@@ -25,22 +25,20 @@
 namespace argmin::detail
 {
 
-// Lagrangian gradient: grad_L(x, lambda) = grad_f - A^T * lambda.
-//
-// A is the constraint Jacobian (m x n), lambda is the multiplier
-// vector (m x 1). The Lagrangian is L = f - lambda^T c, so
-// grad_x L = grad_f - A^T lambda.
+// Lagrangian gradient grad_f - A^T lambda of L = f - lambda^T c, A the m x n constraint Jacobian, written into out.
 //
 // Reference: N&W eq. 18.2-18.3.
-template <typename Scalar, int N = argmin::dynamic_dimension, int M = argmin::dynamic_dimension>
-Eigen::Vector<Scalar, N> lagrangian_gradient(
+template <typename Scalar, int N = argmin::dynamic_dimension, int M = argmin::dynamic_dimension, typename Out>
+void lagrangian_gradient(
     const Eigen::Vector<Scalar, N>& grad_f,
     const Eigen::Matrix<Scalar, M, N>& A,
-    const Eigen::Vector<Scalar, M>& lambda)
+    const Eigen::Vector<Scalar, M>& lambda,
+    Eigen::MatrixBase<Out>& out)
 {
     if(A.rows() == 0)
-        return grad_f;
-    return (grad_f - A.transpose() * lambda).eval();
+        out = grad_f;
+    else
+        out.noalias() = grad_f - A.transpose() * lambda;
 }
 
 // Constraint violation: ||c_eq||_1 + ||max(0, -c_ineq)||_1.

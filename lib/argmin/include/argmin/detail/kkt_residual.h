@@ -87,16 +87,17 @@ kkt_parts<Scalar> kkt_feasibility_legs(
 // primal feasibility, dual feasibility (mu_ineq >= 0) and complementarity legs, unscaled.
 //
 // Reference: N&W 2e Definition 12.1; eq. 12.34.
-template <typename Scalar, int N, int Meq, int Mineq>
+template <typename Scalar, int N, int Meq, int Mineq, typename Storage>
 kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad_f,
                                const Eigen::Ref<const Eigen::Matrix<Scalar, Meq, N>>&  J_eq,
                                const Eigen::Ref<const Eigen::Matrix<Scalar, Mineq, N>>& J_ineq,
                                const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     lambda_eq,
                                const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   mu_ineq,
                                const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>&     c_eq,
-                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   c_ineq)
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   c_ineq,
+                               Eigen::MatrixBase<Storage>&                             grad_L)
 {
-    Eigen::Vector<Scalar, N> grad_L = grad_f;
+    grad_L = grad_f;
     if(J_eq.rows()   > 0) grad_L.noalias() -= J_eq.transpose()   * lambda_eq;
     if(J_ineq.rows() > 0) grad_L.noalias() -= J_ineq.transpose() * mu_ineq;
     const Scalar stationarity = grad_L.size() > 0
@@ -107,11 +108,21 @@ kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&
     return {std::max(stationarity, legs.residual), legs.primal};
 }
 
+template <typename Scalar, int N, int Meq, int Mineq>
+kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>& grad_f, const Eigen::Ref<const Eigen::Matrix<Scalar, Meq, N>>& J_eq,
+                               const Eigen::Ref<const Eigen::Matrix<Scalar, Mineq, N>>& J_ineq, const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>& lambda_eq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>& mu_ineq, const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>& c_eq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>& c_ineq)
+{
+    Eigen::Vector<Scalar, N> grad_L = grad_f;
+    return kkt_residual<Scalar, N, Meq, Mineq>(grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq, grad_L);
+}
+
 // The composite above with the projected gradient as the stationarity leg and the box's multipliers held to the
 // product complementarity; where the box clips nothing it equals the raw composite.
 //
 // Reference: N&W 2e Definition 12.1; Section 16.7.
-template <typename Scalar, int N, int Meq, int Mineq>
+template <typename Scalar, int N, int Meq, int Mineq, typename Storage>
 kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad_f,
                                const Eigen::Ref<const Eigen::Matrix<Scalar, Meq, N>>&  J_eq,
                                const Eigen::Ref<const Eigen::Matrix<Scalar, Mineq, N>>& J_ineq,
@@ -121,18 +132,30 @@ kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&
                                const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>&   c_ineq,
                                const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       x,
                                const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       lower,
-                               const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       upper)
+                               const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       upper,
+                               Eigen::MatrixBase<Storage>&                             grad_L)
 {
-    Eigen::Vector<Scalar, N> grad_L = grad_f;
+    grad_L = grad_f;
     if(J_eq.rows()   > 0) grad_L.noalias() -= J_eq.transpose()   * lambda_eq;
     if(J_ineq.rows() > 0) grad_L.noalias() -= J_ineq.transpose() * mu_ineq;
     const Scalar stationarity = grad_L.size() > 0
-        ? projected_gradient_inf_norm<Scalar, N>(grad_L, x, lower, upper)
+        ? projected_gradient_inf_norm<Scalar, N>(grad_L.derived(), x, lower, upper)
         : Scalar(0);
 
-    const Scalar bound_complementarity = bound_complementarity_leg<Scalar, N>(grad_L, x, lower, upper);
+    const Scalar bound_complementarity = bound_complementarity_leg<Scalar, N>(grad_L.derived(), x, lower, upper);
     const kkt_parts<Scalar> legs = kkt_feasibility_legs<Scalar, Meq, Mineq>(mu_ineq, c_eq, c_ineq);
     return {std::max({stationarity, bound_complementarity, legs.residual}), legs.primal};
+}
+
+template <typename Scalar, int N, int Meq, int Mineq>
+kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>& grad_f, const Eigen::Ref<const Eigen::Matrix<Scalar, Meq, N>>& J_eq,
+                               const Eigen::Ref<const Eigen::Matrix<Scalar, Mineq, N>>& J_ineq, const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>& lambda_eq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>& mu_ineq, const Eigen::Ref<const Eigen::Vector<Scalar, Meq>>& c_eq,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, Mineq>>& c_ineq, const Eigen::Ref<const Eigen::Vector<Scalar, N>>& x,
+                               const Eigen::Ref<const Eigen::Vector<Scalar, N>>& lower, const Eigen::Ref<const Eigen::Vector<Scalar, N>>& upper)
+{
+    Eigen::Vector<Scalar, N> grad_L = grad_f;
+    return kkt_residual<Scalar, N, Meq, Mineq>(grad_f, J_eq, J_ineq, lambda_eq, mu_ineq, c_eq, c_ineq, x, lower, upper, grad_L);
 }
 
 // KKT residual for bound-constrained problems: the projected step ||P(x - grad_f, lower, upper) - x||_inf, P the

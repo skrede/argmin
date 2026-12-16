@@ -39,6 +39,7 @@
 #include "argmin/detail/merit_function.h"
 #include "argmin/detail/bound_projection.h"
 #include "argmin/detail/sqp_stationarity.h"
+#include "argmin/detail/sqp_step_scratch.h"
 
 #include "argmin/options/qp_options.h"
 #include "argmin/options/line_search_sqp_defaults.h"
@@ -238,6 +239,7 @@ struct filter_slsqp_policy
         int n_ineq{0};
         int n{0};
         bool invalid_problem{false};
+        detail::dynamic_scratch<detail::slsqp_step_scratch<Scalar, N>, N> scratch;
     };
 
     template <typename Problem, typename Convergence>
@@ -290,6 +292,7 @@ struct filter_slsqp_policy
         s.invalid_problem = rejects_shape(s);
 
         s.bufs.resize(n, s.n_eq, s.n_ineq);
+        s.scratch.resize(n);
         s.restoration_ws.resize(n, s.n_eq, s.n_ineq, options.max_restoration_steps, s.restoration_qp);
 
         Scalar h_0 = Scalar(0.0);
@@ -322,9 +325,7 @@ struct filter_slsqp_policy
         s.hessian = detail::dense_ldl_bfgs<Scalar, N>(n);
         s.iteration = 0;
 
-        // Initialize filter with h_max per Wachter-Biegler 2006 eq. (8)
-        // and thread the configured envelope margins onto the filter
-        // (Wachter & Biegler 2006 Section 2.3, eq. 6).
+        // Initialize filter with h_max per Wachter-Biegler 2006 eq. (8) and its envelope margins per Section 2.3, eq. 6.
         s.filter.initialize(Scalar(1e4) * std::max(Scalar(1.0), h_0));
         s.filter.set_envelope(options.gamma_f, options.gamma_h);
 
@@ -553,9 +554,8 @@ struct filter_slsqp_policy
 
         for(std::uint16_t ls = 0; ls < max_ls; ++ls)
         {
-            // Adopted from: argmin/detail/bound_projection.h::project (in-tree precedent).
             s.bufs.x_trial_buf.noalias() = s.x + alpha * p;
-            s.bufs.x_trial_buf = detail::project(s.bufs.x_trial_buf, s.lower, s.upper);
+            detail::project_into(s.bufs.x_trial_buf, s.lower, s.upper, s.bufs.x_trial_buf);
 
             f_trial = detail::counted_value<Scalar>(s.evaluations, *s.problem, s.bufs.x_trial_buf);
             ++s.line_search_calls;
@@ -650,9 +650,9 @@ struct filter_slsqp_policy
                 if(s.n_eq + s.n_ineq > 0)
                 {
                     ++soc_retry_count;
-                    // Adopted from: argmin/detail/bound_projection.h::project (in-tree precedent).
-                    Eigen::Vector<Scalar, N> x_full = s.x + p;
-                    x_full = detail::project(x_full, s.lower, s.upper);
+                    auto&& x_full = s.scratch.reuse(&detail::slsqp_step_scratch<Scalar, N>::x_full);
+                    x_full = s.x + p;
+                    detail::project_into(x_full, s.lower, s.upper, x_full);
 
                     s.problem->constraints(x_full, s.bufs.c_trial_buf);
                     auto c_eq_full = s.bufs.c_trial_buf.head(s.n_eq);
@@ -684,14 +684,13 @@ struct filter_slsqp_policy
                         // x + 2p + O(||p||^2), re-lifting the violation the
                         // correction was meant to remove (N&W 2e Section 18.3
                         // replacement-form SOC).
-                        Eigen::Vector<Scalar, N> p_soc = soc_res.x;
+                        const Eigen::Vector<Scalar, N>& p_soc = soc_res.x;
                         Scalar alpha_soc = Scalar(1.0);
 
                         for(std::uint16_t ls = 0; ls < max_ls; ++ls)
                         {
-                            // Adopted from: argmin/detail/bound_projection.h::project (in-tree precedent).
                             s.bufs.x_trial_buf.noalias() = s.x + alpha_soc * p_soc;
-                            s.bufs.x_trial_buf = detail::project(s.bufs.x_trial_buf, s.lower, s.upper);
+                            detail::project_into(s.bufs.x_trial_buf, s.lower, s.upper, s.bufs.x_trial_buf);
 
                             Scalar f_soc = detail::counted_value<Scalar>(s.evaluations, *s.problem, s.bufs.x_trial_buf);
                             ++s.line_search_calls;
@@ -813,7 +812,7 @@ struct filter_slsqp_policy
         const Scalar old_h = detail::constraint_violation(s.c_eq, s.c_ineq);
         s.x = s.x + alpha * p;
 
-        s.x = detail::project(s.x, s.lower, s.upper);
+        detail::project_into(s.x, s.lower, s.upper, s.x);
 
         s.objective_value = detail::counted_value<Scalar>(s.evaluations, *s.problem, s.x);
         s.bufs.g_old_buf = s.g;
@@ -1001,11 +1000,12 @@ struct filter_slsqp_policy
         }
         // else: reuse s.bufs.kkt_lambda_eq_buf / kkt_mu_ineq_buf from
         //       the prior step's gate-fire path.
-        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s);
+        auto&& grad_L = s.scratch.reuse(&detail::slsqp_step_scratch<Scalar, N>::grad_L);
+        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s, grad_L);
 
         return step_result<Scalar>{
             .objective_value = s.objective_value,
-            .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
+            .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s, grad_L),
             .step_size = sk.norm(),
             .objective_change = s.objective_value - old_f,
             .improved = s.objective_value < old_f || detail::constraint_violation(s.c_eq, s.c_ineq) < old_h,

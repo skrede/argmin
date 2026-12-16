@@ -29,6 +29,7 @@
 #include "argmin/detail/bound_projection.h"
 #include "argmin/detail/evaluation_count.h"
 #include "argmin/detail/sqp_stationarity.h"
+#include "argmin/detail/sqp_step_scratch.h"
 
 #include "argmin/options/qp_options.h"
 #include "argmin/options/line_search_sqp_defaults.h"
@@ -210,6 +211,7 @@ struct nw_sqp_policy
         int n_ineq{0};
         bool invalid_problem{false};
         bool last_step_null{false};
+        detail::dynamic_scratch<detail::line_search_sqp_scratch<Scalar, N, typename detail::active_set_qp_solver<Scalar, N, M>::result_type>, N> scratch;
     };
 
     template <typename Problem, typename Convergence>
@@ -246,11 +248,6 @@ struct nw_sqp_policy
         s.objective_value = detail::counted_value<Scalar>(s.evaluations, problem, x0);
         problem.gradient(x0, s.g);
 
-        // Cross-policy state-resident buffer struct: sizes all per-step
-        // workspaces (n-sized iterate / direction / curvature-pair buffers,
-        // m-sized constraint workspaces, and the constraint Jacobian pair)
-        // in one call. nw_sqp does not consume the kraft-only E_buf / f_buf
-        // pre-factored Hessian members; those remain default-resized.
         s.bufs.resize(n, s.n_eq, s.n_ineq);
         s.bufs.J_all_old.setZero(m, n);
 
@@ -285,6 +282,7 @@ struct nw_sqp_policy
             s.upper = Eigen::Vector<Scalar, N>::Constant(n, inf);
         }
         s.bufs.resize_soc_projection(n, s.n_ineq, s.lower, s.upper);
+        s.scratch.resize(n, m + (has_finite_box(s.lower, s.upper) ? 2 * n : 0));
 
         // BFGS Hessian of Lagrangian, initialized to I
         s.hessian = detail::dense_ldl_bfgs<Scalar, N>(n);
@@ -373,7 +371,8 @@ struct nw_sqp_policy
         // re-fire on each retry (max-monotone and therefore idempotent
         // but wasteful and obscures intent). detail::update_penalty
         // below is similarly monotone-up.
-        typename decltype(s.qp_solver)::result_type qp;
+        using scratch = detail::line_search_sqp_scratch<Scalar, N, typename decltype(s.qp_solver)::result_type>;
+        auto&& qp = s.scratch.reuse(&scratch::qp);
         Eigen::Vector<Scalar, N>& p = s.bufs.p_buf;
         Eigen::VectorX<Scalar>& lambda_new = s.bufs.lam_buf;
         lambda_new.setZero(m);
@@ -396,7 +395,8 @@ struct nw_sqp_policy
         s.bufs.b_eq_workspace = -s.c_eq;
         s.bufs.b_ineq_workspace = -s.c_ineq;
 
-        Eigen::Vector<Scalar, N> p0 = Eigen::Vector<Scalar, N>::Zero(n);
+        auto&& p0 = s.scratch.reuse(&scratch::p0);
+        p0.setZero(n);
         if(s.n_eq > 0 && s.c_eq.norm() > line_search_sqp_defaults<Scalar>::zero_guard)
         {
             // Adopted from: argmin/detail/sqp_common.h equality_feasibility_warmstart
@@ -619,7 +619,7 @@ struct nw_sqp_policy
             x_trial = s.x + alpha * p;
 
             if(has_finite_bounds)
-                x_trial = detail::project(x_trial, s.lower, s.upper);
+                detail::project_into(x_trial, s.lower, s.upper, x_trial);
 
             f_trial = detail::counted_value<Scalar>(s.evaluations, *s.problem, x_trial);
             if(m > 0)
@@ -650,9 +650,6 @@ struct nw_sqp_policy
 
             if(phi_trial <= phi0 + ls_c1 * alpha * dphi0)
             {
-                // Persist the accepted trial constraints for the post-loop
-                // accept block (replaces the prior eager s.c_eq_trial /
-                // s.c_ineq_trial assignment that ran on every backtrack).
                 s.bufs.c_trial_buf = s.bufs.c_all;
                 ls_success = true;
                 break;
@@ -703,9 +700,10 @@ struct nw_sqp_policy
         Scalar h_full = std::numeric_limits<Scalar>::quiet_NaN();
         if((!ls_success || alpha < Scalar(1.0)) && m > 0 && !sigma_saturated)
         {
-            Eigen::Vector<Scalar, N> x_full = s.x + p;
+            auto&& x_full = s.scratch.reuse(&scratch::x_full);
+            x_full = s.x + p;
             if(has_finite_bounds)
-                x_full = detail::project(x_full, s.lower, s.upper);
+                detail::project_into(x_full, s.lower, s.upper, x_full);
 
             s.problem->constraints(x_full, s.bufs.c_all);
             if(s.bufs.c_all.allFinite())
@@ -743,12 +741,13 @@ struct nw_sqp_policy
             //
             // Adopted from: argmin/detail/sqp_common.h
             //               soc_seed_projection.
-            typename decltype(s.qp_solver)::result_type qp_soc;
+            auto&& qp_soc = s.scratch.reuse(&scratch::qp_soc);
+            auto&& p0_soc = s.scratch.reuse(&scratch::p0_soc);
+            p0_soc = p;
             if(has_finite_bounds)
             {
                 // p_lo_buf / p_hi_buf already populated from the main QP
                 // build above; reuse without re-computing s.lower - s.x.
-                Eigen::Vector<Scalar, N> p0_soc = p;
                 p0_soc = p0_soc.cwiseMax(s.bufs.p_lo_buf).cwiseMin(s.bufs.p_hi_buf);
                 detail::soc_seed_projection<Scalar, N>(
                     s.J_ineq, s.bufs.b_ineq_soc_buf,
@@ -761,7 +760,6 @@ struct nw_sqp_policy
             }
             else
             {
-                Eigen::Vector<Scalar, N> p0_soc = p;
                 detail::soc_seed_projection<Scalar, N>(
                     s.J_ineq, s.bufs.b_ineq_soc_buf,
                     s.bufs.p_lo_buf, s.bufs.p_hi_buf,
@@ -784,7 +782,8 @@ struct nw_sqp_policy
                 // correction was meant to remove.
                 const Eigen::Vector<Scalar, N>& p_soc = qp_soc.x;
                 Scalar alpha_soc = Scalar(1.0);
-                Eigen::Vector<Scalar, N> x_trial_soc = s.x;
+                auto&& x_trial_soc = s.scratch.reuse(&scratch::x_soc);
+                x_trial_soc = s.x;
                 Scalar f_trial_soc{s.objective_value};
 
                 for(std::uint16_t ls = 0; ls < max_ls; ++ls)
@@ -800,16 +799,12 @@ struct nw_sqp_policy
                     x_trial_soc = s.x + alpha_soc * p_soc;
 
                     if(has_finite_bounds)
-                        x_trial_soc = detail::project(x_trial_soc,
-                                                      s.lower, s.upper);
+                        detail::project_into(x_trial_soc, s.lower, s.upper, x_trial_soc);
 
                     f_trial_soc = detail::counted_value<Scalar>(s.evaluations, *s.problem, x_trial_soc);
                     if(m > 0)
                         s.problem->constraints(x_trial_soc, s.bufs.c_all);
 
-                    // NaN/Inf recovery on the SOC retry path (parallel to
-                    // the main-LS inline gate above). Shrink alpha_soc and
-                    // continue on non-finite trial-iterate evaluation.
                     if(!std::isfinite(f_trial_soc)
                        || (m > 0 && !s.bufs.c_all.allFinite()))
                     {
@@ -818,8 +813,6 @@ struct nw_sqp_policy
                         continue;
                     }
 
-                    // Inline L1 merit via head/tail VectorBlock expressions to
-                    // avoid per-backtrack VectorXd materialization (see main LS).
                     Scalar viol_soc = Scalar(0.0);
                     if(s.n_eq > 0)
                         viol_soc += s.bufs.c_all.head(s.n_eq).cwiseAbs().sum();
@@ -833,8 +826,6 @@ struct nw_sqp_policy
                         alpha = alpha_soc;
                         x_trial = x_trial_soc;
                         f_trial = f_trial_soc;
-                        // Persist accepted trial constraints (parallel to the
-                        // main line-search acceptance branch).
                         s.bufs.c_trial_buf = s.bufs.c_all;
                         ls_success = true;
                         break;
@@ -1053,7 +1044,8 @@ struct nw_sqp_policy
             s.bufs.kkt_lambda_eq_buf.setZero(s.n_eq);
             s.bufs.kkt_mu_ineq_buf.setZero(s.n_ineq);
         }
-        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s);
+        auto&& grad_L = s.scratch.reuse(&scratch::grad_L);
+        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s, grad_L);
 
         // Primal feasibility (L-infinity) reported into
         // step_result.constraint_violation for dimensional consistency

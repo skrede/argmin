@@ -54,6 +54,7 @@
 #include "argmin/detail/problem_shape.h"
 #include "argmin/detail/bound_projection.h"
 #include "argmin/detail/sqp_stationarity.h"
+#include "argmin/detail/sqp_step_scratch.h"
 
 #include "argmin/options/qp_options.h"
 #include "argmin/options/line_search_sqp_defaults.h"
@@ -274,6 +275,7 @@ struct kraft_slsqp_policy
         int n{0};
         bool invalid_problem{false};
         bool last_step_null{false};
+        detail::dynamic_scratch<detail::slsqp_step_scratch<Scalar, N>, N> scratch;
     };
 
     template <typename Problem, typename Convergence>
@@ -317,7 +319,6 @@ struct kraft_slsqp_policy
             s.upper = Eigen::Vector<Scalar, N>::Constant(n, inf);
         }
 
-        // Constraints
         if constexpr(constrained<Problem, Scalar>)
         {
             s.n_eq = problem.num_equality();
@@ -331,6 +332,7 @@ struct kraft_slsqp_policy
         s.invalid_problem = rejects_shape(s);
 
         s.bufs.resize(n, s.n_eq, s.n_ineq);
+        s.scratch.resize(n);
 
         if constexpr(constrained<Problem, Scalar>)
         {
@@ -668,9 +670,8 @@ struct kraft_slsqp_policy
             {
                 auto phi_ls = [&](Scalar alpha_) {
                     ++s.line_search_calls;
-                    // Adopted from: argmin/detail/bound_projection.h::project (in-tree precedent).
                     s.bufs.x_trial_buf.noalias() = s.x + alpha_ * p;
-                    s.bufs.x_trial_buf = detail::project(s.bufs.x_trial_buf, s.lower, s.upper);
+                    detail::project_into(s.bufs.x_trial_buf, s.lower, s.upper, s.bufs.x_trial_buf);
                     return merit(s.bufs.x_trial_buf);
                 };
 
@@ -714,9 +715,8 @@ struct kraft_slsqp_policy
                 {
                     if(s.n_eq + s.n_ineq > 0)
                     {
-                        // Adopted from: argmin/detail/bound_projection.h::project (in-tree precedent).
                         s.bufs.x_trial_buf.noalias() = s.x + p;
-                        s.bufs.x_trial_buf = detail::project(s.bufs.x_trial_buf, s.lower, s.upper);
+                        detail::project_into(s.bufs.x_trial_buf, s.lower, s.upper, s.bufs.x_trial_buf);
 
                         s.problem->constraints(s.bufs.x_trial_buf, s.bufs.c_trial_buf);
                         auto c_eq_trial = s.bufs.c_trial_buf.head(s.n_eq);
@@ -763,9 +763,8 @@ struct kraft_slsqp_policy
                                 s.p_combined_buf.noalias() = soc_res.x;
                                 auto phi_soc = [&](Scalar a) {
                                     ++s.line_search_calls;
-                                    // Adopted from: argmin/detail/bound_projection.h::project (in-tree precedent).
                                     s.bufs.x_trial_buf.noalias() = s.x + a * s.p_combined_buf;
-                                    s.bufs.x_trial_buf = detail::project(s.bufs.x_trial_buf, s.lower, s.upper);
+                                    detail::project_into(s.bufs.x_trial_buf, s.lower, s.upper, s.bufs.x_trial_buf);
                                     return merit(s.bufs.x_trial_buf);
                                 };
                                 auto ls_soc = armijo(phi_soc, merit_0, dphi_merit,
@@ -835,8 +834,7 @@ struct kraft_slsqp_policy
         Scalar old_f = s.objective_value;
         s.x = s.x + alpha * p;
 
-        // Adopted from: argmin/detail/bound_projection.h::project (in-tree precedent).
-        s.x = detail::project(s.x, s.lower, s.upper);
+        detail::project_into(s.x, s.lower, s.upper, s.x);
 
         s.objective_value = detail::counted_value<Scalar>(s.evaluations, *s.problem, s.x);
 
@@ -1018,7 +1016,8 @@ struct kraft_slsqp_policy
                     s.bufs.kkt_mu_ineq_buf = qp_res.lambda.segment(s.n_eq, s.n_ineq);
             }
         }
-        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s);
+        auto&& grad_L = s.scratch.reuse(&detail::slsqp_step_scratch<Scalar, N>::grad_L);
+        const detail::kkt_parts<Scalar> kkt = detail::box_kkt_residual<Scalar, N>(s, grad_L);
 
         // Primal feasibility (L-infinity) reported into
         // step_result.constraint_violation for dimensional consistency with
@@ -1027,7 +1026,7 @@ struct kraft_slsqp_policy
         // Reference: N&W 2e Definition 12.1 (KKT primal feasibility).
         return step_result<Scalar>{
             .objective_value = s.objective_value,
-            .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
+            .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s, grad_L),
             .step_size = sk.norm(),
             .objective_change = s.objective_value - old_f,
             .improved = s.objective_value < old_f,
