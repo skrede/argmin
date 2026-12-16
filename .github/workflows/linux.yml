@@ -761,6 +761,29 @@ jobs:
       - name: Run instantiation probe
         run: ./build/tests/compile/argmin_no_exceptions_probe
 
+  eigen5:
+    runs-on: ubuntu-24.04
+    name: eigen 5 (instantiation probes)
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch Eigen 5
+        run: |
+          git clone --depth 1 --branch 5.0.1 https://gitlab.com/libeigen/eigen.git eigen5
+          test "$(git -C eigen5 rev-parse HEAD)" = bc3b39870ecb690a623a3f49149a358b95c5781d
+
+      # The build tree pins Eigen 3.4, but the library accepts any Eigen >= 3.4; these two probes instantiate every
+      # solver, policy and QP entry point, so a reach into an Eigen internal that changed in Eigen 5 fails here.
+      - name: Build and run the probes against Eigen 5
+        run: |
+          for probe in no_exceptions_instantiation_probe qp_rt_probe; do
+            g++-14 -std=c++20 -O2 -fno-exceptions -fno-rtti -isystem eigen5 -Ilib/argmin/include \
+              "tests/compile/$probe.cpp" -o "$probe"
+            "./$probe"
+          done
+
   arm-no-exceptions-link:
     runs-on: ubuntu-24.04
     name: arm cross-compile-link (newlib-nano, -fno-exceptions)

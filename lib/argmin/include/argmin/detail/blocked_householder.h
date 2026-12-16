@@ -75,7 +75,7 @@ public:
     template <typename InputType, typename Storage>
     void compute(const Eigen::EigenBase<InputType>& matrix, block_reflector_workspace<Storage>& ws)
     {
-        this->check_template_parameters();
+        static_assert(!Eigen::NumTraits<typename MatrixType::Scalar>::IsInteger);
         this->m_qr = matrix.derived();
         const Eigen::Index rows = this->m_qr.rows();
         const Eigen::Index cols = this->m_qr.cols();

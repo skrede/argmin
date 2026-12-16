@@ -55,7 +55,14 @@ public:
 
     scalar_type* twisted_values() { return m_twisted.valuePtr(); }
 
-    void refactor_twisted() { this->template factorize_preordered<true>(m_twisted); }
+    void refactor_twisted()
+    {
+#if EIGEN_VERSION_AT_LEAST(3, 4, 90)
+        this->template factorize_preordered<true, false>(m_twisted);
+#else
+        this->template factorize_preordered<true>(m_twisted);
+#endif
+    }
 
     const vector_type& diagonal() const { return this->m_diag; }
 
