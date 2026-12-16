@@ -160,7 +160,7 @@ scope argument below, and the footnotes — is hand-written analysis and is neve
 Every "yes" in the `allocation-free?` column below names a zero-mode gate. The SQP zero-mode
 gates certify the **warm-started pre-convergence RT operating regime** (bounded per-tick
 steps, never idling); see the footnotes for the two characterized off-hot-loop residuals, and
-"Scope of the allocation-free claim" below for the dense fixed-`N` regime these gates hold in.
+"Scope of the allocation-free claim" below for the size bounds these gates hold in.
 
 <!-- BEGIN GENERATED: policies -->
 | module | allocation-free? | bounded-iterations? | wall-clock-free? | exceptions-off-clean? | deterministic(seeded)? | evidence |
@@ -249,15 +249,27 @@ overwritten by the next render.
 
 ## Scope of the allocation-free claim
 
-The zero-mode `allocation-free?` guarantees above hold in the **dense unblocked-Householder
-regime**: a fixed compile-time dimension `N < 49`. Eigen's `HouseholderSequence` switches from
-its unblocked per-reflector apply (which reuses caller-supplied storage and allocates nothing)
-to a blocked apply that allocates a block-reflector workspace once the sequence length exceeds
-its block size of 48 — `enum { BlockSize = 48 }` in `Eigen/src/Householder/HouseholderSequence.h`,
-gating the blocked branch on `m_length > BlockSize`; at `N = 49` the blocked path is the first
-to allocate. This is exactly the regime where a small-dense fixed-`N` solver is the right tool:
-dense O(N³) work at `N ≥ 49` belongs on a sparse/dynamic path, so **no allocation-free claim is
-made or advertised for `N ≥ 49`**.
+Each `allocation-free?` cell states its own size bound in parentheses; a gate holds the claim at
+the sizes the cell names, and the bound is where the measured first allocation appears. Two Eigen
+limits set those bounds:
+
+- **Blocked Householder (48 reflectors).** Eigen's `HouseholderQR` and `HouseholderSequence` switch
+  from their unblocked per-reflector kernels to blocked ones above a block size of 48
+  (`enum { BlockSize = 48 }` in `Eigen/src/Householder/HouseholderSequence.h`), and the blocked
+  branch allocates its block-reflector workspace. The active-set null-space factorization and the
+  LSEI constraint elimination run their own transcription of that blocked branch, with the block
+  reflectors in workspace storage, so this limit no longer bounds the active-set QP or the
+  active-set SQP policies. The SLSQP policies' reduced least-squares QR still runs Eigen's own
+  kernel, which is why their cells bound the variables left free by the equality rows at 48.
+- **Stack temporaries (128 KiB).** A matrix product whose temporary exceeds
+  `EIGEN_STACK_ALLOCATION_LIMIT` (128 KiB by default) goes to the heap. This sets the
+  dynamic-size bounds: 128 variables for the dense active-set QP, `nw_sqp` and `filter_nw_sqp`,
+  89 for `kraft_slsqp` and `filter_slsqp` on the NMPC layout, and `n + m` = 16384 (32768 for
+  float) for the sparse ADMM refactorization. A lower user-set limit lowers these bounds.
+
+A row whose cell states no size bound keeps the original regime: a fixed compile-time dimension
+`N < 49`, where every Householder apply is unblocked. **No allocation-free claim is made or
+advertised beyond the bound a cell states.**
 
 Per-algo level reached (measured at the pinned Release config; the alloc-gate evidence certifies
 it): the three separately-gated real-time-path solvers — `nw_sqp`, `filter_nw_sqp`, and `lm` —
