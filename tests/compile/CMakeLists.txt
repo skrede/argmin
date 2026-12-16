@@ -109,6 +109,39 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
             -P ${CMAKE_SOURCE_DIR}/cmake/rng_freedom_scan.cmake)
 endif()
 
+# One TU calls every QP solver's solve, resolve and warm-start paths; it is built exceptions-off, so a surviving throw
+# fails the compile, and with the default flags, the configuration the two scans read.
+add_executable(qp_no_exceptions_probe qp_rt_probe.cpp)
+target_link_libraries(qp_no_exceptions_probe PRIVATE argmin::argmin)
+target_compile_options(qp_no_exceptions_probe PRIVATE ${ARGMIN_TEST_RELEASE_FLAGS} -fno-exceptions -fno-rtti)
+add_test(NAME qp_no_exceptions_probe COMMAND qp_no_exceptions_probe)
+
+add_executable(qp_rt_probe qp_rt_probe.cpp)
+target_link_libraries(qp_rt_probe PRIVATE argmin::argmin)
+target_compile_options(qp_rt_probe PRIVATE ${ARGMIN_TEST_RELEASE_FLAGS})
+add_test(NAME qp_rt_probe_compiles COMMAND qp_rt_probe)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(qp_scan_incs "$<TARGET_PROPERTY:argmin::argmin,INTERFACE_INCLUDE_DIRECTORIES>;${ARGMIN_EIGEN_INCLUDE_DIRS}")
+    add_test(NAME qp_chrono_freedom_scan
+        COMMAND ${CMAKE_COMMAND}
+            -DCXX=${CMAKE_CXX_COMPILER}
+            -DSTD=c++20
+            -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/qp_rt_probe.cpp
+            "-DSCOPE=QP solvers"
+            "-DINCS=${qp_scan_incs}"
+            -P ${CMAKE_SOURCE_DIR}/cmake/chrono_freedom_scan.cmake)
+    add_test(NAME qp_rng_freedom_scan
+        COMMAND ${CMAKE_COMMAND}
+            -DCXX=${CMAKE_CXX_COMPILER}
+            -DSTD=c++20
+            -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/qp_rt_probe.cpp
+            "-DSCOPE=QP solvers"
+            -DOWNED=${CMAKE_SOURCE_DIR}/lib/argmin/include
+            "-DINCS=${qp_scan_incs}"
+            -P ${CMAKE_SOURCE_DIR}/cmake/rng_freedom_scan.cmake)
+endif()
+
 # The oracle judges returned results, so its include graph may reach problem and result vocabulary
 # but no convergence code. The probe compiles everywhere; the -M scan and its negative control, which
 # plants an include of solver/convergence.h, run on GCC/Clang.

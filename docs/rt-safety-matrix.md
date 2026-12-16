@@ -45,8 +45,9 @@ and has not frozen its schema, so the column set is agreed rather than final.
   **driver type**: `step_budget_solver` and `stepper` never include `<chrono>`, so a
   translation unit that budgets purely by iterations cannot transitively acquire the clock.
   The clock-bearing `time_budget_solver` / `step_and_time_budget_solver` are the only drivers
-  that read a clock, and only there. Two probe translation units — one including the two
-  drivers, one including every policy — are scanned with the compiler's own dependency dump,
+  that read a clock, and only there. Three probe translation units — one including the two
+  drivers, one including every policy, one calling every QP solver — are scanned with the
+  compiler's own dependency dump,
   which fails if `<chrono>` appears anywhere in the transitive include graph. The scan reads
   the real include set rather than a guard macro, and it walks the graph rather than the
   literal include lines, so a header that reaches a clock indirectly is caught. The probes are
@@ -64,8 +65,9 @@ and has not frozen its schema, so the column set is agreed rather than final.
 - **deterministic(seeded)?** — identical inputs (and, for the stochastic policies, an
   identical seed) reproduce the same trajectory bit-for-bit *on a fixed target*. The SQP /
   L-BFGS-B / LM / Gauss-Newton / MMA families carry no RNG; the CMA-ES and ISRES families take
-  an injectable, seed-deterministic RNG. Where the claim rests on a policy carrying no RNG, a
-  probe translation unit including those policies is scanned for one: no `<random>` in the
+  an injectable, seed-deterministic RNG. Where the claim rests on a policy or a QP solver
+  carrying no RNG, a probe translation unit including those policies, or calling those solvers,
+  is scanned for one: no `<random>` in the
   transitive include graph, and no RNG facility named in any argmin header that graph reaches.
   The second half is not redundant — `<cstdlib>` is reachable in every build, so `rand()` is
   always callable, and a hand-rolled generator needs no header at all. `cobyla` is the
@@ -83,8 +85,8 @@ and has not frozen its schema, so the column set is agreed rather than final.
   a reasoned exclusion, the reasoning it rests on, published next to the claim rather than left
   implicit. Alloc
   gates run under the ctest label `alloc-gate` (CI job *labeled instruments (alloc-gate,
-  oracle-pin)*). The exceptions-off probe is `argmin_no_exceptions_probe`, which also runs
-  under the standards matrix; that matrix builds and tests at C++20 and C++23 as two separate
+  oracle-pin)*). The exceptions-off probe is `argmin_no_exceptions_probe` (for the QP solvers
+  `qp_no_exceptions_probe`), which also runs under the standards matrix; that matrix builds and tests at C++20 and C++23 as two separate
   legs (CI jobs *c++20 (build + ctest)* and *c++23 (build + ctest)*).
 
 ### Gated, argued, and reasoned exclusion
@@ -186,7 +188,7 @@ steps, never idling); see the footnotes for the two characterized off-hot-loop r
 
 ## QP solvers
 
-The operator-splitting QP solvers are neither policies plugged into a driver nor drivers
+The QP solvers are neither policies plugged into a driver nor drivers
 themselves, so they carry their own table. The first two rows are the dense solver at its two
 instantiations, and the honest distinction between them is the whole point. At a fixed
 compile-time dimension `N` every buffer and decomposition is a member sized at construction, so
@@ -205,28 +207,41 @@ it: the KKT is factored once at pose, and given a warm pose and polish off the v
 resolve-only, warm-pose, polish-off property is held by the `qp_alloc_gate_sparse_admm_resolve`
 zero-mode gate; it is host-tier and makes no whole-solver real-time claim.
 
-The `wall-clock-free?`, `exceptions-off-clean?`, and `deterministic(seeded)?` cells are argued
-rather than gated: those properties hold by construction — the adaptive-`rho` schedule triggers
-on an iteration interval rather than a measured duration, outcomes travel on `expected`/`optional`
-status returns, and the solvers carry no RNG — but the chrono-freedom, no-exceptions, and
-RNG-freedom probes do not yet drive these solvers, so the claims rest on reasoning with nothing
-standing behind them. On the sparse row the two argued rationales name the implementation
-properties they depend on — the iteration-interval `rho` trigger and the `expected`/`optional`
-error channel — so a change to either makes the published cell visibly wrong; and the
-exceptions cell records that Eigen's sparse containers can still throw on an allocation failure,
-which is part of why it is argued and host-tier rather than gated. `bounded-iterations?` is a
-reasoned exclusion for the same reason it is on `lm` and the drivers: the ADMM outer loop and the
-polish refinement are bounded only by a caller-set budget, not an intrinsic leaf cap. This table
-is rendered from
+The last two rows are the dense active-set solver. It maps each `l <= A x <= u` row to an
+equality row or to one or two inequality rows and delegates to the active-set method that
+`nw_sqp` and `filter_nw_sqp` run. Its partition storage is sized at construction, so a resolve
+whose partition changes allocates nothing. At a fixed `N` that is gated at 17 variables across
+partition changes. At `N = Dynamic` it is gated at 62 variables across partition changes and at
+32 with the partition held, and it holds only up to 128 variables: above that, the reduced-space
+matrix products exceed Eigen's 128 KiB stack limit and allocate. Its cell also names the one
+path outside the claim, a phase-1 equality projection over a changed number of equality rows.
+The fixed-`N` row claims nothing above 128 variables either.
+
+The `wall-clock-free?`, `exceptions-off-clean?`, and `deterministic(seeded)?` cells of every row
+are gated by one probe translation unit, `tests/compile/qp_rt_probe.cpp`. It calls `solve`,
+`resolve`, `solve_into`, `resolve_into`, `warm_start` and `reset` on each solver and
+instantiation in the table. It is built and linked under `-fno-exceptions -fno-rtti`
+(`qp_no_exceptions_probe`) and with the default flags (`qp_rt_probe_compiles`), and both builds
+exit nonzero unless every call succeeds. Its include graph is scanned for `<chrono>`
+(`qp_chrono_freedom_scan`) and for any RNG facility (`qp_rng_freedom_scan`) by the same scans the
+policy probes use. The chrono scan proves that no `<chrono>` reaches these solvers; the ADMM
+wall-clock claim also rests on the adaptive-`rho` schedule triggering on an iteration interval
+rather than a measured duration. On the sparse row, an allocation failure inside Eigen's sparse
+containers cannot throw in an exceptions-off build: it ends the program instead.
+`bounded-iterations?` is a reasoned exclusion for the same reason it is on `lm` and the drivers:
+the ADMM outer loop, the polish refinement, and the active-set working-set loop are bounded only
+by a caller-set budget, not an intrinsic leaf cap. This table is rendered from
 `scripts/rt_matrix_cells.json` by `scripts/rt_matrix.py`; a hand edit between the markers is
 overwritten by the next render.
 
 <!-- BEGIN GENERATED: qp-solvers -->
 | module | allocation-free? | bounded-iterations? | wall-clock-free? | exceptions-off-clean? | deterministic(seeded)? | evidence |
 |---|---|---|---|---|---|---|
-| `dense_admm_qp (fixed N)` | **yes** *(gated)* | not intrinsically bounded *(reasoned exclusion)* | yes *(argued)* | yes *(argued)* | yes *(argued)* | qp_alloc_gate_dense_admm (zero-allocation assertion over the warm-started resolve hot loop; every armed resolve runs the option-domain validation and consumes the retained seed through the length-checked seeding path, so both are covered without a separate gate); labeled instruments (alloc-gate, oracle-pin); the ADMM outer loop is bounded by the caller's max_iterations; the polish solves at most polish_max_corrections + 1 reduced-KKT systems, each refined at most max(polish_refine_iter, polish_refine_max) times, all caller options, and rejects a polish whose active-set correction does not settle within that cap; no intrinsic inner iterative leaf to gate; the solver reads no clock: the adaptive-rho schedule triggers on a fixed iteration interval, never a measured duration, and no <chrono> is reachable from the resolve path; not yet covered by the policy chrono-freedom probe, so argued rather than gated; outcomes travel on expected/optional status returns; no throw, dynamic_cast, or typeid on the solve/resolve path; not driven by the no-exceptions probe, so argued rather than gated; carries no RNG; the ADMM recursion, Ruiz equilibration, and reduced-KKT polish are deterministic functions of the inputs |
-| `dense_admm_qp (dynamic N)` | no (host-tier: the dynamic-N instantiation sizes its workspace at construction and the Eigen dynamic decompositions allocate; no zero-alloc gate, not RT-claimed) | not intrinsically bounded *(reasoned exclusion)* | yes *(argued)* | yes *(argued)* | yes *(argued)* | the ADMM outer loop is bounded by the caller's max_iterations; the polish solves at most polish_max_corrections + 1 reduced-KKT systems, each refined at most max(polish_refine_iter, polish_refine_max) times, all caller options, and rejects a polish whose active-set correction does not settle within that cap; no intrinsic inner iterative leaf to gate; the solver reads no clock: the adaptive-rho schedule triggers on a fixed iteration interval, never a measured duration, and no <chrono> is reachable from the resolve path; not yet covered by the policy chrono-freedom probe, so argued rather than gated; outcomes travel on expected/optional status returns; no throw, dynamic_cast, or typeid on the solve/resolve path; not driven by the no-exceptions probe, so argued rather than gated; carries no RNG; the ADMM recursion, Ruiz equilibration, and reduced-KKT polish are deterministic functions of the inputs |
-| `sparse_admm_qp` | **yes** *(gated)* (resolve hot loop only, given a warm pose and polish off: the KKT is factored once at pose and the vectors-only resolve iteration performs no factorization, no pattern work, and no heap allocation; pose allocates its storage one-time and polish re-analyzes a freshly shaped reduced KKT and allocates per call, so both are outside the claim; host-tier) | not intrinsically bounded *(reasoned exclusion)* | yes *(argued)* | yes *(argued)* | yes *(argued)* | qp_alloc_gate_sparse_admm_resolve (zero-allocation assertion over the warm-started resolve hot loop with polish and adaptive-rho off; every armed resolve runs the option-domain validation and consumes the retained seed through the length-checked seeding path, so both are covered without a separate gate); labeled instruments (alloc-gate, oracle-pin); the ADMM outer loop is bounded by the caller's max_iterations; the polish solves at most polish_max_corrections + 1 reduced-KKT systems, each refined at most max(polish_refine_iter, polish_refine_max) times, all caller options, and rejects a polish whose active-set correction does not settle within that cap; no intrinsic inner iterative leaf to gate; the solver reads no clock: the adaptive-rho schedule triggers on a fixed iteration interval, never a measured duration, and no <chrono> is reachable from the solve or resolve path -- the claim holds only while that trigger stays iteration-based; not covered by the policy chrono-freedom probe, so argued rather than gated; outcomes travel on expected/optional return channels; no throw, dynamic_cast, or typeid on the solve or resolve path -- the claim holds only while that error channel stays in place. Eigen's sparse containers can still throw on an allocation failure, which is why this is argued and host-tier rather than gated; carries no RNG; the Ruiz equilibration, the ADMM recursion, the AMD fill-reducing ordering of the simplicial LDL^T, and the polish are deterministic functions of the inputs |
+| `dense_admm_qp (fixed N)` | **yes** *(gated)* | not intrinsically bounded *(reasoned exclusion)* | **yes** *(gated)* | **yes** *(gated)* | **yes** *(gated)* | qp_alloc_gate_dense_admm (zero-allocation assertion over the warm-started resolve hot loop; every armed resolve runs the option-domain validation and consumes the retained seed through the length-checked seeding path, so both are covered without a separate gate); labeled instruments (alloc-gate, oracle-pin); the ADMM outer loop is bounded by the caller's max_iterations; the polish solves at most polish_max_corrections + 1 reduced-KKT systems, each refined at most max(polish_refine_iter, polish_refine_max) times, all caller options, and rejects a polish whose active-set correction does not settle within that cap; no intrinsic inner iterative leaf to gate; qp_chrono_freedom_scan (GCC/Clang only); qp_rt_probe_compiles (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation); c++20 (build + ctest); c++23 (build + ctest); qp_no_exceptions_probe (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation); qp_rng_freedom_scan (GCC/Clang only) |
+| `dense_admm_qp (dynamic N)` | no (host-tier: the dynamic-N instantiation sizes its workspace at construction and the Eigen dynamic decompositions allocate; no zero-alloc gate, not RT-claimed) | not intrinsically bounded *(reasoned exclusion)* | **yes** *(gated)* | **yes** *(gated)* | **yes** *(gated)* | the ADMM outer loop is bounded by the caller's max_iterations; the polish solves at most polish_max_corrections + 1 reduced-KKT systems, each refined at most max(polish_refine_iter, polish_refine_max) times, all caller options, and rejects a polish whose active-set correction does not settle within that cap; no intrinsic inner iterative leaf to gate; qp_chrono_freedom_scan (GCC/Clang only); qp_rt_probe_compiles (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation); c++20 (build + ctest); c++23 (build + ctest); qp_no_exceptions_probe (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation); qp_rng_freedom_scan (GCC/Clang only) |
+| `sparse_admm_qp` | **yes** *(gated)* (resolve hot loop only, given a warm pose and polish off: the KKT is factored once at pose and the vectors-only resolve iteration performs no factorization, no pattern work, and no heap allocation; pose allocates its storage one-time and polish re-analyzes a freshly shaped reduced KKT and allocates per call, so both are outside the claim; host-tier) | not intrinsically bounded *(reasoned exclusion)* | **yes** *(gated)* | **yes** *(gated)* | **yes** *(gated)* | qp_alloc_gate_sparse_admm_resolve (zero-allocation assertion over the warm-started resolve hot loop with polish and adaptive-rho off; every armed resolve runs the option-domain validation and consumes the retained seed through the length-checked seeding path, so both are covered without a separate gate); labeled instruments (alloc-gate, oracle-pin); the ADMM outer loop is bounded by the caller's max_iterations; the polish solves at most polish_max_corrections + 1 reduced-KKT systems, each refined at most max(polish_refine_iter, polish_refine_max) times, all caller options, and rejects a polish whose active-set correction does not settle within that cap; no intrinsic inner iterative leaf to gate; qp_chrono_freedom_scan (GCC/Clang only); qp_rt_probe_compiles (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation); c++20 (build + ctest); c++23 (build + ctest); qp_no_exceptions_probe (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation; built with -fno-exceptions, an allocation failure in Eigen's sparse containers ends the program instead of throwing, so no exception reaches the caller); qp_rng_freedom_scan (GCC/Clang only) |
+| `dense_active_set_qp (fixed N)` | **yes** *(gated)* (fixed N, gated at 17 variables across partition changes; no claim above 128 variables, the active-set bound of the dynamic row) | not intrinsically bounded *(reasoned exclusion)* | **yes** *(gated)* | **yes** *(gated)* | **yes** *(gated)* | the dense active-set QP resolves across partition changes without heap allocation (ctrlpp's 2/1 NMPC layout at horizon 5; every armed resolve is seeded through warm_start, iterates, and changes the equality-row count across the window); qp_alloc_gate_active_set_phase1_first_solve (the delegated fixed-N active-set solver's first solve after construction through the equality phase-1 projection); qp_alloc_gate_active_set_inequality_phase1_first_solve (the same through the inequality phase-1 projection); labeled instruments (alloc-gate, oracle-pin); the working-set loop is bounded by the caller's max_iterations; Bland's rule after 2(n + m) iterations prevents cycling but is no cap; the phase-1 inequality projection's Lawson-Hanson NNLS caps itself at 3 times its column count and the equality projection is a direct factorization; no intrinsic outer cap to gate; qp_chrono_freedom_scan (GCC/Clang only); qp_rt_probe_compiles (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation); c++20 (build + ctest); c++23 (build + ctest); qp_no_exceptions_probe (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation); qp_rng_freedom_scan (GCC/Clang only) |
+| `dense_active_set_qp (dynamic N)` | **yes** *(gated)* (per resolve, up to 128 variables: from 129 (131 on the NMPC layout n = 3h + 2) the reduced-space matrix products exceed Eigen's 128 KiB stack limit and allocate; gated at 62 variables across partition changes and at 32 with the partition held; the phase-1 equality projection, which runs only when the start misses an equality row, reallocates its factor when the number of equality rows changes) | not intrinsically bounded *(reasoned exclusion)* | **yes** *(gated)* | **yes** *(gated)* | **yes** *(gated)* | the dense active-set QP resolves at 62 variables without heap allocation (ctrlpp's 2/1 NMPC layout at horizon 20; every armed resolve iterates and the equality-row count changes across the window); the dense active-set QP resolves with the partition held at 32 variables without heap allocation (resolves from the last solution with no reseed while only q moves); the active-set QP solves its equality subproblem at 62 variables without heap allocation (the delegated solver's null-space and equality factorizations above Eigen's 48-column block size); labeled instruments (alloc-gate, oracle-pin); the working-set loop is bounded by the caller's max_iterations; Bland's rule after 2(n + m) iterations prevents cycling but is no cap; the phase-1 inequality projection's Lawson-Hanson NNLS caps itself at 3 times its column count and the equality projection is a direct factorization; no intrinsic outer cap to gate; qp_chrono_freedom_scan (GCC/Clang only); qp_rt_probe_compiles (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation); c++20 (build + ctest); c++23 (build + ctest); qp_no_exceptions_probe (the probe calls solve, resolve, solve_into, resolve_into, warm_start and reset on this instantiation); qp_rng_freedom_scan (GCC/Clang only) |
 <!-- END GENERATED: qp-solvers -->
 
 ## Scope of the allocation-free claim
