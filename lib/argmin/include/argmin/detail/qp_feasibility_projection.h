@@ -4,6 +4,7 @@
 #include "argmin/detail/ldp.h"
 #include "argmin/detail/nnls.h"
 #include "argmin/detail/householder_apply.h"
+#include "argmin/detail/qp_terminal_verification.h"
 #include "argmin/detail/qp_infeasibility_certificate.h"
 
 #include <Eigen/QR>
@@ -64,6 +65,15 @@ public:
             outcome = attempt(A, b, x, m_eq, m_total, rank, verify_tol, std::numeric_limits<Scalar>::infinity());
         if(outcome == projection_outcome::moved)
             x += move_;
+        // The NNLS move is accurate only relative to its own length, so a landing far from the start can still violate
+        // a row; iterative refinement re-projects from the landing, shrinking that violation by the same factor.
+        for(std::int32_t pass = 0; outcome == projection_outcome::moved && pass < refinement_passes
+                                   && violates_inequality_rows(A, b, x, m_eq, m_total, tol); ++pass)
+        {
+            if(attempt(A, b, x, m_eq, m_total, rank, verify_tol, far_slack) != projection_outcome::moved)
+                break;
+            x += move_;
+        }
         return outcome;
     }
 
@@ -91,6 +101,7 @@ private:
     nnls_workspace<Scalar> nnls_ws_;
     static constexpr Scalar far_slack{100};
     Eigen::ColPivHouseholderQR<matrix> qr_;
+    static constexpr std::int32_t refinement_passes{2};
 
     // The factor of A_eq^T is padded to n x n with zero columns, which add no rank, so its storage keeps one shape;
     // the prescribed threshold is the epsilon * m_eq the unpadded factor would use.
@@ -172,7 +183,6 @@ private:
         G_.array() = cut_.replicate(1, G_.cols()).select(Scalar(0), G_.array());
         h_.array() = cut_.select(Scalar(0), h_.array());
     }
-
 
     template <typename DerivedA, typename DerivedB, typename DerivedX>
     bool cut_row_violated(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b, const Eigen::MatrixBase<DerivedX>& x,
