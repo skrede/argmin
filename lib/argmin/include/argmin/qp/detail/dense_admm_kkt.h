@@ -9,6 +9,8 @@
 
 #include "argmin/qp/dense_admm_qp.h"
 
+#include "argmin/detail/caller_blocking.h"
+
 #include <Eigen/Core>
 #include <Eigen/Cholesky>
 
@@ -44,7 +46,8 @@ inline bool dense_admm_qp_solver<Scalar, N>::build_and_factor_K()
     {
         scratch_mn_.topRows(m_).noalias() =
             rho_vec_.head(m_).asDiagonal() * A_scaled_.topRows(m_);
-        K_.noalias() += A_scaled_.topRows(m_).transpose() * scratch_mn_.topRows(m_);
+        // K_red_reg_ is live only inside the polish assembly, so its storage takes the product's packing buffers.
+        detail::accumulate_product<false>(K_, A_scaled_.topRows(m_).transpose(), scratch_mn_.topRows(m_), K_red_reg_);
     }
     llt_.compute(K_);
     return llt_.info() == Eigen::Success;

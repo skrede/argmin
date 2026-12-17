@@ -85,7 +85,8 @@ inline void dense_admm_qp_solver<Scalar, N>::assemble_polish_kkt(Scalar delta)
         K_red_reg_(j, j) += delta;
     for(std::int32_t j = n_; j < dim; ++j)
         K_red_reg_(j, j) -= delta;
-    lu_.compute(K_red_reg_.topLeftCorner(pad, pad));
+    // K_red_reg_ is dead once the factor has copied it, so its storage takes the factorization's packing buffers.
+    lu_.compute(K_red_reg_.topLeftCorner(pad, pad), K_red_reg_);
 }
 
 template <scalar Scalar, int N>

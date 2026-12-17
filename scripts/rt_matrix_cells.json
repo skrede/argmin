@@ -1139,8 +1139,13 @@
           "module": "dense_admm_qp (dynamic N)",
           "cells": {
             "allocation-free?": {
-              "verdict": "no",
-              "qualifier": "host-tier: the dynamic-N instantiation sizes its workspace at construction and the Eigen dynamic decompositions allocate; no zero-alloc gate, not RT-claimed"
+              "verdict": "yes",
+              "class": "gated",
+              "qualifier": "resolve, polish and adaptive rho on: allocation-free up to n = 387, m = 774 on ctrlpp's condensed tracking layout (m = 2n); this covers ctrlpp's largest benchmark size, n = 300, m = 600; from n = 390 a refactorization for a changed rho allocates in the blocked Cholesky's rank update, which exceeds Eigen's 128 KiB stack limit, while a resolve without a rho change measured allocation-free through n = 600, m = 1200; pose allocates",
+              "evidence": [
+                {"kind": "ctest_test", "name": "the dense ADMM QP resolves at dynamic size without heap allocation", "note": "ctrlpp's condensed tracking cell at horizon 100 (300 inputs, 600 rows) at the defaults; six armed resolves, each polished, with an adaptive-rho refactorization inside the window and the KKT conditions checked unarmed"},
+                {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
+              ]
             },
             "bounded-iterations?": {
               "verdict": "excluded",

@@ -7,10 +7,8 @@
 // K = P + sigma I + A^T diag(rho) A. The data is Ruiz-equilibrated at pose time and the factors are frozen for
 // resolve(), the vectors-only (q, l, u) control-step hot path. A delta-regularized reduced-KKT polish lifts the
 // accepted iterate toward ~1e-10.
-// Allocation contract: every buffer and decomposition object is a member sized at construction, so resolve_into()
-// allocates nothing after construction at fixed N (the value-returning solve()/resolve() allocate the result vectors).
-// The condensed K is a fixed n x n member, so a fixed-N instantiation is bounded by Eigen's
-// EIGEN_STACK_ALLOCATION_LIMIT (default 131072 bytes): N <= 128 for double.
+// Allocation contract: buffers are members sized at construction and the polish LU and K's rebuild pack into the
+// reduced-KKT storage, so resolve_into() allocates nothing; K's blocked Cholesky keeps a fixed N <= 128 for double.
 // Reference: Stellato, Banjac, Goulart, Bemporad, Boyd (2020), "OSQP: An operator splitting solver for quadratic
 //            programs," Math. Prog. Comp. 12:637-672; osqp.org/docs/solver (KKT systems, termination, infeasibility
 //            certificates). The equality-row rho boost 1e3 and the clamp range [1e-6, 1e6] follow Section 5.2 and the
@@ -22,13 +20,14 @@
 
 #include "argmin/qp/qp_types.h"
 
+#include "argmin/detail/blocked_partial_lu.h"
+
 #include "argmin/options/admm_defaults.h"
 #include "argmin/options/dense_qp_options.h"
 
 #include "argmin/types.h"
 #include "argmin/expected.h"
 
-#include <Eigen/LU>
 #include <Eigen/Core>
 #include <Eigen/Cholesky>
 
@@ -69,6 +68,8 @@ public:
     std::optional<qp_error> warm_start(const vector<Scalar, N>& x, const vector<Scalar>& y);
 
     void reset();
+
+    Scalar rho() const { return current_rho_; }
 
     // The Ruiz factors frozen at pose time; a vectors-only resolve() reuses them verbatim, so a caller can assert they
     // are unchanged across a resolve.
@@ -141,7 +142,7 @@ private:
     std::int32_t iters_{0};
     matrix<Scalar> K_red_;
     matrix<Scalar> K_red_reg_;
-    Eigen::PartialPivLU<matrix<Scalar>> lu_;
+    detail::blocked_partial_lu<matrix<Scalar>> lu_;
     vector<Scalar> rhs_red_;
     vector<Scalar> sol_red_;
     vector<Scalar> refine_res_;
