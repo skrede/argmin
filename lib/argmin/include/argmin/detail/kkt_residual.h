@@ -2,7 +2,6 @@
 #define HPP_GUARD_ARGMIN_DETAIL_KKT_RESIDUAL_H
 
 // L-infinity first-order optimality error, zero iff the KKT conditions hold.
-//
 // Reference: Nocedal and Wright, "Numerical Optimization" 2e, Definition 12.1 (KKT conditions); eq. 12.34 (Lagrangian
 //            stationarity); Section 16.7 (projected gradient optimality for bound-constrained problems).
 
@@ -85,7 +84,6 @@ kkt_parts<Scalar> kkt_feasibility_legs(
 
 // Composite first-order optimality error for min f(x) s.t. c_eq(x) = 0, c_ineq(x) >= 0: the maximum of the stationarity,
 // primal feasibility, dual feasibility (mu_ineq >= 0) and complementarity legs, unscaled.
-//
 // Reference: N&W 2e Definition 12.1; eq. 12.34.
 template <typename Scalar, int N, int Meq, int Mineq, typename Storage>
 kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad_f,
@@ -120,7 +118,6 @@ kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&
 
 // The composite above with the projected gradient as the stationarity leg and the box's multipliers held to the
 // product complementarity; where the box clips nothing it equals the raw composite.
-//
 // Reference: N&W 2e Definition 12.1; Section 16.7.
 template <typename Scalar, int N, int Meq, int Mineq, typename Storage>
 kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&       grad_f,
@@ -161,24 +158,27 @@ kkt_parts<Scalar> kkt_residual(const Eigen::Ref<const Eigen::Vector<Scalar, N>>&
 // KKT residual for bound-constrained problems: the projected step ||P(x - grad_f, lower, upper) - x||_inf, P the
 // component-wise box projection (||grad_f||_inf at an interior point), with the box multipliers held to the product
 // complementarity as in the composite above.
-//
 // Reference: N&W 2e Section 16.7 (projected gradient optimality); Definition 12.1.
-template <typename Scalar, int N>
-Scalar kkt_residual_bound(const Eigen::Vector<Scalar, N>& x,
-                          const Eigen::Vector<Scalar, N>& grad_f,
-                          const Eigen::Vector<Scalar, N>& lower,
-                          const Eigen::Vector<Scalar, N>& upper)
+template <typename Scalar, int N, typename Storage>
+Scalar kkt_residual_bound(const Eigen::Vector<Scalar, N>& x, const Eigen::Vector<Scalar, N>& grad_f, const Eigen::Vector<Scalar, N>& lower,
+                          const Eigen::Vector<Scalar, N>& upper, Eigen::MatrixBase<Storage>& projected_step)
 {
-    Eigen::Vector<Scalar, N> projected_step =
-        (x - grad_f).cwiseMax(lower).cwiseMin(upper) - x;
+    projected_step = (x - grad_f).cwiseMax(lower).cwiseMin(upper) - x;
     const Scalar stationarity = projected_step.size() > 0 ? projected_step.template lpNorm<Eigen::Infinity>() : Scalar(0);
     return std::max(stationarity, bound_complementarity_leg<Scalar, N>(grad_f, x, lower, upper));
+}
+
+template <typename Scalar, int N>
+Scalar kkt_residual_bound(const Eigen::Vector<Scalar, N>& x, const Eigen::Vector<Scalar, N>& grad_f, const Eigen::Vector<Scalar, N>& lower,
+                          const Eigen::Vector<Scalar, N>& upper)
+{
+    Eigen::Vector<Scalar, N> projected_step(x.size());
+    return kkt_residual_bound<Scalar, N>(x, grad_f, lower, upper, projected_step);
 }
 
 // kkt_residual_bound(z, grad_L, lower, upper) with the caller supplying the displaced box (lower - z, upper - z), so the
 // projected step is clamp(-grad_L, lower - z, upper - z); the trust-region SQP policies already hold that box for
 // Steihaug-CG.
-//
 // Reference: N&W 2e Section 16.7 (projected gradient optimality).
 template <typename Scalar>
 Scalar projected_stationarity_displaced(

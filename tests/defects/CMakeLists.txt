@@ -65,7 +65,6 @@ catch_discover_tests(argmin_defect_tests
 add_executable(argmin_defect_alloc_tests
     admm_alloc_test.cpp
     embedded_alloc_test.cpp
-    nmpc_alloc_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/alloc_sensor_counters.cpp
 )
 target_link_libraries(argmin_defect_alloc_tests

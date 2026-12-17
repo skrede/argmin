@@ -486,9 +486,11 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
+              "qualifier": "fixed N; dynamic n per step measured allocation-free through 368 variables, the largest size measured (no allocating size found); gated at 62 variables before the solution, across a change of the free-variable count, and at the solution",
               "evidence": [
                 {"kind": "ctest_test", "name": "alloc_gate_lbfgsb", "note": "zero-allocation assertion including the bound-active generalized-Cauchy-point/subspace branch"},
                 {"kind": "ctest_test", "name": "alloc_gate_lbfgsb_line_search_failure", "note": "zero-allocation assertion across the reset-and-retry and terminal line-search-failure branches"},
+                {"kind": "ctest_test", "name": "lbfgsb steps on a 62-variable box-constrained quadratic without heap allocation", "note": "six armed steps after a warm-up from the start, the fourth from a reset to the start, so the bound-active Cauchy and subspace branch runs and the free-variable count changes inside the window; then five ticks, each resetting to the solution unarmed and taking one armed step"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ]
             },
@@ -737,8 +739,10 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
+              "qualifier": "fixed N; dynamic n over the lbfgsb inner solver per step measured allocation-free through 368 variables (the pendulum NMPC layout n = 3h + 2 at horizon 122), the largest size measured (no allocating size found); gated at 62 variables over a window that completes an inner solve, and at the solution",
               "evidence": [
                 {"kind": "ctest_test", "name": "alloc_gate_augmented_lagrangian", "note": "zero-allocation assertion; bounded resumable inner solve, mu-change and warm-reset armed"},
+                {"kind": "ctest_test", "name": "the augmented Lagrangian over lbfgsb steps on a 62-variable pendulum without heap allocation", "note": "ctrlpp's 2/1 NMPC pendulum at horizon 20 at dynamic n; twelve armed steps after a warm-up from the start, completing the first inner solve; then five ticks, each resetting to the solution unarmed and taking one armed step"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ]
             },

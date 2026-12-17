@@ -61,9 +61,6 @@ enum class lbfgs_middle_solve { partial_piv_lu, bns };
 // the 2m x 2m middle matrix. Also provides two_loop_recursion(g) computing
 // H_k*g (N&W Algorithm 9.1) using the same (s,y) storage.
 //
-// Provides both H*g (two-loop recursion) and B*v products plus reduced
-// Hessians needed by L-BFGS-B subspace minimization.
-//
 // MaxHistory is the compile-time history buffer capacity (number of (s,y)
 // pairs). All history-dimension storage is fixed-size when MaxHistory is
 // known at compile time, eliminating per-iteration heap allocation.
@@ -93,9 +90,7 @@ class compact_lbfgs
 
     using dyn_matrix = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic>;
 
-    // Max-bounded workspace types. The 2k middle system is bounded by
-    // 2 * MaxHistory regardless of N; the nf/n axes are bounded by N (dynamic
-    // when N is dynamic, exactly the subspace_minimization.h precedent).
+    // Max-bounded workspace: the 2k middle system is bounded by 2 MaxHistory, the nf and n axes by N.
     using middle_matrix = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic, 0, 2 * MaxHistory, 2 * MaxHistory>;
     using middle_vector = Eigen::Matrix<Scalar, Eigen::Dynamic, 1, 0, 2 * MaxHistory, 1>;
     using middle_panel = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic, 0, 2 * MaxHistory, N>;
@@ -126,7 +121,6 @@ public:
         constexpr Scalar eps = std::numeric_limits<Scalar>::epsilon();
         Scalar sTs = s.squaredNorm();
 
-        // Reject truly degenerate pairs (zero step)
         if(sTs < eps * eps) return;
 
         // Reject negative curvature (sTy <= 0). Negative curvature from
@@ -141,7 +135,6 @@ public:
 
         const Eigen::Index n = s.size();
 
-        // Lazy row-dimension initialization on first push (when N is dynamic)
         if(count_ == 0 && S_.rows() == 0)
         {
             S_.setZero(n, MaxHistory);
@@ -155,8 +148,6 @@ public:
             rho_[count_] = Scalar(1) / sTy_effective;
             ++count_;
 
-            // Incremental STS_, L_, D_ for the new column.
-            // Cost: O(n*k) dot products for the new column.
             update_new_column();
         }
         else
@@ -173,8 +164,6 @@ public:
 
             // Shift STS_, L_, D_ to match column eviction, then compute new
             // column entries. Cost: O(k^2) element shifts + O(n*k) dots.
-            // The .eval() calls are mandatory: without them Eigen lazy
-            // evaluation corrupts overlapping source/destination regions.
             shift_evict_and_update();
         }
 
@@ -199,81 +188,79 @@ public:
     // Compute B*v = theta*v - W * M^{-1} * W^T * v.
     // W = [theta*S, Y], M = [[theta*S^T*S, L], [L^T, -D]].
     // Reference: N&W Section 9.2, eq. 9.15.
-    Eigen::Vector<Scalar, N> multiply(const Eigen::Vector<Scalar, N>& v) const
+    template <typename Out>
+    void multiply_into(const Eigen::Vector<Scalar, N>& v, Out& out) const
     {
-        if(count_ == 0) return (theta_ * v).eval();
+        if(count_ == 0)
+        {
+            out = theta_ * v;
+            return;
+        }
 
         const int k = count_;
         auto S = S_.leftCols(k);
         auto Y = Y_.leftCols(k);
 
-        // W^T * v assembled directly into the hoisted 2k stacked rhs buffer
-        // [theta S^T v; Y^T v]. mrhs_ is middle-dimension max-bounded
-        // (2*MaxHistory), so the resize never touches the heap. noalias() safe:
-        // the head/tail segments are distinct from all source operands.
         mrhs_.resize(2 * k);
         mrhs_.head(k).noalias() = theta_ * (S.transpose() * v);
         mrhs_.tail(k).noalias() = Y.transpose() * v;
 
-        // Solve M * z = W^T * v with the hoisted middle-matrix factorization.
         mz_.resize(2 * k);
         solve_middle_into(mrhs_, mz_);
 
-        // B*v = theta*v - W*z accumulated in the hoisted N-dimension buffer.
-        // noalias() safe: Wz_ is distinct from S, Y, mz_.
         Wz_.resize(v.size());
         Wz_.noalias() = theta_ * (S * mz_.head(k));
         Wz_.noalias() += Y * mz_.tail(k);
-        return (theta_ * v - Wz_).eval();
+        out = theta_ * v - Wz_;
     }
 
-    // Build reduced Hessian Z^T * B * Z for free variable subspace.
-    // Z selects rows in free_indices from the identity matrix.
-    // B_FF = theta * I_F - W_F * M^{-1} * W_F^T.
-    //
-    // The free-variable count nf varies per call but is bounded by N, and the
-    // 2k middle system is bounded by 2*MaxHistory, so every buffer here is a
-    // max-bounded type (the subspace_minimization free-Hessian precedent): at a
-    // compile-time N the reduced Hessian, the WF panel, and the middle solve
-    // are all stack-resident and the bound-active path allocates nothing.
+    Eigen::Vector<Scalar, N> multiply(const Eigen::Vector<Scalar, N>& v) const
+    {
+        Eigen::Vector<Scalar, N> out(v.size());
+        multiply_into(v, out);
+        return out;
+    }
+
+    // Reduced Hessian Z^T B Z = theta I_F - W_F M^{-1} W_F^T over the free variables, written into BFF already sized
+    // nf x nf. At a dynamic N the W_F panels are leading blocks of storage held at 2 MaxHistory x n, so a change of the
+    // free count does not reallocate them.
     // Reference: N&W Section 16.6 (subspace minimization).
+    template <typename Out>
+    void reduced_hessian_into(const std::vector<int>& free_indices, Out& BFF) const
+    {
+        const int nf = static_cast<int>(free_indices.size());
+        BFF.setIdentity();
+        BFF *= theta_;
+        if(nf == 0 || count_ == 0) return;
+        if constexpr(N == Eigen::Dynamic)
+        {
+            const Eigen::Index capacity = 2 * MaxHistory * S_.rows();
+            if(WFt_.size() < capacity) WFt_.resize(2 * MaxHistory, S_.rows());
+            if(MiWt_.size() < capacity) MiWt_.resize(2 * MaxHistory, S_.rows());
+            Eigen::Map<dyn_matrix, Eigen::AlignedMax> WFt(WFt_.data(), 2 * count_, nf);
+            Eigen::Map<dyn_matrix, Eigen::AlignedMax> MiWt(MiWt_.data(), 2 * count_, nf);
+            reduce_free_panel(free_indices, WFt, MiWt, BFF);
+        }
+        else
+        {
+            WFt_.resize(2 * count_, nf);
+            MiWt_.resize(2 * count_, nf);
+            reduce_free_panel(free_indices, WFt_, MiWt_, BFF);
+        }
+    }
+
     reduced_matrix reduced_hessian(const std::vector<int>& free_indices) const
     {
         const int nf = static_cast<int>(free_indices.size());
         reduced_matrix BFF;
         if(nf == 0) return BFF;
-
         BFF.resize(nf, nf);
-        BFF.setIdentity();
-        BFF *= theta_;
-        if(count_ == 0) return BFF;
-
-        const int k = count_;
-
-        // Build W_F^T (2k x nf) directly in the middle-panel buffer (rows
-        // bounded by 2*MaxHistory, cols by N). Storing the transpose keeps the
-        // bounded row axis on the 2*MaxHistory side, which stays a valid
-        // column-major max-bounded shape even when N == 1.
-        WFt_.resize(2 * k, nf);
-        for(int j = 0; j < nf; ++j)
-        {
-            int idx = free_indices[static_cast<std::size_t>(j)];
-            WFt_.col(j).head(k) = theta_ * S_.row(idx).head(k).transpose();
-            WFt_.col(j).tail(k) = Y_.row(idx).head(k).transpose();
-        }
-
-        MiWt_.resize(2 * k, nf);
-        solve_middle_into(WFt_, MiWt_);
-
-        // B_FF = theta*I_F - W_F * M^{-1} * W_F^T = theta*I_F - (W_F^T)^T * MiWt.
-        BFF.noalias() -= WFt_.transpose() * MiWt_;
+        reduced_hessian_into(free_indices, BFF);
         return BFF;
     }
 
     // Build full dense Hessian B = theta*I - W * M^{-1} * W^T.
-    // Single LDLT factorization of 2k x 2k active submatrix instead of n
-    // separate factorizations from n multiply() calls. Returns by value
-    // (NRVO eliminates copy).
+    // A single factorization of the 2k x 2k active submatrix instead of n separate ones from n multiply() calls.
     // Reference: N&W Section 9.2, eq. 9.15 (compact representation).
     Eigen::Matrix<Scalar, N, N> dense_hessian(int n) const
     {
@@ -290,7 +277,6 @@ public:
         auto S = S_.leftCols(k);
         auto Y = Y_.leftCols(k);
 
-        // W = [theta*S, Y], size n x 2k
         Eigen::Matrix<Scalar, N, Eigen::Dynamic, 0, N, 2 * MaxHistory> W;
         if constexpr(N != Eigen::Dynamic)
             W.resize(N, 2 * k);
@@ -299,41 +285,43 @@ public:
         W.leftCols(k).noalias() = theta_ * S;
         W.rightCols(k) = Y;
 
-        // Solve M * Z = W^T => Z = M^{-1} * W^T, size 2k x n, into the hoisted
-        // middle-panel buffer (rows bounded by 2*MaxHistory, cols by N).
         MiWt_.resize(2 * k, n);
         solve_middle_into(W.transpose(), MiWt_);
 
-        // B = theta*I - W * Z
         B.noalias() -= W * MiWt_;
 
         return B;
     }
 
-    // Two-loop recursion computing H_k * g (N&W Algorithm 9.1).
-    // Returns H*g without negation; caller negates for search direction.
-    Eigen::Vector<Scalar, N> two_loop_recursion(const Eigen::Vector<Scalar, N>& g) const
+    // Two-loop recursion computing H_k * g into r, without negation (N&W Algorithm 9.1).
+    void two_loop_recursion_into(const Eigen::Vector<Scalar, N>& g, Eigen::Vector<Scalar, N>& q, Eigen::Vector<Scalar, N>& r) const
     {
-        if(count_ == 0) return g;
-
+        if(count_ == 0)
+        {
+            r = g;
+            return;
+        }
         const int k = count_;
-        Eigen::Vector<Scalar, N> q = g;
-
+        q = g;
         for(int j = k - 1; j >= 0; --j)
         {
             alpha_[j] = rho_[j] * S_.col(j).dot(q);
             q -= alpha_[j] * Y_.col(j);
         }
-
         Scalar gamma = Scalar(1) / theta_;
-        Eigen::Vector<Scalar, N> r = (gamma * q).eval();
-
+        r = gamma * q;
         for(int j = 0; j < k; ++j)
         {
             Scalar beta = rho_[j] * Y_.col(j).dot(r);
             r += S_.col(j) * (alpha_[j] - beta);
         }
+    }
 
+    Eigen::Vector<Scalar, N> two_loop_recursion(const Eigen::Vector<Scalar, N>& g) const
+    {
+        Eigen::Vector<Scalar, N> q(g.size());
+        Eigen::Vector<Scalar, N> r(g.size());
+        two_loop_recursion_into(g, q, r);
         return r;
     }
 
@@ -364,6 +352,20 @@ public:
     static constexpr int capacity() { return MaxHistory; }
 
 private:
+    template <typename Panel, typename Out>
+    void reduce_free_panel(const std::vector<int>& free_indices, Panel& WFt, Panel& MiWt, Out& BFF) const
+    {
+        const int k = count_;
+        for(int j = 0; j < static_cast<int>(free_indices.size()); ++j)
+        {
+            int idx = free_indices[static_cast<std::size_t>(j)];
+            WFt.col(j).head(k) = theta_ * S_.row(idx).head(k).transpose();
+            WFt.col(j).tail(k) = Y_.row(idx).head(k).transpose();
+        }
+        solve_middle_into(WFt, MiWt);
+        BFF.noalias() -= WFt.transpose() * MiWt;
+    }
+
     // Solve M * Z = rhs for the 2k x 2k active middle matrix
     //   M = [[theta S^T S, L], [L^T, -D]],
     // writing the solution into the caller-provided max-bounded destination.
@@ -464,7 +466,6 @@ private:
             L_.template bottomRightCorner<MaxHistory - 1, MaxHistory - 1>().eval();
         D_.template head<MaxHistory - 1>() = D_.template tail<MaxHistory - 1>().eval();
 
-        // Compute new column/row entries for position k-1
         for(int j = 0; j < k; ++j)
         {
             Scalar dot = S_.col(j).dot(S_.col(k - 1));
@@ -484,8 +485,6 @@ private:
     //   [0..MaxHistory-1, MaxHistory..2*MaxHistory] = L
     //   [MaxHistory.., 0..MaxHistory-1]            = L^T
     //   [MaxHistory.., MaxHistory..]               = -D
-    // Assemble middle matrix M from incrementally maintained STS_, L_, D_.
-    // Cost: O(k^2) block copies instead of O(n*k^2) S^T*S recomputation.
     // Assemble middle matrix M from incrementally maintained STS_, L_, D_.
     // Cost: O(k^2) block copies instead of O(n*k^2) S^T*S recomputation.
     void recompute_middle()

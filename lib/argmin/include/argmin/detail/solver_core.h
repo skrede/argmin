@@ -123,10 +123,8 @@ public:
     using vector_type = vector<scalar_type, N>;
     using solve_result_type = solve_result<scalar_type, N>;
 
-    // Enforce the policy contract at the one scope where state_type resolves
-    // (resolve_state_t depends on Problem). A policy missing step/reset/
-    // reset_clear or a state without an x member fails here with a one-line
-    // diagnostic at the construction site instead of a deep template error.
+    // The one scope where state_type resolves (it depends on Problem), so a policy breaking the contract fails at the
+    // construction site with a one-line diagnostic instead of a deep template error.
     static_assert(solver_policy<Policy, state_type, scalar_type>,
                   "Policy does not satisfy the solver_policy contract: it must "
                   "expose scalar_type, step(state), and reset(state, x0) / "
@@ -135,10 +133,8 @@ public:
     static_assert(std::same_as<typename Convergence::scalar_type, scalar_type>,
                   "Convergence criteria must use the same scalar type as the policy.");
 
-    // Rebinds the incoming problem reference onto the class-template Problem slot so the loop can call value()/constraints()
-    // directly instead of probing policy state for a cached (f, cv) pair. Returns nullptr when Problem==void (the legacy
-    // non-template state_type policies, e.g. projected_gn, where no class-level Problem type exists); returns &problem
-    // otherwise. Lifetime follows the caller-owned problem object, as for every policy state that caches &problem.
+    // The loop calls value()/constraints() through this rather than probing the policy state for a cached (f, cv).
+    // Null when Problem is void (the non-template state_type policies); otherwise it lives as long as the caller's problem.
     template <typename P>
     static constexpr const Problem* bind_problem(const P& problem) noexcept
     {
@@ -154,10 +150,7 @@ public:
         }
     }
 
-    // Build the rebound policy for the converting CTAD constructors,
-    // preserving the caller's configured options instead of silently
-    // default-constructing them away. Accepts both lvalue and rvalue source
-    // policies.
+    // The rebound policy for the converting CTAD constructors keeps the caller's configured options.
     template <typename OrigPolicy>
     static Policy rebind_policy(OrigPolicy&& orig)
     {
@@ -213,8 +206,7 @@ public:
         : solver_core{build_tag{}, Policy{}, problem, x0, opts, policy_opts}
     {}
 
-    // Overload for policies without options_type: the fourth argument is
-    // the policy_options_t fallback solver_options and is ignored.
+    // For a policy without options_type the fourth argument is the policy_options_t fallback and is ignored.
     template <typename P, typename Derived>
         requires (!has_options_type<Policy>)
     solver_core(const P& problem, const Eigen::MatrixBase<Derived>& x0, const solver_options<Convergence>& opts, const solver_options<default_convergence<scalar_type>>&)
@@ -239,6 +231,7 @@ public:
         , scale_{other.scale_}
         , last_result_{std::move(other.last_result_)}
         , abort_flag_{other.abort_flag_.load(std::memory_order_relaxed)}
+        , last_result_held_{other.last_result_held_}
     {}
 
     solver_core& operator=(solver_core&& other) noexcept
@@ -260,6 +253,7 @@ public:
             last_result_ = std::move(other.last_result_);
             abort_flag_.store(other.abort_flag_.load(std::memory_order_relaxed),
                               std::memory_order_relaxed);
+            last_result_held_ = other.last_result_held_;
         }
         return *this;
     }
@@ -330,10 +324,15 @@ public:
     std::uint32_t evaluation_count() const { return function_evaluations_; }
     void set_status(solver_status s) { last_status_ = s; }
 
-    // What the last solve loop returned, until a reset; a call that cannot resume returns it again without evaluating.
-    const std::optional<solve_result_type>& last_result() const { return last_result_; }
+    // What the last solve loop returned, null after a reset; a call that cannot resume returns it again without
+    // evaluating. A reset keeps the recorded storage, so the next record copies into it.
+    const solve_result_type* last_result() const { return last_result_held_ ? &*last_result_ : nullptr; }
 
-    void record_result(const solve_result_type& result) { last_result_ = result; }
+    void record_result(const solve_result_type& result)
+    {
+        last_result_ = result;
+        last_result_held_ = true;
+    }
 
     // Only a matching convergence type is copied back; a caller passing another type reads its own instance's results.
     template <typename OptsConvergence>
@@ -415,6 +414,7 @@ private:
     detail::stationarity_scale<scalar_type> scale_;
     std::optional<solve_result_type> last_result_;
     std::atomic<bool> abort_flag_{false};
+    bool last_result_held_{false};
 
     template <typename P, typename Derived>
     solver_core(build_tag, Policy policy, const P& problem, const Eigen::MatrixBase<Derived>& x0, const solver_options<Convergence>& opts, std::optional<policy_options_t<Policy, scalar_type>> policy_opts)
@@ -497,7 +497,7 @@ private:
         iterations_ = 0;
         function_evaluations_ = detail::evaluations_of(state_) - evaluations_before;
         last_gradient_norm_ = std::numeric_limits<scalar_type>::quiet_NaN();
-        last_result_.reset();
+        last_result_held_ = false;
         options_.convergence.reset();
         abort_flag_.store(false, std::memory_order_relaxed);
         return detail::within_capacity(options_.convergence) ? status : solver_status::invalid_problem;

@@ -31,6 +31,14 @@ constexpr bool resumable(solver_status status) noexcept
     return status == solver_status::running || status == solver_status::budget_exhausted || status == solver_status::time_limit_reached;
 }
 
+template <typename Core, typename OptsConvergence>
+solver_status finish_solve_loop(Core& core, const solver_options<OptsConvergence>& opts, solver_status status)
+{
+    core.set_status(status);
+    core.back_copy_convergence(opts.convergence);
+    return status;
+}
+
 // A rejected problem is never evaluated, not even at x_0, so its solve takes no step and its result agrees with the
 // solver's accessors.
 template <typename Core>
@@ -48,86 +56,86 @@ typename Core::solve_result_type rejected_solve(const Core& core)
     };
 }
 
-// The single solve loop body shared by every driver facade.
-//
-// A surface type (the step-budget driver, the time-budget drivers, the
-// passive stepper) supplies its already-configured solver_core and a budget
-// predicate; the loop owns the abort -> budget -> step_impl -> policy-status ->
-// convergence -> best-seen -> terminal-resolution anatomy exactly once so
-// distinct surfaces never duplicate it.
-//
-// Convergence loop structure:
-//   1. Check abort flag
-//   2. Check the budget predicate between steps (not inside the policy)
-//   3. Execute the raw policy step
-//   4. Check policy-reported failure (policy failure is final)
-//   5. Check the convergence policy
-//
-// The loop is deliberately wall-clock-free: it reads no steady_clock and
-// includes no <chrono>, so the step-budget driver (which passes an always-
-// false predicate) is chrono-free by construction. The budget predicate is
-// invoked with the running loop index i; a time-budget driver builds a
-// predicate that captures its own deadline (and poll cadence) and reads the
-// clock itself, keeping every chrono symbol confined to the time path. A
-// true verdict maps to time_limit_reached. Wall_time, when reported, is
-// measured by the time driver around this call -- the base result the loop
-// returns carries no wall_time.
+// The single solve loop body shared by every driver facade: abort, budget predicate, policy step, policy status,
+// convergence and best-seen tracking, once. It reads no clock: a time-budget driver passes a predicate that captures
+// its own deadline and is handed the loop index, so it can poll only every K iterations; a true verdict maps to
+// time_limit_reached, and wall time is measured by that driver around the loop.
+template <typename Core, typename OptsConvergence, typename BudgetExhausted, typename Best>
+solver_status iterate_solve_loop(Core& core, std::uint32_t budget, const solver_options<OptsConvergence>& opts,
+                                 BudgetExhausted& budget_exhausted, Best& best)
+{
+    using scalar_type = typename Core::scalar_type;
+    solver_status status = resumable(core.status()) ? solver_status::running : core.status();
+    const scalar_type feas_tol = static_cast<scalar_type>(opts.feasibility_tolerance_in_force());
+    for(std::uint32_t i = 0; status == solver_status::running && i < budget; ++i)
+    {
+        if(core.abort_requested())
+            return finish_solve_loop(core, opts, solver_status::aborted);
+        if(budget_exhausted(i))
+            return finish_solve_loop(core, opts, solver_status::time_limit_reached);
+        // step_impl(), not step(): the loop owns the stopping decision; a second consult would double-advance windows.
+        const step_result<scalar_type> last = core.step_impl();
+        status = resolve_step_status(last, opts.convergence, core.iteration_count(), feas_tol, static_cast<scalar_type>(opts.acceptable_stationarity));
+        best.offer(status, last, core.state().x, feas_tol);
+    }
+    if(status == solver_status::running)
+        status = budget_status(core.iteration_count(), opts.max_iterations);
+    return finish_solve_loop(core, opts, status);
+}
+
+template <typename Core>
+iterate_rank<typename Core::scalar_type> best_seed(Core& core)
+{
+    return {solver_status::running, core.seed_best_f(), core.seed_best_cv(), core.seed_best_bv()};
+}
+
+template <typename Core, typename Best>
+void write_solve_result(const Core& core, solver_status status, const Best& best, typename Core::solve_result_type& out)
+{
+    out.status = status;
+    out.iterations = core.iteration_count();
+    out.function_evaluations = core.evaluation_count();
+    out.objective_value = best.objective_value();
+    out.gradient_norm = best.gradient_norm();
+    out.constraint_violation = best.constraint_violation();
+    out.stationarity_scale = best.stationarity_scale();
+}
+
 template <typename Core, typename OptsConvergence, typename BudgetExhausted>
-typename Core::solve_result_type
-run_solve_loop(Core& core, std::uint32_t budget,
-               const solver_options<OptsConvergence>& opts,
-               BudgetExhausted&& budget_exhausted)
+typename Core::solve_result_type run_solve_loop(Core& core, std::uint32_t budget, const solver_options<OptsConvergence>& opts,
+                                                BudgetExhausted&& budget_exhausted)
 {
     core.bind_solve_options(opts);
     if(core.status() == solver_status::invalid_problem || !within_capacity(opts.convergence))
         return rejected_solve(core);
     if(!resumable(core.status()) && core.last_result())
         return *core.last_result();
-
-    using scalar_type = typename Core::scalar_type;
-    solver_status status = resumable(core.status()) ? solver_status::running : core.status();
-    best_point<typename Core::vector_type, scalar_type> best{core.state().x, {solver_status::running, core.seed_best_f(), core.seed_best_cv(), core.seed_best_bv()}, core.stationarity_scale()};
-    const scalar_type feas_tol = static_cast<scalar_type>(opts.feasibility_tolerance_in_force());
-
-    for(std::uint32_t i = 0; status == solver_status::running && i < budget; ++i)
-    {
-        if(core.abort_requested())
-        {
-            status = solver_status::aborted;
-            break;
-        }
-
-        // Handed the loop index so a time-budget driver can poll its deadline only every K iterations.
-        if(budget_exhausted(i))
-        {
-            status = solver_status::time_limit_reached;
-            break;
-        }
-
-        // step_impl(), not step(): the loop owns the stopping decision; a second consult would double-advance windows.
-        const step_result<scalar_type> last = core.step_impl();
-        status = resolve_step_status(last, opts.convergence, core.iteration_count(), feas_tol, static_cast<scalar_type>(opts.acceptable_stationarity));
-        best.offer(status, last, core.state().x, feas_tol);
-    }
-
-    if(status == solver_status::running)
-        status = budget_status(core.iteration_count(), opts.max_iterations);
-
-    core.set_status(status);
-    core.back_copy_convergence(opts.convergence);
-
-    typename Core::solve_result_type result{
-        .status = status,
-        .iterations = core.iteration_count(),
-        .function_evaluations = core.evaluation_count(),
-        .objective_value = best.objective_value(),
-        .gradient_norm = best.gradient_norm(),
-        .constraint_violation = best.constraint_violation(),
-        .stationarity_scale = best.stationarity_scale(),
-        .x = best.x(),
-    };
+    best_point<typename Core::vector_type, typename Core::scalar_type> best{core.state().x, best_seed(core), core.stationarity_scale()};
+    const solver_status status = iterate_solve_loop(core, budget, opts, budget_exhausted, best);
+    typename Core::solve_result_type result{.x = best.x()};
+    write_solve_result(core, status, best, result);
     core.record_result(result);
     return result;
+}
+
+// The loop above writing into the caller's result: its best point tracks x in out.x, so a result reused across calls
+// of one dimension keeps its storage.
+template <typename Core, typename OptsConvergence, typename BudgetExhausted>
+void run_solve_loop_into(Core& core, std::uint32_t budget, const solver_options<OptsConvergence>& opts,
+                         BudgetExhausted&& budget_exhausted, typename Core::solve_result_type& out)
+{
+    core.bind_solve_options(opts);
+    if(core.status() == solver_status::invalid_problem || !within_capacity(opts.convergence))
+        out = rejected_solve(core);
+    else if(!resumable(core.status()) && core.last_result())
+        out = *core.last_result();
+    else
+    {
+        out.x = core.state().x;
+        best_point<typename Core::vector_type&, typename Core::scalar_type> best{out.x, best_seed(core), core.stationarity_scale()};
+        write_solve_result(core, iterate_solve_loop(core, budget, opts, budget_exhausted, best), best, out);
+        core.record_result(out);
+    }
 }
 
 }

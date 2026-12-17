@@ -50,8 +50,6 @@ struct lbfgsb_direction_constants<float>
     static constexpr float zero_guard = 2e-7f;  // rule
 };
 
-// Result of direction computation: search direction and maximum feasible step.
-
 template <typename Scalar, int N>
 struct direction_result
 {
@@ -97,22 +95,72 @@ bool all_variables_free(const Eigen::Vector<Scalar, N>& x,
     return true;
 }
 
-// Compute search direction using the optimal path for the current bound state.
-//
-// Returns nullopt when no viable direction exists (zero step).
-//
-// Branch 1 (compile-time unconstrained): d = -H*g via two-loop recursion,
-//   alpha_max = infinity. No bound projection or alpha_max computation.
-//   Reference: N&W Algorithm 9.1.
-//
-// Branch 2 (runtime all-free): d = -H*g via two-loop recursion,
-//   alpha_max = compute_alpha_max(x, d, lower, upper). Falls through to
-//   Branch 3 if alpha_max is degenerate (near-zero).
-//   Reference: N&W Algorithm 9.1, Byrd et al. 1995.
-//
-// Branch 3 (GCP + subspace): full L-BFGS-B direction computation with
-//   Cauchy fallback on degenerate alpha_max.
-//   Reference: N&W Section 16.6.
+// d = -H g by the two-loop recursion (N&W Algorithm 9.1); true when the direction is null. A non-finite d is not null:
+// its step length decides.
+template <typename Scalar, int N, typename Hessian>
+bool null_two_loop_direction(const Hessian& B, const Eigen::Vector<Scalar, N>& g, Eigen::Vector<Scalar, N>& q,
+                             Eigen::Vector<Scalar, N>& r, Eigen::Vector<Scalar, N>& d)
+{
+    B.two_loop_recursion_into(g, q, r);
+    d = -r;
+    return d.norm() < lbfgsb_direction_constants<Scalar>::zero_guard;
+}
+
+// GCP + subspace minimization (N&W Section 16.6), falling back to the Cauchy direction when the subspace step admits
+// no feasible step length.
+template <typename Scalar, int N, typename Hessian>
+std::optional<Scalar> subspace_direction(const Eigen::Vector<Scalar, N>& x, const Eigen::Vector<Scalar, N>& g,
+                                         const Eigen::Vector<Scalar, N>& lower, const Eigen::Vector<Scalar, N>& upper,
+                                         const Hessian& B, cauchy_point_solver<Scalar, N>& gcp_solver,
+                                         subspace_minimizer<Scalar, N>& ssm_solver, Eigen::Vector<Scalar, N>& d)
+{
+    constexpr Scalar guard = lbfgsb_direction_constants<Scalar>::zero_guard;
+    const auto& gcp = gcp_solver.solve(x, g, lower, upper, B);
+    d = ssm_solver.solve(x, gcp.x_cauchy, g, lower, upper, gcp.free_indices, B) - x;
+    if(d.norm() < guard)
+        return std::nullopt;
+    Scalar alpha_max = compute_alpha_max<Scalar, N>(x, d, lower, upper);
+    if(alpha_max < guard)
+    {
+        d = gcp.x_cauchy - x;
+        if(d.norm() < guard)
+            return std::nullopt;
+        alpha_max = compute_alpha_max<Scalar, N>(x, d, lower, upper);
+        if(alpha_max < guard)
+            return std::nullopt;
+    }
+    return alpha_max;
+}
+
+// The search direction into d and its maximum feasible step, nullopt when no viable direction exists. A problem without
+// bounds takes the two-loop direction with an unbounded step; a bounded one takes it while every variable is free and
+// its step is not degenerate (Byrd et al. 1995 skip the breakpoint search there), else the GCP + subspace direction.
+template <typename Problem, typename Scalar, int N, typename Hessian>
+std::optional<Scalar> compute_direction(const Eigen::Vector<Scalar, N>& x, const Eigen::Vector<Scalar, N>& g,
+                                        const Eigen::Vector<Scalar, N>& lower, const Eigen::Vector<Scalar, N>& upper,
+                                        const Hessian& B, cauchy_point_solver<Scalar, N>& gcp_solver,
+                                        subspace_minimizer<Scalar, N>& ssm_solver, Eigen::Vector<Scalar, N>& q,
+                                        Eigen::Vector<Scalar, N>& r, Eigen::Vector<Scalar, N>& d)
+{
+    if constexpr(!bound_constrained<Problem, Scalar>)
+    {
+        if(null_two_loop_direction<Scalar, N>(B, g, q, r, d))
+            return std::nullopt;
+        return std::numeric_limits<Scalar>::infinity();
+    }
+    else
+    {
+        if(all_variables_free<Scalar, N>(x, g, lower, upper))
+        {
+            if(null_two_loop_direction<Scalar, N>(B, g, q, r, d))
+                return std::nullopt;
+            const Scalar alpha_max = compute_alpha_max<Scalar, N>(x, d, lower, upper);
+            if(alpha_max >= lbfgsb_direction_constants<Scalar>::zero_guard)
+                return alpha_max;
+        }
+        return subspace_direction<Scalar, N>(x, g, lower, upper, B, gcp_solver, ssm_solver, d);
+    }
+}
 
 template <typename Problem, typename Scalar = double, int N = argmin::dynamic_dimension>
 std::optional<direction_result<Scalar, N>> compute_direction(
@@ -124,70 +172,13 @@ std::optional<direction_result<Scalar, N>> compute_direction(
     cauchy_point_solver<Scalar, N>& gcp_solver,
     subspace_minimizer<Scalar, N>& ssm_solver)
 {
-    // Branch 1: compile-time unconstrained -- pure two-loop recursion.
-    // N&W Algorithm 9.1: d = -H_k * g.
-    if constexpr(!bound_constrained<Problem, Scalar>)
-    {
-        Eigen::Vector<Scalar, N> d = -(B.two_loop_recursion(g)).eval();
-        if(d.norm() < lbfgsb_direction_constants<Scalar>::zero_guard)
-            return std::nullopt;
-        return direction_result<Scalar, N>{
-            .d = std::move(d),
-            .alpha_max = std::numeric_limits<Scalar>::infinity(),
-        };
-    }
-    else
-    {
-        // Branch 2: runtime all-free -- two-loop recursion with alpha_max.
-        // Byrd et al. 1995: skip GCP breakpoint search when no bound is active.
-        if(all_variables_free<Scalar, N>(x, g, lower, upper))
-        {
-            Eigen::Vector<Scalar, N> d = -(B.two_loop_recursion(g)).eval();
-            if(d.norm() < lbfgsb_direction_constants<Scalar>::zero_guard)
-                return std::nullopt;
-
-            Scalar alpha_max = compute_alpha_max<Scalar, N>(x, d, lower, upper);
-
-            // Degenerate geometry: fall through to GCP path.
-            if(alpha_max >= lbfgsb_direction_constants<Scalar>::zero_guard)
-            {
-                return direction_result<Scalar, N>{
-                    .d = std::move(d),
-                    .alpha_max = alpha_max,
-                };
-            }
-        }
-
-        // Branch 3: GCP + subspace minimization (N&W Section 16.6).
-        const auto& gcp = gcp_solver.solve(x, g, lower, upper, B);
-
-        Eigen::Vector<Scalar, N> x_new = ssm_solver.solve(
-            x, gcp.x_cauchy, g, lower, upper, gcp.free_indices, B);
-
-        Eigen::Vector<Scalar, N> d = (x_new - x).eval();
-
-        if(d.norm() < lbfgsb_direction_constants<Scalar>::zero_guard)
-            return std::nullopt;
-
-        Scalar alpha_max = compute_alpha_max<Scalar, N>(x, d, lower, upper);
-
-        // Fallback to Cauchy direction if alpha_max is too small.
-        if(alpha_max < lbfgsb_direction_constants<Scalar>::zero_guard)
-        {
-            d = (gcp.x_cauchy - x).eval();
-            if(d.norm() < lbfgsb_direction_constants<Scalar>::zero_guard)
-                return std::nullopt;
-
-            alpha_max = compute_alpha_max<Scalar, N>(x, d, lower, upper);
-            if(alpha_max < lbfgsb_direction_constants<Scalar>::zero_guard)
-                return std::nullopt;
-        }
-
-        return direction_result<Scalar, N>{
-            .d = std::move(d),
-            .alpha_max = alpha_max,
-        };
-    }
+    Eigen::Vector<Scalar, N> q(x.size());
+    Eigen::Vector<Scalar, N> r(x.size());
+    Eigen::Vector<Scalar, N> d(x.size());
+    const std::optional<Scalar> alpha_max = compute_direction<Problem, Scalar, N>(x, g, lower, upper, B, gcp_solver, ssm_solver, q, r, d);
+    if(!alpha_max)
+        return std::nullopt;
+    return direction_result<Scalar, N>{.d = std::move(d), .alpha_max = *alpha_max};
 }
 
 }

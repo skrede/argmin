@@ -13,17 +13,17 @@
 // Shorter history (m=5) reduces the cost of each two-loop recursion
 // and limits stale curvature influence.
 //
-// Reference: Byrd, Lu, Nocedal, Zhu (1995) "A Limited Memory Algorithm
-//            for Bound Constrained Optimization", SIAM J. Sci. Comput.
-//            16(5), pp. 1190-1208.
-//            N&W Sections 9.2 (compact representation), 16.6 (GCP +
-//            subspace minimization).
+// Reference: Byrd, Lu, Nocedal, Zhu (1995) "A Limited Memory Algorithm for Bound Constrained Optimization", SIAM J. Sci.
+//            Comput. 16(5), pp. 1190-1208; N&W Sections 9.2 (compact representation), 16.6 (GCP + subspace
+//            minimization).
 
 #include "argmin/detail/kkt_residual.h"
 #include "argmin/detail/problem_shape.h"
+#include "argmin/detail/dynamic_scratch.h"
 #include "argmin/detail/evaluation_count.h"
 #include "argmin/detail/lbfgsb_direction.h"
 #include "argmin/detail/lbfgsb_step_attempt.h"
+#include "argmin/detail/lbfgsb_step_scratch.h"
 
 #include "argmin/solver/lbfgsb_policy.h"
 
@@ -62,6 +62,7 @@ struct byrd_lbfgsb_policy
         std::uint32_t iteration{0};
         std::uint32_t evaluations{0};
         bool invalid_problem{false};
+        detail::dynamic_scratch<detail::lbfgsb_step_scratch<Scalar, N>, N> scratch;
     };
 
     template <typename Problem, typename Convergence>
@@ -97,7 +98,7 @@ struct byrd_lbfgsb_policy
         s.B = detail::compact_lbfgs<Scalar, N, 5>{};
         s.gcp_solver = detail::cauchy_point_solver<Scalar, N>{n};
         s.ssm_solver = detail::subspace_minimizer<Scalar, N>{n};
-        s.iteration = 0;
+        s.scratch.resize(n);
         if(detail::latch_rejection<Scalar>(s, detail::declares_constraint_rows(problem)))
             return s;
         s.objective_value = detail::counted_value<Scalar>(s.evaluations, problem, x0);
@@ -113,14 +114,18 @@ struct byrd_lbfgsb_policy
         if(s.iteration != 0)
             detail::refresh_lbfgsb_gradient<Scalar, N>(s);
 
-        auto dir = detail::compute_direction<P, Scalar, N>(
-            s.x, s.g, s.lower, s.upper, s.B, s.gcp_solver, s.ssm_solver);
-        if(!dir)
+        using scratch = detail::lbfgsb_step_scratch<Scalar, N>;
+        auto&& d = s.scratch.reuse(&scratch::d);
+        auto&& q = s.scratch.reuse(&scratch::q);
+        auto&& h_g = s.scratch.reuse(&scratch::r);
+        const std::optional<Scalar> alpha_max = detail::compute_direction<P, Scalar, N>(s.x, s.g, s.lower, s.upper, s.B, s.gcp_solver, s.ssm_solver, q, h_g, d);
+        if(!alpha_max)
             return null_direction_step(s, 0);
-        detail::lbfgsb_attempt<Scalar, N> a(s.x.size());
-        if(detail::attempt_lbfgsb_step<P>(s, dir->d, dir->alpha_max, options, a))
+        auto&& a = s.scratch.reuse(&scratch::attempt);
+        a.restart(s.x.size());
+        if(detail::attempt_lbfgsb_step<P>(s, d, *alpha_max, options, a))
             return detail::commit_lbfgsb_step<Scalar, N>(s, a);
-        std::optional<step_result<Scalar>> r = detail::retry_lbfgsb_step<P>(s, options, a);
+        std::optional<step_result<Scalar>> r = detail::retry_lbfgsb_step<P>(s, options, a, d);
         return r ? *r : null_direction_step(s, 1);
     }
 

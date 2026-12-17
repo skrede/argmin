@@ -364,10 +364,10 @@ TEST_CASE("GCP multi-breakpoint reduced-direction derivative reconstruction",
     {
         Eigen::Matrix<double, 3, 3> B;
 
-        Eigen::Vector<double, 3>
-        multiply(const Eigen::Vector<double, 3>& v) const
+        void
+        multiply_into(const Eigen::Vector<double, 3>& v, Eigen::Vector<double, 3>& out) const
         {
-            return (B * v).eval();
+            out = B * v;
         }
     };
 

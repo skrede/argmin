@@ -15,7 +15,7 @@ namespace
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
 
-// Minimal Hessian surrogate exposing the .multiply() interface the
+// Minimal Hessian surrogate exposing the .multiply_into() interface the
 // generalized-Cauchy-point solver consumes (a dense symmetric B stands
 // in for the compact L-BFGS operator). A NON-diagonal B is the whole
 // point of these pins: the Algorithm-CP derivative reconstruction at a
@@ -24,9 +24,10 @@ constexpr double kInf = std::numeric_limits<double>::infinity();
 struct dense_B
 {
     Eigen::MatrixXd M;
-    Eigen::VectorXd multiply(const Eigen::VectorXd& d) const
+    template <typename Vector>
+    void multiply_into(const Vector& d, Vector& out) const
     {
-        return M * d;
+        out = M * d;
     }
 };
 

@@ -125,7 +125,7 @@ public:
         if(bps_.empty())
         {
             d_.noalias() = -g;
-            Bd_ = B.multiply(d_);
+            B.multiply_into(d_, Bd_);
             Scalar dTBd = d_.dot(Bd_);
             Scalar gTd = g.dot(d_);
 
@@ -160,7 +160,7 @@ public:
         }
 
         Scalar f_prime = g.dot(d_);
-        Bd_ = B.multiply(d_);
+        B.multiply_into(d_, Bd_);
         Scalar f_double_prime = d_.dot(Bd_);
 
         Scalar t_old = Scalar(0);
@@ -192,7 +192,7 @@ public:
             if(f_prime >= Scalar(0))
             {
                 x_cauchy_.noalias() = x + z_;
-                x_cauchy_ = project<Scalar, N>(x_cauchy_, lower, upper);
+                project_into<Scalar, N>(x_cauchy_, lower, upper, x_cauchy_);
                 classify_indices<Scalar, N>(x_cauchy_, lower, upper, result_);
                 return result_;
             }
@@ -203,7 +203,7 @@ public:
                 if(t_star >= t_old && t_star <= bp.t)
                 {
                     x_cauchy_.noalias() = x - t_star * g;
-                    x_cauchy_ = project<Scalar, N>(x_cauchy_, lower, upper);
+                    project_into<Scalar, N>(x_cauchy_, lower, upper, x_cauchy_);
                     classify_indices<Scalar, N>(x_cauchy_, lower, upper, result_);
                     return result_;
                 }
@@ -214,7 +214,7 @@ public:
             if(f_prime >= Scalar(0))
             {
                 x_cauchy_.noalias() = x - bp.t * g;
-                x_cauchy_ = project<Scalar, N>(x_cauchy_, lower, upper);
+                project_into<Scalar, N>(x_cauchy_, lower, upper, x_cauchy_);
                 classify_indices<Scalar, N>(x_cauchy_, lower, upper, result_);
                 return result_;
             }
@@ -230,7 +230,7 @@ public:
             d_[bp.index] = Scalar(0);
             t_old = bp.t;
 
-            Bd_ = B.multiply(d_);
+            B.multiply_into(d_, Bd_);
             f_double_prime = d_.dot(Bd_);
 
             // Reconstruct f'(t_old+) on the new reduced direction from the
@@ -277,7 +277,7 @@ public:
         {
             x_cauchy_.noalias() = x + z_;
         }
-        x_cauchy_ = project<Scalar, N>(x_cauchy_, lower, upper);
+        project_into<Scalar, N>(x_cauchy_, lower, upper, x_cauchy_);
         classify_indices<Scalar, N>(x_cauchy_, lower, upper, result_);
         return result_;
     }

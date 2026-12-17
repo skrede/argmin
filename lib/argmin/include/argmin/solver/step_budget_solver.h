@@ -23,35 +23,15 @@
 namespace argmin
 {
 
-// Real-time step-budget driver: budget is max_iterations only.
-// step_budget_solver is a thin facade over detail::solver_core composed with
-// the ONE detail::run_solve_loop. The core owns the wrapped Policy, its
-// resolved state, the problem binding, the counters, the stored convergence
-// criteria, the abort flag, and the by-step convergence consultation. This
-// driver supplies the iterative execution model on top: step(), solve(),
-// step_n(budget). solve/step_n delegate their loop body to the single
-// detail::run_solve_loop helper, passing an always-false budget predicate --
-// there is no wall clock on this path. That confinement is structural: this
-// header includes NO <chrono>, and neither does the solve loop it composes,
-// so a translation unit budgeting purely by iterations never pulls the clock
-// in. Wall-clock budgeting lives on the sibling time_budget_solver /
-// step_and_time_budget_solver drivers.
-// step_budget_solver<Policy, N, Problem> has three template parameters: the
-// policy, the compile-time dimension N, and the Problem type. N and Problem
-// are deduced from the problem via CTAD deduction guides -- users never write
-// N or Problem explicitly.
+// Real-time step-budget driver: budget is max_iterations only. A thin facade over detail::solver_core composed with
+// the one detail::run_solve_loop, passing an always-false budget predicate: this header includes no <chrono>, and
+// neither does the solve loop, so a translation unit budgeting purely by iterations never pulls the clock in.
+// Wall-clock budgeting lives on time_budget_solver and step_and_time_budget_solver.
 //
-// For policies with non-template state_type (pre-conversion), Problem
-// defaults to void and is ignored. For policies with template state_type<P>,
-// Problem is used to instantiate the state.
-//
-// The policy contract is enforced by the solver_policy concept
-// (argmin/formulation/concepts.h), static_assert-ed inside solver_core where
-// state_type resolves.
-//
-// Every ctor and both reset entry points take x0 as a deduced
-// Eigen::MatrixBase<Derived>: a fixed-N caller vector binds without a heap
-// materialization, and a static_assert names the expected vector shape.
+// N and Problem are deduced from the problem via CTAD deduction guides; for a policy with a non-template state_type,
+// Problem defaults to void and is ignored. The solver_policy contract is static_assert-ed inside solver_core, where
+// state_type resolves. Every constructor and both reset entry points take x0 as a deduced Eigen::MatrixBase<Derived>,
+// so a fixed-N caller vector binds without a heap materialization.
 //
 // Reference: K&W Section 4.4 (convergence criteria), N&W Section 3.1.
 
@@ -168,6 +148,15 @@ public:
     {
         detail::enter_explicit_solve(core_, opts);
         return run(budget, opts);
+    }
+
+    // The same solve written into out: a result reused across calls of one dimension keeps the storage of its x.
+    template <typename OptsConvergence>
+    void step_n(std::uint32_t budget, const solver_options<OptsConvergence>& opts, solve_result<scalar_type, N>& out)
+    {
+        detail::enter_explicit_solve(core_, opts);
+        auto never_exhausted = [](std::uint32_t) -> bool { return false; };
+        detail::run_solve_loop_into(core_, budget, opts, never_exhausted, out);
     }
 
     const state_type& state() const { return core_.state(); }

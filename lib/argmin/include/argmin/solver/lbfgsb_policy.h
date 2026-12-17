@@ -10,22 +10,19 @@
 // When the problem satisfies only differentiable (no bounds), all bounds default to +/-infinity and the algorithm
 // reduces to standard L-BFGS with projected steps. A problem with equality or inequality rows is rejected as invalid_problem.
 //
-// Reference: Byrd, Lu, Nocedal, Zhu (1995) "A Limited Memory Algorithm
-//            for Bound Constrained Optimization", SIAM J. Sci. Comput.
-//            16(5), pp. 1190-1208.
-//            N&W Sections 9.2 (compact representation), 16.6 (GCP +
-//            subspace minimization).
-//            K&W Section 6.5 (quasi-Newton methods).
+// Reference: Byrd, Lu, Nocedal, Zhu (1995) "A Limited Memory Algorithm for Bound Constrained Optimization", SIAM J. Sci.
+//            Comput. 16(5), pp. 1190-1208; N&W Sections 9.2 (compact representation), 16.6 (GCP + subspace
+//            minimization); K&W Section 6.5 (quasi-Newton methods).
 
 #include "argmin/detail/kkt_residual.h"
 #include "argmin/detail/compact_lbfgs.h"
 #include "argmin/detail/problem_shape.h"
+#include "argmin/detail/dynamic_scratch.h"
 #include "argmin/detail/bound_projection.h"
 #include "argmin/detail/evaluation_count.h"
 #include "argmin/detail/lbfgsb_direction.h"
 #include "argmin/detail/lbfgsb_step_attempt.h"
-#include "argmin/line_search/armijo.h"
-#include "argmin/line_search/strong_wolfe.h"
+#include "argmin/detail/lbfgsb_step_scratch.h"
 #include "argmin/line_search/options.h"
 #include "argmin/result/step_result.h"
 #include "argmin/solver/options.h"
@@ -86,6 +83,7 @@ struct lbfgsb_policy
         std::uint32_t iteration{0};
         std::uint32_t evaluations{0};
         bool invalid_problem{false};
+        detail::dynamic_scratch<detail::lbfgsb_step_scratch<Scalar, N>, N> scratch;
     };
 
     template <typename Problem, typename Convergence>
@@ -121,7 +119,7 @@ struct lbfgsb_policy
         s.B = detail::compact_lbfgs<Scalar, N, 10>{};
         s.gcp_solver = detail::cauchy_point_solver<Scalar, N>{n};
         s.ssm_solver = detail::subspace_minimizer<Scalar, N>{n};
-        s.iteration = 0;
+        s.scratch.resize(n);
         if(detail::latch_rejection<Scalar>(s, detail::declares_constraint_rows(problem)))
             return s;
         s.objective_value = detail::counted_value<Scalar>(s.evaluations, problem, x0);
@@ -137,16 +135,20 @@ struct lbfgsb_policy
         if(s.iteration != 0)
             detail::refresh_lbfgsb_gradient<Scalar, N>(s);
 
-        auto dir = detail::compute_direction<P, Scalar, N>(
-            s.x, s.g, s.lower, s.upper, s.B, s.gcp_solver, s.ssm_solver);
-        if(!dir)
+        using scratch = detail::lbfgsb_step_scratch<Scalar, N>;
+        auto&& d = s.scratch.reuse(&scratch::d);
+        auto&& q = s.scratch.reuse(&scratch::q);
+        auto&& h_g = s.scratch.reuse(&scratch::r);
+        const std::optional<Scalar> alpha_max = detail::compute_direction<P, Scalar, N>(s.x, s.g, s.lower, s.upper, s.B, s.gcp_solver, s.ssm_solver, q, h_g, d);
+        if(!alpha_max)
             return null_direction_step(s, 0);
-        detail::lbfgsb_attempt<Scalar, N> a(s.x.size());
+        auto&& a = s.scratch.reuse(&scratch::attempt);
+        a.restart(s.x.size());
         std::optional<step_result<Scalar>> r;
-        if(detail::attempt_lbfgsb_step<P>(s, dir->d, dir->alpha_max, options, a))
+        if(detail::attempt_lbfgsb_step<P>(s, d, *alpha_max, options, a))
             r = detail::commit_lbfgsb_step<Scalar, N>(s, a);
         else
-            r = detail::retry_lbfgsb_step<P>(s, options, a);
+            r = detail::retry_lbfgsb_step<P>(s, options, a, d);
         step_result<Scalar> result = r ? *r : null_direction_step(s, 1);
         // Read only by a decorator whose own state keeps no count; for this state the core reports its counter.
         result.evaluations = a.evaluations;
@@ -159,8 +161,8 @@ struct lbfgsb_policy
         if(detail::latch_rejection<Scalar>(s, detail::declares_constraint_rows(*s.problem)))
             return solver_status::invalid_problem;
         s.x = x0;
-        s.objective_value = detail::counted_value<Scalar>(s.evaluations, *s.problem, x0);
-        s.problem->gradient(x0, s.g);
+        s.objective_value = detail::counted_value<Scalar>(s.evaluations, *s.problem, s.x);
+        s.problem->gradient(s.x, s.g);
         s.iteration = 0;
         // B (compact_lbfgs) is NOT reset -- preserves curvature pairs
         return detail::latch_status(s);
@@ -175,15 +177,12 @@ struct lbfgsb_policy
     }
 
 private:
+    // Reference: N&W 2e Section 16.7 (projected gradient optimality).
     template <typename P>
-    step_result<Scalar> null_direction_step(const state_type<P>& s, std::size_t resets) const
+    step_result<Scalar> null_direction_step(state_type<P>& s, std::size_t resets) const
     {
-        // KKT residual for bound-constrained optimality: projected-gradient
-        // infinity-norm. For unconstrained problems, s.lower/s.upper are
-        // +/-inf and the expression collapses to ||s.g||_inf.
-        // Reference: N&W 2e Section 16.7 (projected gradient optimality).
-        auto kkt = detail::kkt_residual_bound<Scalar, N>(
-            s.x, s.g, s.lower, s.upper);
+        auto&& projected_step = s.scratch.reuse(&detail::lbfgsb_step_scratch<Scalar, N>::kkt_step);
+        const Scalar kkt = detail::kkt_residual_bound<Scalar, N>(s.x, s.g, s.lower, s.upper, projected_step);
         return step_result<Scalar>{
             .objective_value = s.objective_value,
             .gradient_norm = s.g.norm(),

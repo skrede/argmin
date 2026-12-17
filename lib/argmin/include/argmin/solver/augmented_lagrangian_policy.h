@@ -55,6 +55,8 @@
 #include "argmin/detail/lagrangian.h"
 #include "argmin/detail/kkt_residual.h"
 #include "argmin/detail/problem_shape.h"
+#include "argmin/detail/al_step_scratch.h"
+#include "argmin/detail/dynamic_scratch.h"
 #include "argmin/detail/bound_projection.h"
 #include "argmin/detail/evaluation_count.h"
 #include "argmin/detail/stationarity_scale.h"
@@ -517,6 +519,8 @@ struct augmented_lagrangian_policy
             // Built when an inner solve starts and handed to each of its chunks, so the convergence history (the stall
             // window, the run of refused small-step stops) spans the chunks as it would a single call.
             solver_options<default_convergence<scalar_type>> inner_solve_opts;
+            solve_result<scalar_type, N> inner_result;
+            detail::dynamic_scratch<detail::al_step_scratch<scalar_type, N>, N> scratch;
         };
 
         std::unique_ptr<al_inner_context> ctx;
@@ -554,10 +558,8 @@ struct augmented_lagrangian_policy
         s.x = x0;
         s.f = detail::counted_value<scalar_type>(s.evaluations, problem, x0);
 
-        // Allocate the heap-boxed inner context and pre-size its per-inner-
-        // iter subproblem buffers. Reused across all inner f / g calls; the
-        // subproblem mutates them via pointers held in its struct. Boxing
-        // keeps these addresses stable across a solver move.
+        // The subproblem writes these buffers through pointers it holds; boxing keeps their addresses stable across a
+        // solver move.
         s.ctx = std::make_unique<typename state_type<Problem>::al_inner_context>();
         auto& ctx = *s.ctx;
         const int m = s.n_eq + s.n_ineq;
@@ -571,6 +573,7 @@ struct augmented_lagrangian_policy
         ctx.multiplier_fit_buf.resize(m);
         ctx.shift_eq_buf.resize(s.n_eq);
         ctx.shift_ineq_buf.resize(s.n_ineq);
+        ctx.scratch.resize(n);
 
         if(m > 0)
             problem.constraints(x0, ctx.c_all_buf);
@@ -708,7 +711,8 @@ struct augmented_lagrangian_policy
             ? (inner_max - s.inner_iters_done) : std::uint32_t(0);
         const std::uint32_t chunk = std::min(inner_chunk, remaining);
         const std::uint32_t prev_inner = s.inner_iters_done;
-        auto inner_result = ctx.inner_solver->step_n(chunk, ctx.inner_solve_opts);
+        auto& inner_result = ctx.inner_result;
+        ctx.inner_solver->step_n(chunk, ctx.inner_solve_opts, inner_result);
         s.inner_iters_done = inner_result.iterations;
         // The inner count restarts with each fresh inner solve and includes its init or reset calls.
         s.evaluations += inner_result.function_evaluations - s.inner_evaluations_done;
@@ -750,8 +754,10 @@ struct augmented_lagrangian_policy
         if(inner_result.status == solver_status::non_finite_evaluation && s.inner_iters_done == 0)
             return detail::held_step(s.f, held_violation, s.x.norm(), solver_status::non_finite_evaluation);
 
+        using step_scratch = detail::al_step_scratch<scalar_type, N>;
         scalar_type f_old = s.f;
-        Eigen::Vector<scalar_type, N> x_old = s.x;
+        auto&& x_old = ctx.scratch.reuse(&step_scratch::x_old);
+        x_old = s.x;
         const scalar_type f_trial = detail::counted_value<scalar_type>(s.evaluations, *s.problem, s.best_inner_x);
         {
             const int m = s.n_eq + s.n_ineq;
@@ -769,22 +775,10 @@ struct augmented_lagrangian_policy
             s.c_ineq = c_all.tail(s.n_ineq);
         }
 
-        // step_result.constraint_violation reports primal feasibility at the
-        // L-infinity norm: max(||c_eq||_inf, ||max(-c_ineq, 0)||_inf). The
-        // single-scalar form is scale-invariant per CGT 1991 Section 3 and
-        // dimensionally consistent with kkt_residual (N&W 2e Definition 12.1).
-        // augmented_lagrangian adopts this convention via the combined
-        // measure; the outer-loop multiplier update machinery
-        // (Hestenes-Powell) is unaffected.
-        // Reference: N&W 2e Definition 12.1 (KKT primal feasibility);
-        //            Conn-Gould-Toint 1991 Section 3 (scale invariance of
-        //            feasibility-progress gates).
-        // Reported feasibility is always the full (equality + inequality)
-        // residual. The feasibility-progress gate that drives the outer
-        // multiplier/penalty update, however, must track only the
-        // constraints the outer loop owns: on the AUGLAG_EQ branch the
-        // inequalities are the inner solver's responsibility, so the gate
-        // keys on the equality residual alone.
+        // Reported feasibility is the full L-infinity primal residual, scale-invariant (CGT 1991 Section 3) and consistent
+        // with kkt_residual; the progress gate of the outer update tracks only the constraints the outer loop owns, so on
+        // the AUGLAG_EQ branch, where the inner solver carries the inequalities, it keys on the equality residual alone.
+        // Reference: N&W 2e Definition 12.1 (KKT primal feasibility); Conn-Gould-Toint 1991 Section 3.
         scalar_type viol = detail::primal_feasibility_inf(s.c_eq, s.c_ineq);
         scalar_type gate_viol;
         if constexpr(lift_equalities_only)
@@ -811,7 +805,7 @@ struct augmented_lagrangian_policy
         if constexpr(differentiable<P, scalar_type>)
         {
             constexpr int PD = P::problem_dimension;
-            Eigen::Vector<scalar_type, N> grad_f(n);
+            auto&& grad_f = ctx.scratch.reuse(&step_scratch::grad_f);
             if constexpr(N == PD)
                 s.problem->gradient(s.x, grad_f);
             else
@@ -863,7 +857,8 @@ struct augmented_lagrangian_policy
                 // In-place Lagrangian-gradient reporting into a fixed-N stack
                 // vector (the return-by-value wrapper is avoided so nothing
                 // heap-allocates on the completed-outer-iteration path).
-                Eigen::Vector<scalar_type, N> aug_grad = grad_f;
+                auto&& aug_grad = ctx.scratch.reuse(&step_scratch::aug_grad);
+                aug_grad = grad_f;
                 detail::augmented_lagrangian_gradient_inplace(aug_grad, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, s.c_eq, s.c_ineq, s.lambda_eq, s.lambda_ineq, s.mu, ctx.shift_eq_buf, ctx.shift_ineq_buf);
                 reported_grad_norm = aug_grad.norm();
             }
@@ -871,8 +866,9 @@ struct augmented_lagrangian_policy
             // SQP solvers, on least-squares multipliers fitted at the committed point.
             detail::compute_kkt_multipliers_active_set<scalar_type, N, Eigen::Dynamic, Eigen::Dynamic>(
                 grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, s.c_ineq, s.x, s.lower, s.upper, ctx.kkt_ws, ctx.multiplier_fit_buf.head(s.n_eq), ctx.multiplier_fit_buf.tail(s.n_ineq));
+            auto&& kkt_grad_L = ctx.scratch.reuse(&step_scratch::grad_L);
             kkt = detail::kkt_residual<scalar_type, N, Eigen::Dynamic, Eigen::Dynamic>(
-                grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, ctx.multiplier_fit_buf.head(s.n_eq), ctx.multiplier_fit_buf.tail(s.n_ineq), s.c_eq, s.c_ineq, s.x, s.lower, s.upper);
+                grad_f, ctx.J_eq_report_buf, ctx.J_ineq_report_buf, ctx.multiplier_fit_buf.head(s.n_eq), ctx.multiplier_fit_buf.tail(s.n_ineq), s.c_eq, s.c_ineq, s.x, s.lower, s.upper, kkt_grad_L);
         }
         else
         {
