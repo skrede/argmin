@@ -7,6 +7,7 @@
 #include "argmin/detail/qp_equality_projection.h"
 #include "argmin/detail/qp_terminal_verification.h"
 #include "argmin/detail/qp_feasibility_projection.h"
+#include "argmin/detail/qp_infeasibility_certificate.h"
 
 #include <Eigen/Core>
 
@@ -19,7 +20,8 @@ namespace argmin::detail
 // The active-set loop needs an iterate feasible for its working set (N&W 2e Section 16.1). An infeasible start is
 // moved onto the equality rows as given and, when they show no common point, again equilibrated, so a row of small
 // norm is not dropped as dependent. The rows as given come first because primal_feasible's absolute floor can excuse
-// a small row the equilibrated rows find inconsistent; an infeasible verdict returns their minimum-norm solution.
+// a small row the equilibrated rows find inconsistent; an infeasible verdict returns their minimum-norm solution and
+// their certificate.
 // A moved start gets its working set rebuilt where it landed: a row active at the raw start may be slack there, and
 // a slack row left in the set can hold a positive multiplier that stops the loop short of the optimum.
 template <typename Scalar, int N, int M>
@@ -37,7 +39,10 @@ inline bool active_set_qp_solver<Scalar, N, M>::restore_equality_rows(std::int32
         x_.head(n) = rhs_padded_.head(n);
         equality_row_scales<Scalar>(A_full_.leftCols(n), equality_scale_, m_eq);
         if(!project_equalities_equilibrated(n, m_eq, verify_tol))
+        {
+            certify_equality_rows(qr_rr_, factor_equalities_pivoted(n, m_eq), b_full_, equality_scale_, m_eq, m_total, rhs_, residual_, lambda_full_);
             return false;
+        }
     }
     compute_initial_working_set(x_.head(n), m_total, n, m_eq, verify_tol, admission::distance);
     return true;
@@ -108,7 +113,10 @@ inline bool active_set_qp_solver<Scalar, N, M>::restore_inequality_rows(std::int
     const projection_outcome outcome = feasibility_.project(A_full_.leftCols(n), b_full_, x, m_eq, m_total, tol, verify_tol);
     if(outcome == projection_outcome::moved)
         compute_initial_working_set(x, m_total, n, m_eq, verify_tol, admission::distance);
-    return outcome != projection_outcome::inconsistent || terminal_primal_within(A_full_.leftCols(n), b_full_, x, m_eq, m_total, verify_tol);
+    if(outcome != projection_outcome::inconsistent || terminal_primal_within(A_full_.leftCols(n), b_full_, x, m_eq, m_total, verify_tol))
+        return true;
+    feasibility_.certify(A_full_.leftCols(n), m_eq, m_total, lambda_full_);
+    return false;
 }
 
 // Column-pivoted factor of A_eq^T padded to n x n (zero columns add no rank), so a dependent row is dropped instead of

@@ -537,7 +537,9 @@ TEST_CASE("active_set_qp_solver reports infeasible on contradictory equality row
     CHECK(result.status == qp_status::infeasible);
     CHECK(result.iterations == 0);
     REQUIRE(result.lambda.size() == 2);
-    CHECK(result.lambda.isZero());
+    // The multipliers are a Farkas certificate of the contradiction: A_eq^T lambda = 0 with b_eq^T lambda > 0.
+    CHECK((A_eq.transpose() * result.lambda).cwiseAbs().maxCoeff() <= 1e-12 * result.lambda.cwiseAbs().maxCoeff());
+    CHECK(b_eq.dot(result.lambda) > 0.0);
 }
 
 TEST_CASE("active_set_qp_solver handles an empty and a rank-zero equality block",

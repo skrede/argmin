@@ -4,6 +4,7 @@
 #include "argmin/detail/ldp.h"
 #include "argmin/detail/nnls.h"
 #include "argmin/detail/householder_apply.h"
+#include "argmin/detail/qp_infeasibility_certificate.h"
 
 #include <Eigen/QR>
 #include <Eigen/Core>
@@ -11,22 +12,11 @@
 #include <cmath>
 #include <limits>
 #include <cstdint>
-#include <algorithm>
 
 namespace argmin::detail
 {
 
 enum class projection_outcome { moved, unchanged, inconsistent };
-
-template <typename DerivedA, typename DerivedB, typename DerivedX, typename Scalar>
-bool violates_inequality_rows(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b,
-                              const Eigen::MatrixBase<DerivedX>& x, std::int32_t m_eq, std::int32_t m_total, Scalar tol)
-{
-    for(std::int32_t i = m_eq; i < m_total; ++i)
-        if(std::isfinite(b[i]) && A.row(i).dot(x) - b[i] < -tol)
-            return true;
-    return false;
-}
 
 // Moves a point that satisfies the equality rows A_eq x = b_eq to the nearest point that also satisfies every finite
 // inequality row A_i x >= b_i: the least-distance program over the null space of the equality rows, solved through its
@@ -77,6 +67,13 @@ public:
         return outcome;
     }
 
+    // The Farkas certificate of the rows the last project found inconsistent, from the dual it left in nnls_x_.
+    template <typename DerivedA, typename DerivedL>
+    void certify(const Eigen::MatrixBase<DerivedA>& A, std::int32_t m_eq, std::int32_t m_total, Eigen::MatrixBase<DerivedL>& lambda)
+    {
+        certify_inequality_rows(A, qr_, m_eq > 0 ? qr_.rank() : 0, nnls_x_, m_eq, m_total, row_, scaled_, move_, lambda);
+    }
+
 private:
     matrix G_;
     vector h_;
@@ -121,7 +118,7 @@ private:
         scale_rows(scale, cut);
         if(ldp<Scalar, Eigen::Dynamic, Eigen::Dynamic>(G_, h_, move_, lambda_, nnls_A_, nnls_b_, nnls_x_, nnls_w_, nnls_ws_,
                                                          static_cast<std::int32_t>(G_.rows()), static_cast<std::int32_t>(G_.cols())) != 1)
-            return certifies_inconsistency() ? projection_outcome::inconsistent : projection_outcome::unchanged;
+            return dual_certifies_inconsistency(G_, h_, allowance_, nnls_x_.head(G_.rows()), row_) ? projection_outcome::inconsistent : projection_outcome::unchanged;
         move_ *= scale;
         if(rank > 0)
             apply_householder_q_on_the_left(qr_, rank, false, move_, scaled_);
@@ -129,6 +126,7 @@ private:
     }
 
     // Every inequality slot keeps its row so the program has one shape; an absent or left-out row is a zero row, 0 >= 0.
+    // A fixed row out of reach leaves its unit vector in nnls_x_ as the certificate's weights.
     template <typename DerivedA, typename DerivedB, typename DerivedX>
     bool stack_rows(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b, const Eigen::MatrixBase<DerivedX>& x,
                     std::int32_t m_eq, std::int32_t m_total, Eigen::Index rank, Scalar verify_tol)
@@ -138,7 +136,11 @@ private:
         allowance_.setZero();
         for(std::int32_t i = m_eq; i < m_total; ++i)
             if(std::isfinite(b[i]) && !stack_row(A, b, x, i, i - m_eq, rank, verify_tol))
+            {
+                nnls_x_.setZero();
+                nnls_x_[i - m_eq] = Scalar(1);
                 return false;
+            }
         return true;
     }
 
@@ -148,14 +150,11 @@ private:
     bool stack_row(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b, const Eigen::MatrixBase<DerivedX>& x,
                    std::int32_t i, Eigen::Index k, Eigen::Index rank, Scalar verify_tol)
     {
-        row_ = A.row(i).transpose();
-        if(rank > 0)
-            apply_householder_q_on_the_left(qr_, rank, true, row_, scaled_);
-        row_.head(rank).setZero();
+        const bool fixed = null_space_part_vanishes(qr_, rank, A.row(i), row_, scaled_);
         const Scalar norm = row_.norm();
         const Scalar violation = b[i] - A.row(i).dot(x);
         const Scalar allowance = verify_tol * (Scalar(1) + A.row(i).cwiseAbs().dot(x.cwiseAbs()) + std::abs(b[i]));
-        if(norm <= std::numeric_limits<Scalar>::epsilon() * Scalar(row_.size()) * A.row(i).norm())
+        if(fixed)
             return violation <= allowance;
         G_.row(k) = row_.transpose() / norm;
         h_[k] = violation / norm;
@@ -174,15 +173,6 @@ private:
         h_.array() = cut_.select(Scalar(0), h_.array());
     }
 
-    // A u >= 0 with G^T u = 0 and h^T u > allowance^T u proves that every point violates some row beyond its allowance
-    // (Farkas' lemma). u is from a failed solve, so G^T u must vanish within the NNLS's own max(m, n) epsilon |G| |u| band.
-    bool certifies_inconsistency()
-    {
-        const auto u = nnls_x_.head(G_.rows());
-        row_.noalias() = G_.transpose() * u;
-        const Scalar band = Scalar(std::max(G_.rows(), G_.cols() + 1)) * std::numeric_limits<Scalar>::epsilon() * G_.norm();
-        return u.minCoeff() >= Scalar(0) && row_.norm() <= band * u.norm() && h_.dot(u) > allowance_.dot(u);
-    }
 
     template <typename DerivedA, typename DerivedB, typename DerivedX>
     bool cut_row_violated(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b, const Eigen::MatrixBase<DerivedX>& x,

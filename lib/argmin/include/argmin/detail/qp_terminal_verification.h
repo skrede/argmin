@@ -46,6 +46,16 @@ bool terminal_primal_within(const Eigen::MatrixBase<DerivedA>& A,
     return true;
 }
 
+template <typename DerivedA, typename DerivedB, typename DerivedX, typename Scalar>
+bool violates_inequality_rows(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b,
+                              const Eigen::MatrixBase<DerivedX>& x, std::int32_t m_eq, std::int32_t m_total, Scalar tol)
+{
+    for(std::int32_t i = m_eq; i < m_total; ++i)
+        if(std::isfinite(b[i]) && A.row(i).dot(x) - b[i] < -tol)
+            return true;
+    return false;
+}
+
 // A working row can be slack at the returned point, so complementarity is checked: an inequality row whose
 // multiplier exceeds the dual floor must be active within the band its primal check allows.
 template <typename Scalar, typename DerivedA, typename DerivedB, typename DerivedX, typename DerivedG,
