@@ -46,8 +46,8 @@ bool terminal_primal_within(const Eigen::MatrixBase<DerivedA>& A,
     return true;
 }
 
-// Complementarity needs no numeric check: the multiplier assembly zero-fills every row outside the
-// working set, so it reduces to primal feasibility on the working rows, which is checked here.
+// A working row can be slack at the returned point, so complementarity is checked: an inequality row whose
+// multiplier exceeds the dual floor must be active within the band its primal check allows.
 template <typename Scalar, typename DerivedA, typename DerivedB, typename DerivedX, typename DerivedG,
           typename DerivedL, typename DerivedS>
 bool terminal_kkt_holds(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b,
@@ -61,6 +61,10 @@ bool terminal_kkt_holds(const Eigen::MatrixBase<DerivedA>& A, const Eigen::Matri
     const Scalar dual_floor = -tol * (Scalar(1) + lam.template lpNorm<Eigen::Infinity>());
     if(m_total > m_eq && lam.tail(m_total - m_eq).minCoeff() < dual_floor)
         return false;
+    for(std::int32_t i = m_eq; i < m_total; ++i)
+        if(lam[i] > -dual_floor && b[i] != -std::numeric_limits<Scalar>::infinity()
+           && A.row(i).dot(x) - b[i] > tol * (Scalar(1) + A.row(i).cwiseAbs().dot(x.cwiseAbs()) + std::abs(b[i])))
+            return false;
     auto residual = scratch.head(x.size());
     residual.noalias() = A.topRows(m_total).transpose() * lam;
     const Scalar atl_inf = residual.template lpNorm<Eigen::Infinity>();

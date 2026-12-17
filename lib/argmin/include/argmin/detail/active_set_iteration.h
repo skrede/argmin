@@ -36,7 +36,7 @@ inline void active_set_qp_solver<Scalar, N, M>::run_active_set(std::int32_t n,
     x_.head(n) = x0;
     auto x = x_.head(n);
 
-    if(!restore_equality_rows(n, m_eq, tol, verify_tol) || !restore_inequality_rows(n, m_eq, m_total, tol, verify_tol))
+    if(!restore_equality_rows(n, m_eq, m_total, tol, verify_tol) || !restore_inequality_rows(n, m_eq, m_total, tol, verify_tol))
     {
         lambda_full_.head(m_total).setZero();
         status_ = qp_status::infeasible;

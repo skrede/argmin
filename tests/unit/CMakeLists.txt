@@ -88,6 +88,7 @@ add_executable(argmin_unit_tests
     stepper_test.cpp
     active_set_qp_test.cpp
     active_set_qp_phase1_test.cpp
+    active_set_qp_restored_start_test.cpp
     active_set_qp_equilibration_test.cpp
     active_set_qp_dependent_rows_test.cpp
     active_set_qp_status_test.cpp

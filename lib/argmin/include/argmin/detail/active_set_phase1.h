@@ -20,8 +20,10 @@ namespace argmin::detail
 // moved onto the equality rows as given and, when they show no common point, again equilibrated, so a row of small
 // norm is not dropped as dependent. The rows as given come first because primal_feasible's absolute floor can excuse
 // a small row the equilibrated rows find inconsistent; an infeasible verdict returns their minimum-norm solution.
+// A moved start gets its working set rebuilt where it landed: a row active at the raw start may be slack there, and
+// a slack row left in the set can hold a positive multiplier that stops the loop short of the optimum.
 template <typename Scalar, int N, int M>
-inline bool active_set_qp_solver<Scalar, N, M>::restore_equality_rows(std::int32_t n, std::int32_t m_eq, Scalar tol, Scalar verify_tol)
+inline bool active_set_qp_solver<Scalar, N, M>::restore_equality_rows(std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol, Scalar verify_tol)
 {
     if(m_eq == 0)
         return true;
@@ -30,11 +32,15 @@ inline bool active_set_qp_solver<Scalar, N, M>::restore_equality_rows(std::int32
     if(!(residual_.head(m_eq).cwiseAbs().maxCoeff() > tol))
         return true;
     equality_scale_.head(m_eq).setOnes();
-    if(project_equalities(n, m_eq, tol, verify_tol))
-        return true;
-    x_.head(n) = rhs_padded_.head(n);
-    equality_row_scales<Scalar>(A_full_.leftCols(n), equality_scale_, m_eq);
-    return project_equalities_equilibrated(n, m_eq, verify_tol);
+    if(!project_equalities(n, m_eq, tol, verify_tol))
+    {
+        x_.head(n) = rhs_padded_.head(n);
+        equality_row_scales<Scalar>(A_full_.leftCols(n), equality_scale_, m_eq);
+        if(!project_equalities_equilibrated(n, m_eq, verify_tol))
+            return false;
+    }
+    compute_initial_working_set(x_.head(n), m_total, n, m_eq, verify_tol, admission::distance);
+    return true;
 }
 
 // The minimum-norm correction (Lemma 16.5), escalated to the pivoted factor when the unpivoted one is unreliable or
