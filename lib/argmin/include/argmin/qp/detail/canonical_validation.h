@@ -113,15 +113,17 @@ std::optional<qp_error> validate_sparse_form(const SparseMatrix& P, const Eigen:
     return std::nullopt;
 }
 
-// An infinite bound is a valid one-sided row; a NaN bound is not.
+// A lower bound of -inf or an upper bound of +inf leaves the row one-sided; a lower bound of +inf or an upper bound of
+// -inf admits no point, and a NaN bound is not a bound.
 template <class LD, class UD>
 std::optional<qp_error> validate_bound_rows(const Eigen::MatrixBase<LD>& l, const Eigen::MatrixBase<UD>& u)
 {
+    constexpr typename LD::Scalar inf = std::numeric_limits<typename LD::Scalar>::infinity();
     for(Eigen::Index i = 0; i < l.size(); ++i)
     {
         if(std::isnan(l[i]) || std::isnan(u[i]))
             return qp_error::non_finite_input;
-        if(l[i] > u[i])
+        if(l[i] > u[i] || l[i] == inf || u[i] == -inf)
             return qp_error::invalid_bounds;
     }
     return std::nullopt;

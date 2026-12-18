@@ -59,6 +59,24 @@ bool refused_or_certified(const expected<qp_result<double>, qp_error>& outcome)
     return !outcome || (outcome->status == qp_solve_status::primal_infeasible && outcome->x.allFinite());
 }
 
+bool refused_as_invalid_bounds(const expected<qp_result<double>, qp_error>& outcome)
+{
+    return !outcome && outcome.error() == qp_error::invalid_bounds;
+}
+
+// Expects the solver posed on the free row: a refused solve poses nothing, so the resolves would fail as unposed.
+template <class Solver>
+void check_unsatisfiable_resolves(Solver& solver, const qp_data& d)
+{
+    const Eigen::VectorXd below = Eigen::VectorXd::Constant(1, -inf);
+    const Eigen::VectorXd above = Eigen::VectorXd::Constant(1, inf);
+    CHECK(refused_as_invalid_bounds(solver.resolve(d.q, above, above)));
+    CHECK(refused_as_invalid_bounds(solver.resolve(d.q, below, below)));
+    const auto outcome = solver.resolve(d.q, below, above);
+    REQUIRE(outcome.has_value());
+    CHECK(outcome->status == qp_solve_status::solved);
+}
+
 oracle::qp_verdict judge_dense(const qp_data& d, const qp_result<double>& result)
 {
     return oracle::judge_qp(d.P, d.q, d.A, d.l, d.u, result, oracle::qp_tolerances_of(dense_qp_options<double>{}));
@@ -81,18 +99,24 @@ qp_result<double> reversed_resolve(dense_admm_qp_solver<double>& solver)
 
 }
 
-TEST_CASE("dense ADMM refuses a row bounded below by +inf or certifies it infeasible with a finite x", "[known-defect][!shouldfail]")
+TEST_CASE("dense ADMM refuses a row bounded below by +inf or certifies it infeasible with a finite x", "[qp]")
 {
     const qp_data d = unsatisfiable_row_qp();
     dense_admm_qp_solver<double> solver(2, 1);
     CHECK(refused_or_certified(solver.solve(d.P, d.q, d.A, d.l, d.u)));
+    CHECK(refused_as_invalid_bounds(solver.solve(d.P, d.q, d.A, -d.u, -d.l)));
+    REQUIRE(solver.solve(d.P, d.q, d.A, -d.l, d.u).has_value());
+    check_unsatisfiable_resolves(solver, d);
 }
 
-TEST_CASE("sparse ADMM refuses a row bounded below by +inf or certifies it infeasible with a finite x", "[known-defect][!shouldfail]")
+TEST_CASE("sparse ADMM refuses a row bounded below by +inf or certifies it infeasible with a finite x", "[qp]")
 {
     const qp_data d = unsatisfiable_row_qp();
     sparse_admm_qp_solver<double> solver;
     CHECK(refused_or_certified(solver.solve(sparse(d.P), d.q, sparse(d.A), d.l, d.u)));
+    CHECK(refused_as_invalid_bounds(solver.solve(sparse(d.P), d.q, sparse(d.A), -d.u, -d.l)));
+    REQUIRE(solver.solve(sparse(d.P), d.q, sparse(d.A), -d.l, d.u).has_value());
+    check_unsatisfiable_resolves(solver, d);
 }
 
 TEST_CASE("dense ADMM solves the duplicated-row QP at the shared bound", "[qp]")

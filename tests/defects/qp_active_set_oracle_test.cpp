@@ -28,12 +28,29 @@ Eigen::Matrix4d round_off_singular_hessian()
 
 }
 
-TEST_CASE("dense active-set QP refuses a row bounded below by +inf or reports it infeasible", "[known-defect][!shouldfail]")
+// A refused solve poses nothing, so the free-row solve is what lets the resolves reach the resolve path's bound check.
+TEST_CASE("dense active-set QP refuses a row bounded below by +inf or reports it infeasible", "[qp]")
 {
     const double inf = std::numeric_limits<double>::infinity();
+    const Eigen::MatrixXd P = Eigen::MatrixXd::Identity(2, 2);
+    const Eigen::VectorXd q = Eigen::VectorXd::Zero(2);
+    const Eigen::MatrixXd A = Eigen::RowVector2d(1.0, 0.0);
+    const Eigen::VectorXd below = Eigen::VectorXd::Constant(1, -inf);
+    const Eigen::VectorXd above = Eigen::VectorXd::Constant(1, inf);
     dense_active_set_qp_solver<double> solver(2, 1);
-    const auto outcome = solver.solve(Eigen::MatrixXd::Identity(2, 2), Eigen::VectorXd::Zero(2), Eigen::MatrixXd(Eigen::RowVector2d(1.0, 0.0)), Eigen::VectorXd::Constant(1, inf), Eigen::VectorXd::Constant(1, inf));
+    const auto outcome = solver.solve(P, q, A, above, above);
     CHECK((!outcome || outcome->status == qp_solve_status::primal_infeasible));
+    CHECK((!outcome && outcome.error() == qp_error::invalid_bounds));
+    const auto lowered = solver.solve(P, q, A, below, below);
+    CHECK((!lowered && lowered.error() == qp_error::invalid_bounds));
+    REQUIRE(solver.solve(P, q, A, below, above).has_value());
+    const auto raised = solver.resolve(q, above, above);
+    CHECK((!raised && raised.error() == qp_error::invalid_bounds));
+    const auto dropped = solver.resolve(q, below, below);
+    CHECK((!dropped && dropped.error() == qp_error::invalid_bounds));
+    const auto free_row = solver.resolve(q, below, above);
+    REQUIRE(free_row.has_value());
+    CHECK(free_row->status == qp_solve_status::solved);
 }
 
 TEST_CASE("dense active-set QP refuses a Hessian singular to round-off or returns a finite x", "[qp]")

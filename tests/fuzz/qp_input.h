@@ -157,7 +157,8 @@ inline void vector_faults(const Eigen::VectorXd& q, const Eigen::VectorXd& l, co
 {
     if(!q.allFinite() || l.hasNaN() || u.hasNaN())
         justified.demand(qp_error::non_finite_input);
-    if((l.array() > u.array()).any())
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    if((l.array() > u.array()).any() || (l.array() == inf).any() || (u.array() == -inf).any())
         justified.demand(qp_error::invalid_bounds);
 }
 
