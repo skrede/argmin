@@ -47,8 +47,7 @@ class active_set_qp_solver
                    * static_cast<long long>(sizeof(Scalar))
                <= EIGEN_STACK_ALLOCATION_LIMIT;
 
-    static constexpr int max_total_constraints =
-        bounds_fit_inline ? M + 2 * N : Eigen::Dynamic;
+    static constexpr int max_total_constraints = bounds_fit_inline ? M + 2 * N : Eigen::Dynamic;
 
     template <int Rows, int Cols, int MaxR, int MaxC>
     using bounded_matrix = Eigen::Matrix<Scalar, Rows, Cols, 0, MaxR, MaxC>;
@@ -169,6 +168,7 @@ private:
     bool project_equalities_equilibrated(std::int32_t n, std::int32_t m_eq, Scalar verify_tol);
     bool project_equalities_unpivoted(std::int32_t n, std::int32_t m_eq, Scalar tol, Scalar magnitude);
     bool restore_inequality_rows(std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol, Scalar verify_tol);
+    void certify_equalities(std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar verify_tol);
     std::int32_t factor_equalities_pivoted(std::int32_t n, std::int32_t m_eq);
     void solve_minimum_norm(std::int32_t n, std::int32_t m_eq, std::int32_t rank);
     bool equality_rows_consistent(std::int32_t n, std::int32_t m_eq, std::int32_t rank, Scalar verify_tol);

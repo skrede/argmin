@@ -5,6 +5,7 @@
 #include "argmin/detail/active_set_qp.h"
 #include "argmin/detail/givens_qr_update.h"
 #include "argmin/detail/qp_terminal_verification.h"
+#include "argmin/detail/qp_infeasibility_certificate.h"
 #include "argmin/options/qp_options.h"
 
 #include <Eigen/Core>
@@ -38,7 +39,7 @@ inline void active_set_qp_solver<Scalar, N, M>::run_active_set(std::int32_t n,
 
     if(!restore_equality_rows(n, m_eq, m_total, tol, verify_tol) || !restore_inequality_rows(n, m_eq, m_total, tol, verify_tol))
     {
-        status_ = qp_status::infeasible;
+        status_ = farkas_certificate_holds(A_full_.leftCols(n), b_full_, lambda_full_, m_eq, m_total, verify_tol, rhs_) ? qp_status::infeasible : qp_status::unverified;
         iters_ = 0;
         return;
     }

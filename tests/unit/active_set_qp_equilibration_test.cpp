@@ -85,7 +85,7 @@ TEST_CASE("active_set_qp_solver does not iterate from an equality landing that o
 {
     const auto r = solve_scaled<double>(Eigen::MatrixXd{{1e308, 1.0}, {0.0, 1.0}}, Eigen::VectorXd{{1e308, 1.0}}, Eigen::VectorXd::Ones(2),
                                         Eigen::VectorXd::Zero(2));
-    CHECK(r.status == qp_status::infeasible);
+    CHECK(r.status == qp_status::unverified);
     CHECK(r.iterations == 0);
     CHECK_FALSE(r.primal_feasible);
 }

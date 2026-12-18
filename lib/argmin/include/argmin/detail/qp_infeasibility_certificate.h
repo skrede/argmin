@@ -41,6 +41,25 @@ void certify_equality_rows(const QR& qr, Eigen::Index rank, const Eigen::MatrixB
     lambda.head(m_eq) = t.head(m_eq).cwiseProduct(scale.head(m_eq));
 }
 
+// The claim test of Stellato et al. (2020), Section 3.4, in this convention: a nonzero lambda with lambda_in >= 0,
+// |A^T lambda|_inf <= tol |lambda|_inf and b^T lambda > tol |lambda|_inf. A row without weight adds nothing, so the
+// infinite right-hand side of an absent bound is skipped.
+template <typename DerivedA, typename DerivedB, typename DerivedL, typename DerivedW, typename Scalar>
+bool farkas_certificate_holds(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b, const Eigen::MatrixBase<DerivedL>& lambda,
+                              std::int32_t m_eq, std::int32_t m_total, Scalar tol, Eigen::MatrixBase<DerivedW>& work)
+{
+    const auto lam = lambda.head(m_total);
+    const Scalar norm = lam.template lpNorm<Eigen::Infinity>();
+    if(!lam.allFinite() || !(norm > Scalar(0)) || (m_total > m_eq && lam.tail(m_total - m_eq).minCoeff() < Scalar(0)))
+        return false;
+    work.noalias() = A.topRows(m_total).transpose() * lam;
+    Scalar support = Scalar(0);
+    for(std::int32_t i = 0; i < m_total; ++i)
+        if(lam[i] != Scalar(0))
+            support += b[i] * lam[i];
+    return work.template lpNorm<Eigen::Infinity>() <= tol * norm && support > tol * norm;
+}
+
 // The part of a row in the null space of the equality rows, in the coordinates of qr's factor of A_eq^T; a row whose
 // part vanishes is fixed by the equality rows.
 template <typename QR, typename DerivedA, typename DerivedR, typename DerivedW>

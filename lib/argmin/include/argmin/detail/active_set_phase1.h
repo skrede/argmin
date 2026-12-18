@@ -40,7 +40,7 @@ inline bool active_set_qp_solver<Scalar, N, M>::restore_equality_rows(std::int32
         equality_row_scales<Scalar>(A_full_.leftCols(n), equality_scale_, m_eq);
         if(!project_equalities_equilibrated(n, m_eq, verify_tol))
         {
-            certify_equality_rows(qr_rr_, factor_equalities_pivoted(n, m_eq), b_full_, equality_scale_, m_eq, m_total, rhs_, residual_, lambda_full_);
+            certify_equalities(n, m_eq, m_total, verify_tol);
             return false;
         }
     }
@@ -117,6 +117,18 @@ inline bool active_set_qp_solver<Scalar, N, M>::restore_inequality_rows(std::int
         return true;
     feasibility_.certify(A_full_.leftCols(n), m_eq, m_total, lambda_full_);
     return false;
+}
+
+// The equilibrated factor can reach full rank where the rows as given are rank-deficient within rounding, which leaves
+// it no null direction to certify with; the rows as given are then certified instead.
+template <typename Scalar, int N, int M>
+inline void active_set_qp_solver<Scalar, N, M>::certify_equalities(std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar verify_tol)
+{
+    certify_equality_rows(qr_rr_, factor_equalities_pivoted(n, m_eq), b_full_, equality_scale_, m_eq, m_total, rhs_, residual_, lambda_full_);
+    if(farkas_certificate_holds(A_full_.leftCols(n), b_full_, lambda_full_, m_eq, m_total, verify_tol, rhs_))
+        return;
+    equality_scale_.head(m_eq).setOnes();
+    certify_equality_rows(qr_rr_, factor_equalities_pivoted(n, m_eq), b_full_, equality_scale_, m_eq, m_total, rhs_, residual_, lambda_full_);
 }
 
 // Column-pivoted factor of A_eq^T padded to n x n (zero columns add no rank), so a dependent row is dropped instead of

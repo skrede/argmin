@@ -108,6 +108,32 @@ split_problem degenerate_multiplier_rows()
             Eigen::VectorXd{{10.6260986328125, inf, inf, 36.250446319580078, 3.25030517578125, 0.0, 0.0, 0.0}}};
 }
 
+// Eight equality rows, exactly nonsingular but singular to working precision (condition near 4e15): the rows as given
+// factor at rank 7 and miss by far more than tol, while their equilibrated factor reaches full rank. P plays no part.
+split_problem near_singular_equalities()
+{
+    const Eigen::MatrixXd A{{0, -0.0849609375, 0, -64, 0, -256, 0, 1.5}, {0, -0.0849609375, 0, -64, 0, 464, 0, -41},
+                            {0, 0, 0, -0.0625, 0, 464, 0, -64}, {0.0009765625, 1, 0, 0, 0, 0.00390625, 0, 0.453125},
+                            {0, 0, 0, 0, 0, 0, 0, 0.0078125}, {1, 0, 0, 0, 0, 0, 0.015625, 0.03125},
+                            {8, 0.0048828125, 1, 8, 0, 0, 1, 0.00390625}, {-0.0849609375, 0, -64, -64, -64, 0, 0, 0.03125}};
+    const Eigen::VectorXd b{{0.0, 215296.0, 215296.0, 1.8125, 0.0, 0.015625, 1.0029296875, -0.1875}};
+    return {Eigen::MatrixXd::Identity(8, 8), Eigen::VectorXd::Zero(8), A, b, b};
+}
+
+// The result oracle's primal certificate leg on the split rows, with y = -lambda: a nonzero lambda, nonnegative on the
+// inequality rows, with |A^T lambda| <= 10 tol |lambda| and b^T lambda > 0.
+bool farkas_certified(const split_problem& p, const solver_type::result_type& r, double tol)
+{
+    const Eigen::Index m_eq = p.A_eq.rows();
+    const Eigen::Index m_in = p.A_in.rows();
+    const Eigen::VectorXd lambda_eq = r.lambda.head(m_eq);
+    const Eigen::VectorXd lambda_in = r.lambda.segment(m_eq, m_in);
+    const double norm = r.lambda.head(m_eq + m_in).cwiseAbs().maxCoeff();
+    const Eigen::VectorXd aty = p.A_eq.transpose() * lambda_eq + p.A_in.transpose() * lambda_in;
+    const bool signed_in = m_in == 0 || lambda_in.minCoeff() >= 0.0;
+    return norm > 0.0 && signed_in && aty.cwiseAbs().maxCoeff() <= 10.0 * tol * norm && p.b_eq.dot(lambda_eq) + p.b_in.dot(lambda_in) > 0.0;
+}
+
 // The result oracle's complementarity leg on the split rows: no inequality row slack beyond 10 tol (1 + |A x|) may carry
 // a multiplier beyond 10 tol (1 + max(|G x|, |A^T lambda|, |q|)).
 bool complementary(const split_problem& p, const solver_type::result_type& r, double tol)
@@ -145,4 +171,11 @@ TEST_CASE("active_set_qp_solver claims optimal only with every significant multi
     const auto r = p.solve(Eigen::VectorXd::Zero(8));
     CHECK(r.status != qp_status::infeasible);
     CHECK((r.status != qp_status::optimal || complementary(p, r, fuzz_options().tolerance)));
+}
+
+TEST_CASE("active_set_qp_solver reports rows infeasible only with a Farkas certificate", "[qp][qp_certificate]")
+{
+    const split_problem p = near_singular_equalities();
+    const auto r = p.solve(Eigen::VectorXd::Zero(8));
+    CHECK((r.status != qp_status::infeasible || farkas_certified(p, r, fuzz_options().tolerance)));
 }
