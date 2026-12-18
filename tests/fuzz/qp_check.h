@@ -138,19 +138,13 @@ bool admitted(const Outcome& outcome, const error_set& justified)
     return false;
 }
 
-template <typename Result>
-bool known_admm_failure(const Result& result, const std::string& failing)
-{
-    return failing.rfind("certificate", 0) == 0 && admm_infeasible_without_certificate(result.status);
-}
-
 template <typename PMatrix, typename AMatrix, typename Result>
-void judge(const PMatrix& P, const qp_vectors& v, const AMatrix& A, const Result& result, const oracle::qp_tolerances<double>& tol, bool admm)
+void judge(const PMatrix& P, const qp_vectors& v, const AMatrix& A, const Result& result, const oracle::qp_tolerances<double>& tol)
 {
     observe(result.objective_value);
     require(result.x.size() == v.q.size() && result.x.allFinite() != planted_violation, "a returned x is finite and of the problem's length");
     const oracle::qp_verdict verdict = oracle::judge_qp(P, v.q, A, v.l, v.u, result, tol);
-    if(verdict.ok || (admm && known_admm_failure(result, verdict.failing)))
+    if(verdict.ok)
         return;
     std::fprintf(stderr, "status %d, failing leg %s\n", static_cast<std::int32_t>(result.status), verdict.failing.c_str());
     require(false, "a returned result meets the claim its status makes");

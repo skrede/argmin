@@ -149,14 +149,14 @@ TEST_CASE("dense ADMM reports primal_infeasible on contradictory bounds", "[orac
     CHECK(dense_admm_solve(contradictory_bounds_qp()).status == qp_solve_status::primal_infeasible);
 }
 
-TEST_CASE("dense ADMM returns a primal infeasibility certificate in y", "[oracle][known-defect][!shouldfail]")
+TEST_CASE("dense ADMM returns a primal infeasibility certificate in y", "[oracle]")
 {
     const oracle::qp_verdict v = judge(contradictory_bounds_qp(), dense_admm_solve(contradictory_bounds_qp()));
     CAPTURE(v.failing);
     CHECK(v.ok);
 }
 
-TEST_CASE("QP oracle accepts the dense ADMM dual_infeasible iterate as an unbounded direction", "[oracle]")
+TEST_CASE("QP oracle accepts the dense ADMM unbounded direction", "[oracle]")
 {
     const qp_result<double> result = dense_admm_solve(unbounded_qp());
     REQUIRE(result.status == qp_solve_status::dual_infeasible);

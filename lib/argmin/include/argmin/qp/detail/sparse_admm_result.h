@@ -48,14 +48,21 @@ inline bool sparse_admm_qp_solver<Scalar>::adopt_polish(const sparse_qp_options<
     return true;
 }
 
+// On an infeasibility status x or y is the unscaled successive-iterate delta the termination test certified in this
+// call, recomputed from the same two iterates (Stellato et al. 2020, Section 3.4).
 template <scalar Scalar>
 inline void sparse_admm_qp_solver<Scalar>::write_result(result_type& out, bool polished, Scalar rpn, Scalar rdn)
 {
-    out.x = x_unscaled_;
-    if(m_ > 0)
-        out.y = y_unscaled_;
+    if(status_ == qp_solve_status::dual_infeasible)
+        out.x = D_.cwiseProduct(x_ - x_iter_prev_);
     else
+        out.x = x_unscaled_;
+    if(m_ == 0)
         out.y.resize(0);
+    else if(status_ == qp_solve_status::primal_infeasible)
+        out.y = E_.cwiseProduct(y_ - y_iter_prev_) / c_;
+    else
+        out.y = y_unscaled_;
     out.status = status_;
     out.iterations = iters_;
     out.polished = polished;

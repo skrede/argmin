@@ -1,8 +1,6 @@
 #ifndef HPP_GUARD_ARGMIN_TESTS_FUZZ_HARNESS_H
 #define HPP_GUARD_ARGMIN_TESTS_FUZZ_HARNESS_H
 
-#include "argmin/qp/qp_types.h"
-
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
 
@@ -91,13 +89,6 @@ inline bool active_set_near_singular_hessian(const Eigen::MatrixXd& P)
         return false;
     const Eigen::VectorXd eigenvalues = Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd>(P, Eigen::EigenvaluesOnly).eigenvalues();
     return eigenvalues.minCoeff() <= 1e-12 * std::max(1.0, eigenvalues.maxCoeff());
-}
-
-// The ADMM solvers return the last iterates, not the infeasibility certificates their termination test accepted:
-// y under primal_infeasible, and x under dual_infeasible.
-inline bool admm_infeasible_without_certificate(qp_solve_status status)
-{
-    return status == qp_solve_status::primal_infeasible || status == qp_solve_status::dual_infeasible;
 }
 
 }

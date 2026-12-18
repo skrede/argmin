@@ -153,7 +153,7 @@ TEST_CASE("dense ADMM reports dual_infeasible after a resolve that reverses the 
     CHECK(reversed_resolve(solver).status == qp_solve_status::dual_infeasible);
 }
 
-TEST_CASE("dense ADMM returns an unbounded direction in x after a resolve that reverses the linear term", "[known-defect][!shouldfail]")
+TEST_CASE("dense ADMM returns an unbounded direction in x after a resolve that reverses the linear term", "[qp]")
 {
     dense_admm_qp_solver<double> solver(1, 0);
     const qp_data d{Eigen::MatrixXd::Zero(1, 1), Eigen::VectorXd::Constant(1, 0.068359375), Eigen::MatrixXd(0, 1), Eigen::VectorXd(0), Eigen::VectorXd(0)};
@@ -162,7 +162,7 @@ TEST_CASE("dense ADMM returns an unbounded direction in x after a resolve that r
     CHECK(v.ok);
 }
 
-TEST_CASE("sparse ADMM returns a primal infeasibility certificate in y", "[known-defect][!shouldfail]")
+TEST_CASE("sparse ADMM returns a primal infeasibility certificate in y", "[qp]")
 {
     const qp_data d = contradictory_box_qp();
     sparse_admm_qp_solver<double> solver;

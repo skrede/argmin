@@ -101,8 +101,7 @@ std::string primal_certificate_failure(const qp_point<Scalar>& p, const qp_toler
     return support < Scalar(0) ? std::string() : std::string("certificate_support");
 }
 
-// Dual infeasibility certificate of the same paper and section, checked on x: finalize stores the last
-// iterate there, which grows along the unbounded direction, so the test is scale-free in ||x||.
+// Dual infeasibility certificate of the same paper and section, checked on x and scale-free in ||x||.
 template <typename Scalar>
 std::string dual_certificate_failure(const qp_point<Scalar>& p, const qp_tolerances<Scalar>& tol)
 {

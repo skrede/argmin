@@ -37,7 +37,7 @@ void judge_active_set(const qp_problem& p, const qp_vectors& v, const Result& re
 {
     if(active_set_near_singular_hessian(p.P))
         return;
-    judge(p.P, v, p.A, result, argmin::oracle::qp_tolerances_of(opts), false);
+    judge(p.P, v, p.A, result, argmin::oracle::qp_tolerances_of(opts));
 }
 
 void seed_and_resolve(field_reader& fields, solver_type& solver, const qp_problem& p, const options_type& opts, qp_capacity capacity)

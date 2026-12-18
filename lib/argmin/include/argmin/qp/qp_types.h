@@ -44,6 +44,10 @@ enum class qp_error : std::uint8_t
     factorization_failed
 };
 
+// On primal_infeasible y is a certificate (Stellato et al. 2020, Section 3.4): A^T y = 0 and
+// u^T max(y, 0) + l^T min(y, 0) < 0. On dual_infeasible x is an unbounded direction: P x = 0,
+// q^T x < 0, and A x stays within every finite bound's recession cone. Neither is normalized. The
+// ADMM solvers leave the other vector and the residual and objective fields at the last iterate.
 template <scalar Scalar = double, int N = argmin::dynamic_dimension>
 struct qp_result
 {

@@ -57,7 +57,7 @@ void seed_and_resolve(field_reader& fields, solver_type& solver, const qp_proble
     vector_faults(v.q, v.l, v.u, justified);
     const auto outcome = solver.resolve(v.q, v.l, v.u, opts);
     if(admitted(outcome, justified))
-        judge(to_sparse(p.P), v, to_sparse(p.A), *outcome, argmin::oracle::qp_tolerances_of(opts), true);
+        judge(to_sparse(p.P), v, to_sparse(p.A), *outcome, argmin::oracle::qp_tolerances_of(opts));
 }
 
 }
@@ -78,7 +78,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     const auto outcome = solver.solve(to_sparse(p.P), p.q, to_sparse(p.A), p.l, p.u, opts);
     if(!admitted(outcome, justified))
         return 0;
-    judge(to_sparse(p.P), qp_vectors{p.q, p.l, p.u}, to_sparse(p.A), *outcome, argmin::oracle::qp_tolerances_of(opts), true);
+    judge(to_sparse(p.P), qp_vectors{p.q, p.l, p.u}, to_sparse(p.A), *outcome, argmin::oracle::qp_tolerances_of(opts));
     seed_and_resolve(fields, solver, p, opts);
     return 0;
 }
