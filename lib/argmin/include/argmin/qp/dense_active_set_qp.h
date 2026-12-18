@@ -8,10 +8,10 @@
 // tolerance the operator-splitting solvers also apply becomes the equality a_i^T x = l_i; otherwise a finite lower
 // bound becomes a_i^T x >= l_i and a finite upper bound becomes -a_i^T x >= -u_i (infinite bounds skipped, matching the
 // finite-bound fold of the LSQ/LSEI QP). The recovered multipliers are sign-mapped back onto the OSQP dual y.
+// The start need not be feasible: the method assumes a feasible x0 (N&W Alg. 16.1), so the delegated solver first
+// moves a start that violates l <= A x0 <= u onto the mapped rows, and reports primal_infeasible when they have no
+// common point.
 // Inherited contract limits, checked up front and surfaced on the error channel, never hidden:
-//   - Feasible start. The active-set method assumes a feasible x0 (N&W Alg. 16.1). A start that violates
-//     l <= A x0 <= u on the mapped rows by more than the entry tolerance is rejected as qp_error::infeasible_start;
-//     the delegated solver moves one within it onto the rows.
 //   - Equality-row count <= n. More than n equality rows is rejected as qp_error::invalid_problem.
 //   - Convexity. A non-positive-definite reduced Hessian from the delegated solver maps to qp_error::invalid_problem.
 //   - Warm start is working-set-level: the retained x seeds the initial working set, not an ADMM dual trajectory.
@@ -172,7 +172,6 @@ private:
 
     std::optional<qp_error> run(result_type& out, const options_type& opts);
     std::int32_t count_equality_rows(const options_type& opts) const;
-    bool start_feasible(const options_type& opts);
     bool is_equality_row(std::int32_t i, const options_type& opts) const;
     std::int32_t split_rows(const options_type& opts);
     void copy_equality_row(std::int32_t i, std::int32_t& re);

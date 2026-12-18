@@ -27,7 +27,7 @@ with no callback anywhere in the loop:
 | name | form |
 | --- | --- |
 | `DenseAdmmQpSolver(n, m)` | dense operator splitting, constructed for a decision length and a maximum row count |
-| `DenseActiveSetQpSolver(n, m)` | dense active set; requires a feasible start, seeded through `warm_start()` |
+| `DenseActiveSetQpSolver(n, m)` | dense active set; its start, seeded through `warm_start()`, need not be feasible |
 | `SparseAdmmQpSolver()` | sparse operator splitting; matrices in compressed sparse column form |
 
 Each exposes `solve`, `resolve`, `warm_start` and `reset`. A constraint count of

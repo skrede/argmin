@@ -78,7 +78,7 @@ TEST_CASE("dense active-set QP solves from a warm start on its equality row", "[
     CHECK((outcome->x - Eigen::Vector2d(0.5, 0.5)).cwiseAbs().maxCoeff() <= 1e-12);
 }
 
-TEST_CASE("dense active-set QP resolves after its equality row moves away from the retained point", "[known-defect][!shouldfail]")
+TEST_CASE("dense active-set QP resolves after its equality row moves away from the retained point", "[qp]")
 {
     dense_active_set_qp_solver<double> solver(2, 1);
     REQUIRE(solved(warm_solve_on_row(solver)));
@@ -87,10 +87,11 @@ TEST_CASE("dense active-set QP resolves after its equality row moves away from t
     CHECK((solved(outcome) && (outcome->x - Eigen::Vector2d(0.75, 0.75)).cwiseAbs().maxCoeff() <= 1e-12));
 }
 
-TEST_CASE("dense active-set QP solves an equality-constrained QP from its default start", "[known-defect][!shouldfail]")
+TEST_CASE("dense active-set QP solves an equality-constrained QP from its default start", "[qp]")
 {
     const equality_row_qp d;
     const Eigen::VectorXd one = Eigen::VectorXd::Ones(1);
     dense_active_set_qp_solver<double> solver(2, 1);
-    CHECK(solved(solver.solve(d.P, d.q, d.A, one, one)));
+    const auto outcome = solver.solve(d.P, d.q, d.A, one, one);
+    CHECK((solved(outcome) && (outcome->x - Eigen::Vector2d(0.5, 0.5)).cwiseAbs().maxCoeff() <= 1e-12));
 }

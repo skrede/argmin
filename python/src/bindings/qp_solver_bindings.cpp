@@ -86,9 +86,8 @@ void register_qp_solvers(nb::module_& m)
         "the unconstrained program.");
     bind_dense_solver<dense_active_set_qp_solver<double>, dense_active_set_qp_options<>>(
         m, "DenseActiveSetQpSolver",
-        "Active-set solver for a dense quadratic program. It requires a feasible starting "
-        "point: seed one with warm_start() before solving a problem whose equality rows the "
-        "origin does not satisfy.");
+        "Active-set solver for a dense quadratic program. Its start, the origin or a point "
+        "seeded with warm_start(), need not satisfy the rows: the solver restores it first.");
     bind_sparse_solver(m);
 }
 

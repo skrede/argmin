@@ -8,7 +8,6 @@
 
 #include <Eigen/Core>
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -37,8 +36,6 @@ inline std::optional<qp_error> dense_active_set_qp_solver<Scalar, N>::run(result
     const std::int32_t m_eq = count_equality_rows(opts);
     if(m_eq > n_)
         return qp_error::invalid_problem;
-    if(m_ > 0 && !start_feasible(opts))
-        return qp_error::infeasible_start;
     const std::int32_t m_in = split_rows(opts);
     argmin::qp_options<Scalar> inner;
     inner.max_iterations = opts.max_iterations;
@@ -58,31 +55,6 @@ inline std::int32_t dense_active_set_qp_solver<Scalar, N>::count_equality_rows(c
         if(is_equality_row(i, opts))
             ++m_eq;
     return m_eq;
-}
-
-// Feasible-start contract: the delegated feasibility restoration corrects only the equality manifold, so a start
-// violating l <= A x0 <= u on the mapped rows is rejected before the split.
-template <scalar Scalar, int N>
-inline bool dense_active_set_qp_solver<Scalar, N>::start_feasible(const options_type& opts)
-{
-    ax_.head(m_).noalias() = A_.topRows(m_) * x0_.head(n_);
-    for(std::int32_t i = 0; i < m_; ++i)
-    {
-        const Scalar ai = ax_[i];
-        if(is_equality_row(i, opts))
-        {
-            if(std::abs(ai - l_[i]) > active_set_qp_defaults<Scalar>::feas_tol)
-                return false;
-        }
-        else
-        {
-            if(std::isfinite(l_[i]) && ai < l_[i] - active_set_qp_defaults<Scalar>::feas_tol)
-                return false;
-            if(std::isfinite(u_[i]) && ai > u_[i] + active_set_qp_defaults<Scalar>::feas_tol)
-                return false;
-        }
-    }
-    return true;
 }
 
 }

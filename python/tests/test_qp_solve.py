@@ -73,7 +73,7 @@ def test_the_iteration_cap_is_an_attribute_and_not_an_exception(argmin, kind):
     assert result.x.shape == (2,)
 
 
-@pytest.mark.parametrize("kind", ADMM)
+@pytest.mark.parametrize("kind", ALL)
 def test_infeasibility_is_an_attribute_and_not_an_exception(argmin, kind):
     P, q, A, _, _ = reference_problem()
     l = np.array([1.0, 0.0, 0.0])
@@ -82,18 +82,14 @@ def test_infeasibility_is_an_attribute_and_not_an_exception(argmin, kind):
     assert result.status == argmin.QpSolveStatus.primal_infeasible
 
 
-# The active-set adapter documents a feasible-start contract: it cannot certify
-# infeasibility, it rejects the start it was given. That is an argument
-# violation and belongs on the error channel, not in the status attribute.
-def test_the_active_set_solver_rejects_a_start_it_cannot_use(argmin):
-    P, q, A, _, _ = reference_problem()
-    l = np.array([1.0, 0.0, 0.0])
-    u = np.array([1.0, 0.2, 0.2])
+# The origin violates the equality row, and from it the lower bounds look active.
+@pytest.mark.parametrize("start", [np.array([0.1, 0.1]), np.zeros(2)])
+def test_the_active_set_solver_restores_a_start_that_violates_the_rows(argmin, start):
     solver = argmin.DenseActiveSetQpSolver(2, 3)
-    solver.warm_start(np.array([0.1, 0.1]))
-    with pytest.raises(argmin.ArgminError) as raised:
-        solver.solve(P, q, A, l, u)
-    assert raised.value.kind == argmin.ErrorKind.infeasible_start
+    solver.warm_start(start)
+    result = solver.solve(*reference_problem())
+    assert result.status == argmin.QpSolveStatus.solved
+    assert np.allclose(result.x, OPTIMUM, atol=1e-6)
 
 
 @pytest.mark.parametrize("kind", ALL)

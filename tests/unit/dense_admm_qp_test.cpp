@@ -441,8 +441,8 @@ TEST_CASE("dense_admm_qp certifies a trivially infeasible box", "[qp_infeasible]
 // ---------------------------------------------------------------------------
 // Adapter row-mapping and inherited-contract errors. The read-only active-set
 // adapter, given a feasible start, reaches the same optimum as the ADMM/Kraft
-// path on a mixed equality / one-sided / box problem; an inequality-infeasible
-// start and an over-determined equality set surface as checked errors.
+// path on a mixed equality / one-sided / box problem, and so does a start that
+// violates the rows; an over-determined equality set surfaces as a checked error.
 // ---------------------------------------------------------------------------
 TEST_CASE("dense_active_set_qp adapter maps OSQP rows and checks its contract",
           "[qp_adapter]")
@@ -475,15 +475,16 @@ TEST_CASE("dense_active_set_qp adapter maps OSQP rows and checks its contract",
     CHECK(r->status == qp_solve_status::solved);
     CHECK((r->x - ref->x).cwiseAbs().maxCoeff() <= 1e-6);
 
-    SECTION("inequality-infeasible start is rejected")
+    SECTION("a start that violates the rows is restored")
     {
         dense_active_set_qp_solver<double> a2(n, m);
         Eigen::VectorXd bad(n);
         bad << 10.0, 10.0;
         a2.warm_start(bad, Eigen::VectorXd());
         auto rbad = a2.solve(P, q, A, l, u);
-        REQUIRE_FALSE(rbad);
-        CHECK(rbad.error() == qp_error::infeasible_start);
+        REQUIRE(rbad);
+        CHECK(rbad->status == qp_solve_status::solved);
+        CHECK((rbad->x - ref->x).cwiseAbs().maxCoeff() <= 1e-6);
     }
 
     SECTION("over-determined equality set is rejected")
@@ -618,18 +619,22 @@ TEST_CASE("dense_active_set_qp honors its iteration budget and tolerance", "[qp_
 // primal seed shorter than the decision capacity or a dual seed longer than
 // the constraint capacity is refused and nothing is stored, while an empty
 // dual seed and a primal seed longer than the capacity are accepted. A seed far
-// outside the bounds makes storage observable: the next solve rejects it as an
-// infeasible start exactly when it was stored.
+// outside the bounds makes storage observable: the next solve, which restores
+// it, differs from a never-seeded solve exactly when it was stored.
 // ---------------------------------------------------------------------------
 TEST_CASE("dense_active_set_qp rejects a warm start whose length does not match", "[qp_warm]")
 {
     const osqp_problem p = seed_problem(4);
     const Eigen::VectorXd far{{10.0, 10.0, 10.0}};
     dense_active_set_qp_solver<double> solver(3, 4);
+    dense_active_set_qp_solver<double> never_seeded(3, 4);
+    const auto control = never_seeded.solve(p.P, p.q, p.A, p.l, p.u);
+    REQUIRE(control);
     const auto stored = [&]
     {
         const auto r = solver.solve(p.P, p.q, p.A, p.l, p.u);
-        return !r && r.error() == qp_error::infeasible_start;
+        REQUIRE(r);
+        return !same_solve(*r, *control);
     };
 
     SECTION("a primal seed shorter than the decision capacity")

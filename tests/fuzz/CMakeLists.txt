@@ -34,7 +34,7 @@ function(argmin_add_fuzz_target target minimum)
 endfunction()
 
 argmin_add_fuzz_target(fuzz_dense_admm_qp 15)
-argmin_add_fuzz_target(fuzz_dense_active_set_qp 14)
+argmin_add_fuzz_target(fuzz_dense_active_set_qp 15)
 argmin_add_fuzz_target(fuzz_sparse_admm_qp 11)
 
 # The same target with one oracle leg inverted, kept out of the replay tests; CI requires it to fail.
