@@ -38,50 +38,6 @@ Eigen::VectorXd start_on_row()
     return 1e9 * (direction - a * (a.dot(direction) / a.squaredNorm()));
 }
 
-// Five equality rows, then three narrow two-sided rows, whose only common points have |x| ~ 1e9 while |A x| stays near
-// 3e4; P = F F^T is shifted as the fuzz target builds it. A least-distance move that long misses a row by far more than
-// tol, within the componentwise terminal band, and the loop holds a working row at the residual it entered with.
-struct far_feasible_rows
-{
-    far_feasible_rows()
-        : G(8, 8), q{{-64.0, -256.0, 464.0, 464.0, 0.00390625, 0.0, 0.0, 0.0}}, A(8, 8),
-          l{{-53.578125, -53.125, -53.125, 1802.875, -29685.1875, -29726.125, -0.2421875, -14586.56640625}},
-          u{{-53.578125, -53.125, -53.125, 1802.875, -29685.1875, -29621.125, 0.24609375, -14586.53125}}, A_in(6, 8), b_in(6)
-    {
-        const double c = -0.0849609375;
-        Eigen::MatrixXd F(8, 8);
-        F << -64, 0, 0, c, c, 0, -64, -64,
-            -464, 0, 0, c, c, 0, -64, 0,
-            464, 0, 0, c, c, 0, -64, 0,
-            1, 0, 0, c, 0, 0, -64, 0,
-            0, 0, -0.00390625, c, 1, 0, -64, 0,
-            0.01171875, 0, c, c, 0, 0, -64, 0,
-            0, 0, c, c, 0, 0, -64, 0,
-            0, 0, c, c, 0.0048828125, 1, -64, 0;
-        A << 0, 0, 0, 0, c, 0.00390625, 0.0068359375, -64,
-            0, -5.125, 0.015625, c, c, 0, 0, -64,
-            0, -64, 0, c, c, 0, 0, -64,
-            0.0009765625, -256, 0, c, c, 0, 4, -64,
-            0, 0.001953125, 0, c, c, 0, -64, -0.0625,
-            1, -0.244140625, 0, c, c, 0, -64, 0,
-            8, 0.078125, 0, c, c, 0, -64, 0,
-            0.00390625, 0, 0, c, -236, 0, -64, 0;
-        const Eigen::MatrixXd gram = F * F.transpose();
-        G = 0.5 * (gram + gram.transpose());
-        G.diagonal().array() += 1e-2 * (1.0 + G.diagonal().maxCoeff());
-        A_in << A.bottomRows(3), -A.bottomRows(3);
-        b_in << l.tail(3), -u.tail(3);
-    }
-
-    Eigen::MatrixXd G;
-    Eigen::VectorXd q;
-    Eigen::MatrixXd A;
-    Eigen::VectorXd l;
-    Eigen::VectorXd u;
-    Eigen::MatrixXd A_in;
-    Eigen::VectorXd b_in;
-};
-
 }
 
 TEST_CASE("active_set_qp_solver reports max_iterations only when it reaches its iteration cap", "[qp]")
@@ -127,18 +83,4 @@ TEST_CASE("dense_active_set_qp_solver reports solved_inaccurate when its inner s
     REQUIRE(r.has_value());
     CHECK(r->status == argmin::qp_solve_status::solved_inaccurate);
     CHECK(r->iterations < static_cast<int>(opts.max_iterations));
-}
-
-TEST_CASE("active_set_qp_solver refines a restored start the least-distance move leaves outside a row", "[qp]")
-{
-    const far_feasible_rows p;
-    for(const Eigen::VectorXd& x0 : {Eigen::VectorXd{{0.0, 0.0, 0.0, -64.0, -64.0, 464.0, 464.0, 1.0}}, Eigen::VectorXd::Zero(8).eval()})
-    {
-        solver_type solver(8, 11);
-        const auto r = solver.solve(p.G, p.q, p.A.topRows(5), p.l.head(5), p.A_in, p.b_in, x0, argmin::qp_options<double>{});
-        const Eigen::VectorXd ax = p.A * r.x;
-        CAPTURE(x0[3]);
-        CHECK(r.status == qp_status::optimal);
-        CHECK((p.l - ax).cwiseMax(ax - p.u).cwiseMax(0.0).maxCoeff() <= 1e-6 * (1.0 + ax.cwiseAbs().maxCoeff()));
-    }
 }

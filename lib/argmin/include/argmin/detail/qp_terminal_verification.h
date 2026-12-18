@@ -56,8 +56,22 @@ bool violates_inequality_rows(const Eigen::MatrixBase<DerivedA>& A, const Eigen:
     return false;
 }
 
-// A working row can be slack at the returned point, so complementarity is checked: an inequality row whose
-// multiplier exceeds the dual floor must be active within the band its primal check allows.
+// A multiplier counts as zero when its row's share of A^T lambda lies within the stationarity band, a test invariant to
+// row scaling; a floor relative to the largest multiplier would let ill-determined equality multipliers hide any other.
+// A significant inequality multiplier must be nonnegative, and active within the band the primal check allows, since a
+// working row can be slack at the returned point.
+template <typename Scalar, typename DerivedR, typename DerivedX>
+bool inequality_multiplier_holds(const Eigen::MatrixBase<DerivedR>& a, Scalar b, const Eigen::MatrixBase<DerivedX>& x,
+                                 Scalar lam, Scalar tol, Scalar dual_band)
+{
+    if(!(std::abs(lam) * a.template lpNorm<Eigen::Infinity>() > dual_band))
+        return true;
+    if(lam < Scalar(0))
+        return false;
+    return b == -std::numeric_limits<Scalar>::infinity()
+           || a.dot(x) - b <= tol * (Scalar(1) + a.cwiseAbs().dot(x.cwiseAbs()) + std::abs(b));
+}
+
 template <typename Scalar, typename DerivedA, typename DerivedB, typename DerivedX, typename DerivedG,
           typename DerivedL, typename DerivedS>
 bool terminal_kkt_holds(const Eigen::MatrixBase<DerivedA>& A, const Eigen::MatrixBase<DerivedB>& b,
@@ -68,19 +82,15 @@ bool terminal_kkt_holds(const Eigen::MatrixBase<DerivedA>& A, const Eigen::Matri
     const auto lam = lambda.head(m_total);
     if(!(x.allFinite() && g.allFinite() && lam.allFinite()) || !terminal_primal_within(A, b, x, m_eq, m_total, tol))
         return false;
-    const Scalar dual_floor = -tol * (Scalar(1) + lam.template lpNorm<Eigen::Infinity>());
-    if(m_total > m_eq && lam.tail(m_total - m_eq).minCoeff() < dual_floor)
-        return false;
-    for(std::int32_t i = m_eq; i < m_total; ++i)
-        if(lam[i] > -dual_floor && b[i] != -std::numeric_limits<Scalar>::infinity()
-           && A.row(i).dot(x) - b[i] > tol * (Scalar(1) + A.row(i).cwiseAbs().dot(x.cwiseAbs()) + std::abs(b[i])))
-            return false;
     auto residual = scratch.head(x.size());
     residual.noalias() = A.topRows(m_total).transpose() * lam;
     const Scalar atl_inf = residual.template lpNorm<Eigen::Infinity>();
+    const Scalar dual_band = tol * (Scalar(1) + std::max(g.template lpNorm<Eigen::Infinity>(), atl_inf));
+    for(std::int32_t i = m_eq; i < m_total; ++i)
+        if(!inequality_multiplier_holds(A.row(i), b[i], x, lam[i], tol, dual_band))
+            return false;
     residual = g - residual;
-    return residual.template lpNorm<Eigen::Infinity>()
-           <= tol * (Scalar(1) + std::max(g.template lpNorm<Eigen::Infinity>(), atl_inf));
+    return residual.template lpNorm<Eigen::Infinity>() <= dual_band;
 }
 
 }

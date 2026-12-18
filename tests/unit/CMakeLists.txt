@@ -93,6 +93,7 @@ add_executable(argmin_unit_tests
     active_set_qp_equilibration_test.cpp
     active_set_qp_dependent_rows_test.cpp
     active_set_qp_status_test.cpp
+    active_set_qp_ill_scaled_test.cpp
     blocked_householder_test.cpp
     lsei_mode4_test.cpp
     compact_lbfgs_test.cpp
