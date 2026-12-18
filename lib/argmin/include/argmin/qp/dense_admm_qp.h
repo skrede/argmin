@@ -153,7 +153,7 @@ private:
 
     std::optional<qp_error> pose(const matrix<Scalar, N, N>& P, const vector<Scalar, N>& q, const matrix<Scalar, dynamic_dimension, N>& A, const vector<Scalar>& l,
                                  const vector<Scalar>& u, const dense_qp_options<Scalar>& opts);
-    bool problem_is_convex(const matrix<Scalar, N, N>& P);
+    bool problem_is_semidefinite(const matrix<Scalar, N, N>& P);
     void ruiz(const dense_qp_options<Scalar>& opts);
     void rescale_vectors();
     void compute_unscaled_from_scaled();

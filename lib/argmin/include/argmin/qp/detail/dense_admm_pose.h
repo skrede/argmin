@@ -1,6 +1,8 @@
 #ifndef HPP_GUARD_ARGMIN_QP_DETAIL_DENSE_ADMM_POSE_H
 #define HPP_GUARD_ARGMIN_QP_DETAIL_DENSE_ADMM_POSE_H
 
+#include "argmin/qp/detail/canonical_validation.h"
+
 #include "argmin/qp/dense_admm_qp.h"
 
 #include <Eigen/Core>
@@ -91,7 +93,7 @@ template <scalar Scalar, int N>
 inline std::optional<qp_error> dense_admm_qp_solver<Scalar, N>::pose(const matrix<Scalar, N, N>& P, const vector<Scalar, N>& q, const matrix<Scalar, dynamic_dimension, N>& A,
                                                                      const vector<Scalar>& l, const vector<Scalar>& u, const dense_qp_options<Scalar>& opts)
 {
-    if(opts.validate_convexity && !problem_is_convex(P))
+    if(!detail::objective_is_symmetric(P) || (opts.validate_convexity && !problem_is_semidefinite(P)))
         return qp_error::invalid_problem;
     posed_ = false;
     n_ = static_cast<std::int32_t>(P.rows());
@@ -116,19 +118,13 @@ inline std::optional<qp_error> dense_admm_qp_solver<Scalar, N>::pose(const matri
     return std::nullopt;
 }
 
-// Symmetry and inertia share one relative tolerance, 10 n eps: a P assembled from floating-point products carries
-// asymmetry and semidefinite round-off of that order.
+// The inertia test shares the symmetry check's relative tolerance, 10 n eps: a P assembled from floating-point
+// products carries semidefinite round-off of that order.
 template <scalar Scalar, int N>
-inline bool dense_admm_qp_solver<Scalar, N>::problem_is_convex(const matrix<Scalar, N, N>& P)
+inline bool dense_admm_qp_solver<Scalar, N>::problem_is_semidefinite(const matrix<Scalar, N, N>& P)
 {
     const std::int32_t n = static_cast<std::int32_t>(P.rows());
     const Scalar tol = Scalar(10) * static_cast<Scalar>(n) * std::numeric_limits<Scalar>::epsilon();
-    Scalar asymmetry = Scalar(0);
-    for(std::int32_t j = 0; j < n; ++j)
-        for(std::int32_t i = j + 1; i < n; ++i)
-            asymmetry = std::max(asymmetry, std::abs(P(i, j) - P(j, i)));
-    if(asymmetry > tol * std::max(Scalar(1), P.cwiseAbs().maxCoeff()))
-        return false;
     ldlt_P_.compute(P.template selfadjointView<Eigen::Lower>());
     if(ldlt_P_.info() != Eigen::Success)
         return false;

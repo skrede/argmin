@@ -12,6 +12,7 @@
 #include <limits>
 #include <cstdint>
 #include <optional>
+#include <algorithm>
 
 namespace argmin::detail
 {
@@ -111,6 +112,41 @@ std::optional<qp_error> validate_sparse_form(const SparseMatrix& P, const Eigen:
     if(!stored_entries_finite(P) || !stored_entries_finite(A) || !q.allFinite())
         return qp_error::non_finite_input;
     return std::nullopt;
+}
+
+// The system factors read only the lower triangle of P while the residuals and the objective read all of it, so an
+// asymmetric P would be solved as one problem and reported as another. A P assembled from floating-point products
+// carries asymmetry of order 10 n eps relative to its largest entry, which is accepted.
+template <class PD>
+bool objective_is_symmetric(const Eigen::MatrixBase<PD>& P)
+{
+    using Scalar = typename PD::Scalar;
+    const std::int32_t n = static_cast<std::int32_t>(P.rows());
+    const Scalar tol = Scalar(10) * static_cast<Scalar>(n) * std::numeric_limits<Scalar>::epsilon();
+    Scalar asymmetry = Scalar(0);
+    for(std::int32_t j = 0; j < n; ++j)
+        for(std::int32_t i = j + 1; i < n; ++i)
+            asymmetry = std::max(asymmetry, std::abs(P(i, j) - P(j, i)));
+    return !(asymmetry > tol * std::max(Scalar(1), P.cwiseAbs().maxCoeff()));
+}
+
+template <class SD>
+bool objective_is_symmetric(const Eigen::SparseMatrixBase<SD>& P)
+{
+    using Scalar = typename SD::Scalar;
+    const SD& M = P.derived();
+    const SD transposed = M.transpose();
+    const SD difference = M - transposed;
+    Scalar asymmetry = Scalar(0);
+    for(std::int32_t j = 0; j < static_cast<std::int32_t>(difference.cols()); ++j)
+        for(typename SD::InnerIterator it(difference, j); it; ++it)
+            asymmetry = std::max(asymmetry, std::abs(it.value()));
+    Scalar magnitude = Scalar(1);
+    for(std::int32_t j = 0; j < static_cast<std::int32_t>(M.cols()); ++j)
+        for(typename SD::InnerIterator it(M, j); it; ++it)
+            magnitude = std::max(magnitude, std::abs(it.value()));
+    const Scalar n = static_cast<Scalar>(M.rows());
+    return asymmetry <= Scalar(10) * n * std::numeric_limits<Scalar>::epsilon() * magnitude;
 }
 
 // A lower bound of -inf or an upper bound of +inf leaves the row one-sided; a lower bound of +inf or an upper bound of

@@ -36,7 +36,7 @@ inline void dense_admm_qp_solver<Scalar, N>::rebuild_rho_vec()
 }
 
 // llt_ reads only the lower triangle of K_, which agrees with the full-matrix uses of P_ in the dual residual and the
-// objective because pose rejects an asymmetric P; with validate_convexity off, that symmetry is the caller's obligation.
+// objective because pose rejects an asymmetric P.
 template <scalar Scalar, int N>
 inline bool dense_admm_qp_solver<Scalar, N>::build_and_factor_K()
 {

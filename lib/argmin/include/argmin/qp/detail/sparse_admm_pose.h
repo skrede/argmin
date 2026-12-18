@@ -5,6 +5,7 @@
 // quasi-definite KKT once; the sparsity pattern is fixed from here until the next pose.
 
 #include "argmin/qp/detail/admm_rho.h"
+#include "argmin/qp/detail/canonical_validation.h"
 
 #include "argmin/qp/sparse_admm_qp.h"
 
@@ -36,7 +37,7 @@ template <scalar Scalar>
 inline std::optional<qp_error> sparse_admm_qp_solver<Scalar>::pose(const sparse_type& P, const vector<Scalar>& q, const sparse_type& A, const vector<Scalar>& l,
                                                                    const vector<Scalar>& u, const sparse_qp_options<Scalar>& opts)
 {
-    if(opts.validate_convexity && !objective_is_symmetric(P))
+    if(!detail::objective_is_symmetric(P))
         return qp_error::invalid_problem;
     store_problem(P, q, A, l, u);
     sigma_ = static_cast<Scalar>(opts.sigma);
@@ -49,26 +50,6 @@ inline std::optional<qp_error> sparse_admm_qp_solver<Scalar>::pose(const sparse_
     seed_iterates(opts);
     posed_ = true;
     return std::nullopt;
-}
-
-// The system factor reads only the lower triangle of P while the residuals and the objective read all of it, so P
-// must be symmetric to the relative 10 n eps that floating-point assembly leaves. Positive semidefiniteness is assumed
-// on this path, not verified.
-template <scalar Scalar>
-inline bool sparse_admm_qp_solver<Scalar>::objective_is_symmetric(const sparse_type& P) const
-{
-    const sparse_type transposed = P.transpose();
-    const sparse_type difference = P - transposed;
-    Scalar asymmetry = Scalar(0);
-    for(std::int32_t j = 0; j < static_cast<std::int32_t>(difference.cols()); ++j)
-        for(typename sparse_type::InnerIterator it(difference, j); it; ++it)
-            asymmetry = std::max(asymmetry, std::abs(it.value()));
-    Scalar magnitude = Scalar(1);
-    for(std::int32_t j = 0; j < static_cast<std::int32_t>(P.cols()); ++j)
-        for(typename sparse_type::InnerIterator it(P, j); it; ++it)
-            magnitude = std::max(magnitude, std::abs(it.value()));
-    const Scalar n = static_cast<Scalar>(P.rows());
-    return asymmetry <= Scalar(10) * n * std::numeric_limits<Scalar>::epsilon() * magnitude;
 }
 
 // A retained iterate from a differently shaped problem carries no meaning, so a shape change drops it rather than

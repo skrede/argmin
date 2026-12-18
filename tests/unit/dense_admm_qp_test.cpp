@@ -1263,7 +1263,7 @@ TEST_CASE("dense_admm_qp reports a failed factorization instead of solving on it
 // fixed and large, so the condensed matrix factors even for the indefinite
 // objective: without detection the solve reports a clean status for a problem
 // whose answer carries no global-optimality guarantee. Turning the flag off
-// skips the check.
+// skips the inertia check, not the symmetry check.
 // ---------------------------------------------------------------------------
 TEST_CASE("dense_admm_qp rejects an asymmetric objective matrix", "[qp_convexity]")
 {
@@ -1277,11 +1277,6 @@ TEST_CASE("dense_admm_qp rejects an asymmetric objective matrix", "[qp_convexity
     const auto accepted = boxed_solve(rounded, true);
     REQUIRE(accepted);
     CHECK(accepted->status == qp_solve_status::solved);
-
-    SECTION("the flag turns the check off")
-    {
-        CHECK(boxed_solve(asymmetric, false));
-    }
 }
 
 TEST_CASE("dense_admm_qp rejects an indefinite objective matrix", "[qp_convexity]")

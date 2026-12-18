@@ -156,7 +156,6 @@ private:
     static bool factor_fresh(detail::sparse_kkt<Scalar>& kkt, const sparse_type& P, const sparse_type& A, Scalar sigma, const std::vector<Scalar>& rho_inv);
     std::optional<qp_error> validate_vectors(const vector<Scalar>& q, const vector<Scalar>& l, const vector<Scalar>& u) const;
     std::optional<qp_error> pose(const sparse_type& P, const vector<Scalar>& q, const sparse_type& A, const vector<Scalar>& l, const vector<Scalar>& u, const sparse_qp_options<Scalar>& opts);
-    bool objective_is_symmetric(const sparse_type& P) const;
     void store_problem(const sparse_type& P, const vector<Scalar>& q, const sparse_type& A, const vector<Scalar>& l, const vector<Scalar>& u);
     void size_workspaces();
     void ruiz(const sparse_qp_options<Scalar>& opts);

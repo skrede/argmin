@@ -102,10 +102,12 @@ bound.
 
 **Options.** `DenseQpOptions`, `SparseQpOptions` and `DenseActiveSetQpOptions`
 are passed as arguments, the last because the active-set solver takes its own
-three-field options rather than the splitting solvers'; both splitting options
-types carry `validate_convexity`, which defaults on and refuses an asymmetric
-objective matrix. Everything else is set through keyword arguments on a
-solver's constructor and read back through the snapshots. `SolverOptions`,
+three-field options rather than the splitting solvers'; both splitting solvers
+refuse an asymmetric objective matrix whatever their options say. Both splitting
+options types carry `validate_convexity`, which defaults on; on `DenseQpOptions`
+it refuses an indefinite objective matrix, and on `SparseQpOptions` it has no
+effect. Everything else is set through keyword arguments on a solver's
+constructor and read back through the snapshots. `SolverOptions`,
 `LineSearchOptions`, `LbfgsbOptions` with its `LbfgsbLineSearch` choice,
 `KraftSlsqpOptions`, `FilterSlsqpOptions` with its `RestorationStrategy`,
 `QpOptions` (the subproblem options both SLSQP solvers embed), `TrSqpOptions`
@@ -244,15 +246,17 @@ be factorized. A warm start the solver refuses raises like any other violation;
 it is never discarded.
 
 Bound ordering is checked by the quadratic-program solvers and by `Rosenbrock`,
-which raise `invalid_bounds` for a lower bound above its upper bound. The
-nonlinear solvers check each bound's length and refuse an entry that is not a
-number, but they do not check ordering: an inverted box is not refused at
-construction and reaches the method as given, so order the box before passing
-it. A count option — `max_iterations`, `stall_window`, `policy_stall_window`,
-`CmaesSolver`'s `population_size`, the `step_n` budget — must fit the unsigned
-field it is stored in; zero, a negative value or a value past the field's
-maximum raises `dimension_mismatch` rather than wrapping, and a value beyond a
-C++ `int` is refused with `TypeError` when the arguments are converted.
+which raise `invalid_bounds` for a lower bound above its upper bound; the
+quadratic-program solvers also raise it for a row bounded below by `+inf` or
+above by `-inf`. The nonlinear solvers check each bound's length and refuse an
+entry that is not a number, but they do not check ordering: an inverted box is
+not refused at construction and reaches the method as given, so order the box
+before passing it. A count option — `max_iterations`, `stall_window`,
+`policy_stall_window`, `CmaesSolver`'s `population_size`, the `step_n` budget —
+must fit the unsigned field it is stored in; zero, a negative value or a value
+past the field's maximum raises `dimension_mismatch` rather than wrapping, and a
+value beyond a C++ `int` is refused with `TypeError` when the arguments are
+converted.
 
 **A solve outcome is not an exception.** Reaching an iteration cap, stalling, or
 certifying a problem infeasible is an answer, and it travels as an enumeration

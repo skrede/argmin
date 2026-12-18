@@ -345,18 +345,16 @@ def test_a_dense_dual_seed_for_fewer_rows_than_capacity_is_consumed(argmin):
 
 
 @pytest.mark.parametrize("kind", ["dense_admm", "sparse_admm"])
-def test_an_asymmetric_objective_is_rejected_unless_convexity_checking_is_off(argmin, kind):
+@pytest.mark.parametrize("validate", [True, False])
+def test_an_asymmetric_objective_is_rejected_whatever_the_convexity_flag(argmin, kind, validate):
     _, q, A, l, u = reference_problem()
     P = np.array([[4.0, 1.5], [0.5, 2.0]])
     options = argmin.SparseQpOptions() if kind == "sparse_admm" else argmin.DenseQpOptions()
     assert options.validate_convexity is True
+    options.validate_convexity = validate
     with pytest.raises(argmin.ArgminError) as raised:
-        call_solve(make_solver(argmin, kind), kind, P, q, A, l, u)
+        if kind == "sparse_admm":
+            make_solver(argmin, kind).solve(sp.csc_matrix(P), q, sp.csc_matrix(A), l, u, options)
+        else:
+            make_solver(argmin, kind).solve(P, q, A, l, u, options)
     assert raised.value.kind == expect(argmin, "invalid_problem")
-
-    options.validate_convexity = False
-    if kind == "sparse_admm":
-        result = make_solver(argmin, kind).solve(sp.csc_matrix(P), q, sp.csc_matrix(A), l, u, options)
-    else:
-        result = make_solver(argmin, kind).solve(P, q, A, l, u, options)
-    assert result.x.shape == (2,)

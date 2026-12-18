@@ -20,10 +20,11 @@ namespace argmin
 //   (b) polish defaults true (OSQP ships it false) because the polished,
 //       SQP-inner-grade result is this solver's reason to exist.
 //
-// validate_convexity gates a pose-time symmetry and inertia check on P that costs
-// one extra factorization per pose and nothing per resolve; it defaults on because
-// an indefinite P can still yield a factorable condensed matrix and a non-global
-// point reported under a clean status.
+// validate_convexity gates a pose-time inertia check on P that costs one extra
+// factorization per pose and nothing per resolve; it defaults on because an
+// indefinite P can still yield a factorable condensed matrix and a non-global
+// point reported under a clean status. P's symmetry is checked at every pose
+// whatever the flag says.
 //
 // Reference: Stellato, Banjac, Goulart, Bemporad, Boyd (2020), "OSQP: An
 //            operator splitting solver for quadratic programs"; OSQP solver

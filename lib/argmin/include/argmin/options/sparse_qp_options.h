@@ -25,8 +25,9 @@ namespace argmin
 // polish) and their knobs are free to diverge without either type following the
 // other.
 //
-// validate_convexity gates a pose-time symmetry check on P, not an inertia test: on this
-// path positive semidefiniteness is assumed rather than verified.
+// validate_convexity has no effect on this solver: P's symmetry is checked at every
+// pose whatever the flag says, and positive semidefiniteness is assumed rather
+// than verified.
 //
 // Reference: Stellato, Banjac, Goulart, Bemporad, Boyd (2020), "OSQP: An
 //            operator splitting solver for quadratic programs"; OSQP solver

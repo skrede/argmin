@@ -1080,9 +1080,8 @@ TEST_CASE("sparse_admm_qp reports whether the caller's seed was used", "[qp_warm
 // ---------------------------------------------------------------------------
 // The system factor reads only the lower triangle of P while the residuals and
 // the objective read all of it, so an asymmetric P would be solved as one
-// problem and reported as another. Asymmetry at round-off level is accepted;
-// a rejected solve leaves the previously posed problem in place; the flag turns
-// the check off.
+// problem and reported as another. Asymmetry at round-off level is accepted,
+// and a rejected solve leaves the previously posed problem in place.
 // ---------------------------------------------------------------------------
 TEST_CASE("sparse_admm_qp rejects an asymmetric objective matrix", "[qp_convexity]")
 {
@@ -1111,10 +1110,5 @@ TEST_CASE("sparse_admm_qp rejects an asymmetric objective matrix", "[qp_convexit
         const Eigen::VectorXd bound = Eigen::VectorXd::Ones(2);
         CHECK_FALSE(solver.solve(to_sparse(unequal), q, A, -bound, bound));
         CHECK(solver.resolve(p.q, p.l, p.u));
-    }
-    SECTION("the flag turns the check off")
-    {
-        CHECK(boxed_solve(unequal, false));
-        CHECK(boxed_solve(one_sided, false));
     }
 }

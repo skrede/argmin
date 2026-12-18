@@ -62,6 +62,7 @@ add_executable(argmin_unit_tests
     polish_accept_test.cpp
     dense_admm_qp_test.cpp
     sparse_admm_qp_test.cpp
+    qp_symmetry_check_test.cpp
     sparse_control_qp_test.cpp
     sparse_polish_reuse_test.cpp
     admm_polish_correction_test.cpp
