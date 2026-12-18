@@ -313,6 +313,17 @@ def test_a_sparse_warm_start_before_any_solve_is_rejected(argmin):
     assert raised.value.kind == expect(argmin, "invalid_state")
 
 
+@pytest.mark.parametrize("kind", ALL)
+@pytest.mark.parametrize("argument", ["x", "y"])
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_a_non_finite_warm_start_is_rejected(argmin, kind, argument, value):
+    seed = {"x": FEASIBLE_START.copy(), "y": np.zeros(3)}
+    seed[argument][0] = value
+    with pytest.raises(argmin.ArgminError) as raised:
+        posed_solver(argmin, kind).warm_start(seed["x"], seed["y"])
+    assert raised.value.kind == expect(argmin, "non_finite_input")
+
+
 @pytest.mark.parametrize("kind", DENSE)
 def test_a_dense_dual_seed_beyond_the_constraint_capacity_is_rejected(argmin, kind):
     solver = make_solver(argmin, kind)

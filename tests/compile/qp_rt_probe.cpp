@@ -13,7 +13,6 @@
 
 #include <cstdint>
 #include <optional>
-#include <type_traits>
 
 namespace
 {
@@ -52,25 +51,13 @@ std::int32_t failures(const std::optional<argmin::qp_error>& error, const Result
     return !error && out.status == argmin::qp_solve_status::solved ? 0 : 1;
 }
 
-template <typename Solver, typename X>
-std::int32_t seed(Solver& solver, const X& x, const Eigen::VectorXd& y)
-{
-    if constexpr(std::is_void_v<decltype(solver.warm_start(x, y))>)
-    {
-        solver.warm_start(x, y);
-        return 0;
-    }
-    else
-        return solver.warm_start(x, y) ? 1 : 0;
-}
-
 template <typename Solver, typename Pm, typename Am, typename Qv>
 std::int32_t exercise(Solver solver, const Pm& P, const Qv& q, const Qv& q_next, const Am& A, const qp_data& d)
 {
     const auto solved = solver.solve(P, q, A, d.l, d.u);
     std::int32_t failed = failures(solved);
     if(solved.has_value())
-        failed += seed(solver, solved->x, solved->y);
+        failed += solver.warm_start(solved->x, solved->y) ? 1 : 0;
     failed += failures(solver.resolve(q_next, d.l, d.u));
     typename Solver::result_type out;
     failed += failures(solver.solve_into(P, q, A, d.l, d.u, out), out);

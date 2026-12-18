@@ -5,7 +5,7 @@
 // quasi-definite KKT once; the sparsity pattern is fixed from here until the next pose.
 
 #include "argmin/qp/detail/admm_rho.h"
-#include "argmin/qp/detail/canonical_validation.h"
+#include "argmin/qp/detail/objective_checks.h"
 
 #include "argmin/qp/sparse_admm_qp.h"
 

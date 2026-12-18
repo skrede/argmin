@@ -1004,10 +1004,11 @@ TEST_CASE("sparse_admm_qp reports a factorization failure as a factorization fai
 
 // ---------------------------------------------------------------------------
 // The seed fallback is observable. A seed counts as used exactly when its
-// primal part was consumed: a dual of the wrong length is replaced by zeros
+// primal part was consumed: a dual shorter than the rows is replaced by zeros
 // while the primal is kept, and the result matches an explicit zero-dual seed
-// bit for bit; a primal of the wrong length, no seed at all, or a seed carried
-// across a change of problem shape starts from zero and says so.
+// bit for bit; a primal of the wrong length is refused and the resolve
+// continues from the retained iterate; no seed at all, or a seed carried
+// across a change of problem shape, starts from zero and says so.
 // ---------------------------------------------------------------------------
 TEST_CASE("sparse_admm_qp reports whether the caller's seed was used", "[qp_warm]")
 {
@@ -1035,14 +1036,19 @@ TEST_CASE("sparse_admm_qp reports whether the caller's seed was used", "[qp_warm
     }
     SECTION("a primal seed of the wrong length")
     {
-        const auto control = resolve_from(seed_x, seed_y, cold);
+        const osqp_problem p = seed_problem(4);
+        sparse_admm_qp_solver<double> unseeded;
+        REQUIRE(unseeded.solve(to_sparse(p.P), p.q, to_sparse(p.A), p.l, p.u, probe));
+        const auto control = unseeded.resolve(1.05 * p.q, p.l, p.u, probe);
         REQUIRE(control);
-        CHECK_FALSE(control->warm_started);
-        for(const Eigen::VectorXd& x : {Eigen::VectorXd(seed_x.head(2)), Eigen::VectorXd()})
+        CHECK(control->warm_started);
+        for(const Eigen::VectorXd& x : {Eigen::VectorXd(seed_x.head(2)), Eigen::VectorXd(), Eigen::VectorXd(Eigen::VectorXd::Zero(4))})
         {
-            const auto result = resolve_from(x, seed_y, probe);
+            sparse_admm_qp_solver<double> refused;
+            REQUIRE(refused.solve(to_sparse(p.P), p.q, to_sparse(p.A), p.l, p.u, probe));
+            CHECK(refused.warm_start(x, seed_y) == qp_error::dimension_mismatch);
+            const auto result = refused.resolve(1.05 * p.q, p.l, p.u, probe);
             REQUIRE(result);
-            CHECK_FALSE(result->warm_started);
             CHECK(same_solve(*result, *control));
         }
     }
@@ -1064,7 +1070,7 @@ TEST_CASE("sparse_admm_qp reports whether the caller's seed was used", "[qp_warm
         const osqp_problem large = seed_problem(4);
         sparse_admm_qp_solver<double> reshaped;
         REQUIRE(reshaped.solve(to_sparse(small.P), small.q, to_sparse(small.A), small.l, small.u, probe));
-        reshaped.warm_start(seed_x, seed_y);
+        REQUIRE_FALSE(reshaped.warm_start(seed_x, seed_y.head(2)));
         const auto result =
             reshaped.solve(to_sparse(large.P), large.q, to_sparse(large.A), large.l, large.u, probe);
         REQUIRE(result);
@@ -1074,6 +1080,67 @@ TEST_CASE("sparse_admm_qp reports whether the caller's seed was used", "[qp_warm
             fresh.solve(to_sparse(large.P), large.q, to_sparse(large.A), large.l, large.u, cold);
         REQUIRE(control);
         CHECK(same_solve(*result, *control));
+    }
+}
+
+// A refused warm start writes nothing, so neither the retained iterate nor a
+// seed accepted before it is disturbed. Before the first pose there is no
+// length to hold a seed to, so only its finiteness is judged then.
+TEST_CASE("sparse_admm_qp refuses a non-finite warm start and keeps the earlier seed", "[qp_warm]")
+{
+    const sparse_qp_options<> probe = trajectory_options();
+    const osqp_problem p = seed_problem(4);
+    const auto pose = [&p, &probe](sparse_admm_qp_solver<double>& solver) { return solver.solve(to_sparse(p.P), p.q, to_sparse(p.A), p.l, p.u, probe); };
+    Eigen::VectorXd nan_x = seed_x;
+    nan_x[1] = std::numeric_limits<double>::quiet_NaN();
+    Eigen::VectorXd inf_y = seed_y;
+    inf_y[2] = inf;
+
+    SECTION("after a solve, with the retained iterate as the seed")
+    {
+        sparse_admm_qp_solver<double> unseeded;
+        REQUIRE(pose(unseeded));
+        const auto control = unseeded.resolve(1.05 * p.q, p.l, p.u, probe);
+        sparse_admm_qp_solver<double> solver;
+        REQUIRE(pose(solver));
+        CHECK(solver.warm_start(nan_x, seed_y) == qp_error::non_finite_input);
+        const auto result = solver.resolve(1.05 * p.q, p.l, p.u, probe);
+        REQUIRE(control);
+        REQUIRE(result);
+        CHECK(same_solve(*result, *control));
+    }
+    SECTION("after a solve, with an accepted seed")
+    {
+        sparse_admm_qp_solver<double> accepted;
+        REQUIRE(pose(accepted));
+        REQUIRE_FALSE(accepted.warm_start(seed_x, seed_y));
+        const auto control = accepted.resolve(1.05 * p.q, p.l, p.u, probe);
+        sparse_admm_qp_solver<double> solver;
+        REQUIRE(pose(solver));
+        REQUIRE_FALSE(solver.warm_start(seed_x, seed_y));
+        CHECK(solver.warm_start(nan_x, seed_y) == qp_error::non_finite_input);
+        CHECK(solver.warm_start(seed_x, inf_y) == qp_error::non_finite_input);
+        CHECK(solver.warm_start(seed_x, Eigen::VectorXd::Zero(5)) == qp_error::dimension_mismatch);
+        const auto result = solver.resolve(1.05 * p.q, p.l, p.u, probe);
+        sparse_admm_qp_solver<double> unseeded;
+        REQUIRE(pose(unseeded));
+        const auto retained = unseeded.resolve(1.05 * p.q, p.l, p.u, probe);
+        REQUIRE(control);
+        REQUIRE(result);
+        REQUIRE(retained);
+        CHECK(same_solve(*result, *control));
+        CHECK_FALSE(same_bits(result->x, retained->x));
+    }
+    SECTION("before the first solve")
+    {
+        sparse_admm_qp_solver<double> solver;
+        CHECK(solver.warm_start(nan_x, Eigen::VectorXd()) == qp_error::non_finite_input);
+        CHECK(solver.warm_start(seed_x, inf_y) == qp_error::non_finite_input);
+        CHECK_FALSE(solver.warm_start(Eigen::VectorXd(seed_x.head(2)), Eigen::VectorXd(Eigen::VectorXd::Zero(5))));
+        CHECK_FALSE(solver.warm_start(seed_x, seed_y));
+        const auto result = pose(solver);
+        REQUIRE(result);
+        CHECK(result->x.allFinite());
     }
 }
 

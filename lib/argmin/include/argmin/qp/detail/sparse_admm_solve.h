@@ -83,12 +83,21 @@ inline std::optional<qp_error> sparse_admm_qp_solver<Scalar>::validate_vectors(c
     return detail::validate_bound_rows(l, u);
 }
 
+// Before the first pose there are no sizes to hold a seed to, so its length is judged when the pose consumes it. The
+// seed is stored whole, so once posed a primal longer than the problem is refused rather than left unconsumed.
 template <scalar Scalar>
-inline void sparse_admm_qp_solver<Scalar>::warm_start(const vector<Scalar>& x, const vector<Scalar>& y)
+inline std::optional<qp_error> sparse_admm_qp_solver<Scalar>::warm_start(const vector<Scalar>& x, const vector<Scalar>& y)
 {
+    const std::int32_t n = posed_ ? n_ : static_cast<std::int32_t>(x.size());
+    const std::int32_t m = posed_ ? m_ : static_cast<std::int32_t>(y.size());
+    if(static_cast<std::int32_t>(x.size()) > n)
+        return qp_error::dimension_mismatch;
+    if(auto err = detail::validate_warm_start(x, y, n, m))
+        return err;
     ws_x_ = x;
     ws_y_ = y;
     has_warm_ = true;
+    return std::nullopt;
 }
 
 template <scalar Scalar>

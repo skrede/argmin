@@ -65,7 +65,7 @@ public:
     // iterate. No matrix crosses this boundary, so a pattern change requires a fresh solve_into().
     std::optional<qp_error> resolve_into(const vector<Scalar>& q, const vector<Scalar>& l, const vector<Scalar>& u, result_type& out, const sparse_qp_options<Scalar>& opts = {});
 
-    void warm_start(const vector<Scalar>& x, const vector<Scalar>& y);
+    std::optional<qp_error> warm_start(const vector<Scalar>& x, const vector<Scalar>& y);
 
     void reset();
 

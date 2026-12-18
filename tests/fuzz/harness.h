@@ -93,13 +93,6 @@ inline bool active_set_near_singular_hessian(const Eigen::MatrixXd& P)
     return eigenvalues.minCoeff() <= 1e-12 * std::max(1.0, eigenvalues.maxCoeff());
 }
 
-// The sparse ADMM warm_start has no error channel and accepts a non-finite seed, after which a solve can claim
-// solved with a non-finite x.
-inline bool sparse_admm_non_finite_seed(const Eigen::VectorXd& x, const Eigen::VectorXd& y)
-{
-    return !x.allFinite() || !y.allFinite();
-}
-
 // The ADMM solvers return the last iterates, not the infeasibility certificates their termination test accepted:
 // y under primal_infeasible, and x under dual_infeasible.
 inline bool admm_infeasible_without_certificate(qp_solve_status status)

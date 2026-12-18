@@ -94,7 +94,8 @@ public:
         check_vector_length(y, state_.posed_constraints(), "y");
         check_all_finite(x, "x");
         check_all_finite(y, "y");
-        solver_.warm_start(x, y);
+        if(const auto rejected = solver_.warm_start(x, y))
+            raise_qp_error(*rejected, "warm_start");
     }
 
     void reset()

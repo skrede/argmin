@@ -1,7 +1,7 @@
 #ifndef HPP_GUARD_ARGMIN_QP_DETAIL_DENSE_ADMM_POSE_H
 #define HPP_GUARD_ARGMIN_QP_DETAIL_DENSE_ADMM_POSE_H
 
-#include "argmin/qp/detail/canonical_validation.h"
+#include "argmin/qp/detail/objective_checks.h"
 
 #include "argmin/qp/dense_admm_qp.h"
 

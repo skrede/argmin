@@ -84,10 +84,8 @@ inline std::optional<qp_error> dense_admm_qp_solver<Scalar, N>::resolve_into(con
 template <scalar Scalar, int N>
 inline std::optional<qp_error> dense_admm_qp_solver<Scalar, N>::warm_start(const vector<Scalar, N>& x, const vector<Scalar>& y)
 {
-    if(x.size() < n_cap_ || static_cast<std::int32_t>(y.size()) > m_cap_)
-        return qp_error::dimension_mismatch;
-    if(!x.head(n_cap_).allFinite() || (y.size() > 0 && !y.allFinite()))
-        return qp_error::non_finite_input;
+    if(auto err = detail::validate_warm_start(x, y, n_cap_, m_cap_))
+        return err;
     ws_x_.head(n_cap_) = x.head(n_cap_);
     if(y.size() > 0)
         ws_y_.head(static_cast<std::int32_t>(y.size())) = y;

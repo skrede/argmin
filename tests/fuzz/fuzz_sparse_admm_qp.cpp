@@ -43,9 +43,9 @@ void seed_and_resolve(field_reader& fields, solver_type& solver, const qp_proble
     const qp_sequence sequence = decode_sequence(fields);
     if(sequence.seed_after)
     {
-        const qp_seed seed = decode_seed(fields, {static_cast<std::int32_t>(p.q.size()), static_cast<std::int32_t>(p.A.rows())});
-        if(!sparse_admm_non_finite_seed(seed.x, seed.y))
-            solver.warm_start(seed.x, seed.y);
+        const qp_capacity posed{static_cast<std::int32_t>(p.q.size()), static_cast<std::int32_t>(p.A.rows())};
+        const qp_seed seed = decode_seed(fields, posed);
+        check_seed(solver.warm_start(seed.x, seed.y), seed_faults(seed, posed));
     }
     if(!sequence.resolve)
         return;
@@ -73,7 +73,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         return 0;
     solver_type solver;
     if((fields.byte() & 1) != 0)
-        solver.warm_start(p.x_f, Eigen::VectorXd());
+        check_seed(solver.warm_start(p.x_f, Eigen::VectorXd()), error_set());
     const error_set justified = solve_faults(p, admm_options_valid(opts), {static_cast<std::int32_t>(p.q.size()), static_cast<std::int32_t>(p.A.rows())});
     const auto outcome = solver.solve(to_sparse(p.P), p.q, to_sparse(p.A), p.l, p.u, opts);
     if(!admitted(outcome, justified))

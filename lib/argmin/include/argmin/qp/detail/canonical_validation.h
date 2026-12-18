@@ -12,7 +12,6 @@
 #include <limits>
 #include <cstdint>
 #include <optional>
-#include <algorithm>
 
 namespace argmin::detail
 {
@@ -114,61 +113,6 @@ std::optional<qp_error> validate_sparse_form(const SparseMatrix& P, const Eigen:
     return std::nullopt;
 }
 
-// The system factors read only the lower triangle of P while the residuals and the objective read all of it, so an
-// asymmetric P would be solved as one problem and reported as another. A P assembled from floating-point products
-// carries asymmetry of order 10 n eps relative to its largest entry, which is accepted.
-template <class PD>
-bool objective_is_symmetric(const Eigen::MatrixBase<PD>& P)
-{
-    using Scalar = typename PD::Scalar;
-    const std::int32_t n = static_cast<std::int32_t>(P.rows());
-    const Scalar tol = Scalar(10) * static_cast<Scalar>(n) * std::numeric_limits<Scalar>::epsilon();
-    Scalar asymmetry = Scalar(0);
-    for(std::int32_t j = 0; j < n; ++j)
-        for(std::int32_t i = j + 1; i < n; ++i)
-            asymmetry = std::max(asymmetry, std::abs(P(i, j) - P(j, i)));
-    return !(asymmetry > tol * std::max(Scalar(1), P.cwiseAbs().maxCoeff()));
-}
-
-template <class SD>
-bool objective_is_symmetric(const Eigen::SparseMatrixBase<SD>& P)
-{
-    using Scalar = typename SD::Scalar;
-    const SD& M = P.derived();
-    const SD transposed = M.transpose();
-    const SD difference = M - transposed;
-    Scalar asymmetry = Scalar(0);
-    for(std::int32_t j = 0; j < static_cast<std::int32_t>(difference.cols()); ++j)
-        for(typename SD::InnerIterator it(difference, j); it; ++it)
-            asymmetry = std::max(asymmetry, std::abs(it.value()));
-    Scalar magnitude = Scalar(1);
-    for(std::int32_t j = 0; j < static_cast<std::int32_t>(M.cols()); ++j)
-        for(typename SD::InnerIterator it(M, j); it; ++it)
-            magnitude = std::max(magnitude, std::abs(it.value()));
-    const Scalar n = static_cast<Scalar>(M.rows());
-    return asymmetry <= Scalar(10) * n * std::numeric_limits<Scalar>::epsilon() * magnitude;
-}
-
-// Eigen's LDLT leaves the column below an exact zero pivot unscaled and drops it from L D L^T, so lambda_min(P) is
-// bounded below by -(sum of |D_k| |l_k|^2 over negative pivots + sum of the dropped columns' norms), up to round-off.
-template <class FD, class DD>
-bool factor_is_semidefinite(const Eigen::MatrixBase<FD>& ldlt, const Eigen::MatrixBase<DD>& d, typename DD::Scalar tol)
-{
-    using Scalar = typename DD::Scalar;
-    const Eigen::Index n = d.size();
-    Scalar hidden = Scalar(0);
-    for(Eigen::Index k = 0; k < n; ++k)
-    {
-        if(!std::isfinite(d[k]))
-            return false;
-        if(d[k] < Scalar(0))
-            hidden -= d[k] * (Scalar(1) + ldlt.col(k).tail(n - k - 1).squaredNorm());
-        else if(d[k] == Scalar(0))
-            hidden += ldlt.col(k).tail(n - k - 1).norm();
-    }
-    return std::isfinite(hidden) && hidden <= tol;
-}
-
 // A lower bound of -inf or an upper bound of +inf leaves the row one-sided; a lower bound of +inf or an upper bound of
 // -inf admits no point, and a NaN bound is not a bound.
 template <class LD, class UD>
@@ -182,6 +126,18 @@ std::optional<qp_error> validate_bound_rows(const Eigen::MatrixBase<LD>& l, cons
         if(l[i] > u[i] || l[i] == inf || u[i] == -inf)
             return qp_error::invalid_bounds;
     }
+    return std::nullopt;
+}
+
+// The primal seed is read over its first n entries. A dual seed shorter than the m rows is admitted, since a seed whose
+// length does not match the posed rows is replaced by zeros when it is consumed.
+template <class XD, class YD>
+std::optional<qp_error> validate_warm_start(const Eigen::MatrixBase<XD>& x, const Eigen::MatrixBase<YD>& y, std::int32_t n, std::int32_t m)
+{
+    if(x.size() < n || static_cast<std::int32_t>(y.size()) > m)
+        return qp_error::dimension_mismatch;
+    if(!x.head(n).allFinite() || (y.size() > 0 && !y.allFinite()))
+        return qp_error::non_finite_input;
     return std::nullopt;
 }
 

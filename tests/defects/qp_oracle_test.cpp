@@ -174,7 +174,7 @@ TEST_CASE("sparse ADMM returns a primal infeasibility certificate in y", "[known
     CHECK(v.ok);
 }
 
-TEST_CASE("sparse ADMM keeps a non-finite warm start out of the iterate", "[known-defect][!shouldfail]")
+TEST_CASE("sparse ADMM keeps a non-finite warm start out of the iterate", "[qp]")
 {
     const Eigen::VectorXd none(0);
     const Eigen::SparseMatrix<double> P = sparse(Eigen::MatrixXd::Identity(1, 1));
