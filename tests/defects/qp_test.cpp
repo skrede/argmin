@@ -9,6 +9,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
+#include <cstdint>
 
 using namespace argmin;
 
@@ -33,6 +35,19 @@ expected<qp_result<double>, qp_error> solve_rank_deficient(const dense_qp_option
 bool solved(const expected<qp_result<double>, qp_error>& outcome)
 {
     return outcome.has_value() && outcome->status == qp_solve_status::solved;
+}
+
+bool refused(const expected<qp_result<double>, qp_error>& outcome, qp_error error)
+{
+    return !outcome.has_value() && outcome.error() == error;
+}
+
+expected<qp_result<double>, qp_error> solve_unconstrained(const Eigen::MatrixXd& P)
+{
+    const std::int32_t n = static_cast<std::int32_t>(P.rows());
+    const Eigen::VectorXd none(0);
+    dense_admm_qp_solver<double> solver(n, 0);
+    return solver.solve(P, Eigen::VectorXd::Zero(n), Eigen::MatrixXd(0, n), none, none);
 }
 
 // min 0.5 |x|^2 on the equality row x0 + x1 = 1.
@@ -65,9 +80,21 @@ TEST_CASE("dense ADMM solves the rank-deficient semidefinite QP with the convexi
     CHECK(std::abs(outcome->x[2] - 1.0) <= 1e-3);
 }
 
-TEST_CASE("dense ADMM accepts a rank-deficient positive semidefinite Hessian under the default convexity check", "[known-defect][!shouldfail]")
+TEST_CASE("dense ADMM accepts a rank-deficient positive semidefinite Hessian under the default convexity check", "[qp]")
 {
     CHECK(solved(solve_rank_deficient(dense_qp_options<double>{})));
+}
+
+TEST_CASE("dense ADMM's convexity check decides by the inertia of P, not by a zero pivot in its factor", "[qp]")
+{
+    const Eigen::Vector3d v(0.3, -1.7, 2.1);
+    CHECK(solved(solve_unconstrained(Eigen::Vector2d(1.0, 0.0).asDiagonal())));
+    CHECK(solved(solve_unconstrained(v * v.transpose())));
+    CHECK(refused(solve_unconstrained(Eigen::Vector2d(1.0, -1e-3).asDiagonal()), qp_error::invalid_problem));
+    CHECK(refused(solve_unconstrained(Eigen::Matrix2d{{0.0, 1.0}, {1.0, 0.0}}), qp_error::invalid_problem));
+    CHECK(refused(solve_unconstrained(Eigen::Matrix2d{{-1e-20, 1.0}, {1.0, 0.0}}), qp_error::invalid_problem));
+    const double inf = std::numeric_limits<double>::infinity();
+    CHECK(refused(solve_unconstrained(Eigen::Matrix2d{{1.0, 0.0}, {0.0, inf}}), qp_error::non_finite_input));
 }
 
 TEST_CASE("dense active-set QP solves from a warm start on its equality row", "[qp]")

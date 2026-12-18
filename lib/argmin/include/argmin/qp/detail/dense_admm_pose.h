@@ -12,7 +12,6 @@
 #include <limits>
 #include <cstdint>
 #include <optional>
-#include <algorithm>
 
 namespace argmin
 {
@@ -118,18 +117,16 @@ inline std::optional<qp_error> dense_admm_qp_solver<Scalar, N>::pose(const matri
     return std::nullopt;
 }
 
-// The inertia test shares the symmetry check's relative tolerance, 10 n eps: a P assembled from floating-point
-// products carries semidefinite round-off of that order.
+// The inertia test shares the symmetry check's tolerance, 10 n eps relative to max|P|: a P assembled from
+// floating-point products carries semidefinite round-off of that order. LDLT::info() is not consulted, since it
+// reports a zero pivot followed by a nonzero one, which a rank-deficient semidefinite P produces.
 template <scalar Scalar, int N>
 inline bool dense_admm_qp_solver<Scalar, N>::problem_is_semidefinite(const matrix<Scalar, N, N>& P)
 {
-    const std::int32_t n = static_cast<std::int32_t>(P.rows());
-    const Scalar tol = Scalar(10) * static_cast<Scalar>(n) * std::numeric_limits<Scalar>::epsilon();
+    const Scalar n = static_cast<Scalar>(P.rows());
+    const Scalar tol = Scalar(10) * n * std::numeric_limits<Scalar>::epsilon() * P.cwiseAbs().maxCoeff();
     ldlt_P_.compute(P.template selfadjointView<Eigen::Lower>());
-    if(ldlt_P_.info() != Eigen::Success)
-        return false;
-    const Scalar d_max = std::max(ldlt_P_.vectorD().maxCoeff(), Scalar(0));
-    return ldlt_P_.vectorD().minCoeff() >= -tol * d_max;
+    return detail::factor_is_semidefinite(ldlt_P_.matrixLDLT(), ldlt_P_.vectorD(), tol);
 }
 
 }

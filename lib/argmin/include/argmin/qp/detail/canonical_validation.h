@@ -149,6 +149,26 @@ bool objective_is_symmetric(const Eigen::SparseMatrixBase<SD>& P)
     return asymmetry <= Scalar(10) * n * std::numeric_limits<Scalar>::epsilon() * magnitude;
 }
 
+// Eigen's LDLT leaves the column below an exact zero pivot unscaled and drops it from L D L^T, so lambda_min(P) is
+// bounded below by -(sum of |D_k| |l_k|^2 over negative pivots + sum of the dropped columns' norms), up to round-off.
+template <class FD, class DD>
+bool factor_is_semidefinite(const Eigen::MatrixBase<FD>& ldlt, const Eigen::MatrixBase<DD>& d, typename DD::Scalar tol)
+{
+    using Scalar = typename DD::Scalar;
+    const Eigen::Index n = d.size();
+    Scalar hidden = Scalar(0);
+    for(Eigen::Index k = 0; k < n; ++k)
+    {
+        if(!std::isfinite(d[k]))
+            return false;
+        if(d[k] < Scalar(0))
+            hidden -= d[k] * (Scalar(1) + ldlt.col(k).tail(n - k - 1).squaredNorm());
+        else if(d[k] == Scalar(0))
+            hidden += ldlt.col(k).tail(n - k - 1).norm();
+    }
+    return std::isfinite(hidden) && hidden <= tol;
+}
+
 // A lower bound of -inf or an upper bound of +inf leaves the row one-sided; a lower bound of +inf or an upper bound of
 // -inf admits no point, and a NaN bound is not a bound.
 template <class LD, class UD>
