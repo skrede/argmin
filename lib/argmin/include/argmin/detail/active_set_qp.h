@@ -224,8 +224,6 @@ private:
     Eigen::ColPivHouseholderQR<iws_qr_matrix> iws_qr_;
     constraint_vector lambda_full_;
 
-    constraint_matrix A_aug_;
-    constraint_vector b_aug_;
     // Both follow every other member: storage inserted ahead of existing members shifts their addresses, and Eigen's
     // alignment peeling on unaligned fixed-size storage then changes the rounding of some fixed-N sizes.
     n_square_matrix ZtG_;

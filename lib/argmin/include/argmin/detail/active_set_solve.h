@@ -45,8 +45,6 @@ inline active_set_qp_solver<Scalar, N, M>::active_set_qp_solver(std::int32_t n, 
     , iws_trial_(max_constraints, n)
     , iws_qr_(n, n)
     , lambda_full_(max_constraints)
-    , A_aug_(max_constraints, n)
-    , b_aug_(max_constraints)
     , ZtG_(n, n)
     , feasibility_(n, max_constraints)
     , equality_scale_(n)
