@@ -119,8 +119,9 @@ void lsei_multipliers(const Eigen::Matrix<Scalar, N, N>& E,
 
 // C is (m_eq x n), d (m_eq), E (n x n), f (n), G (m_ineq x n), h (m_ineq); x receives the solution, lambda_eq the
 // sign-free equality multipliers and lambda_ineq the inequality multipliers (>= 0, complementary with G x >= h). The
-// caller sizes ws with resize() and the NNLS scratch as ldp() documents. Returns 1 on success, 4 when the inequalities
-// are incompatible and 6 when C (or, without inequalities, the reduced E) is rank deficient.
+// caller sizes ws with resize() and the NNLS scratch as ldp() documents. Returns 1 on success, 2 when C has more rows
+// than variables, 4 when the inequalities are incompatible and 6 when C (or, without inequalities, the reduced E) is
+// rank deficient: the MODE codes of LSEI in Kraft's SLSQP (ACM TOMS Algorithm 733, 1994), 2 being "wrong dimensions".
 template <typename Scalar, int N, int MaxN>
 std::int32_t lsei(const Eigen::Matrix<Scalar, Eigen::Dynamic, N>& C,
                   const Eigen::Vector<Scalar, Eigen::Dynamic>& d,
@@ -146,6 +147,8 @@ std::int32_t lsei(const Eigen::Matrix<Scalar, Eigen::Dynamic, N>& C,
         if(lambda_eq.size() != 0) lambda_eq.setZero();
         return lsi<Scalar, N>(E, f, G, h, x, lambda_ineq, ws.lsi_ws, nnls_A, nnls_b, nnls_x_vec, nnls_w, nnls_ws, n, m_ineq);
     }
+    if(m_eq > n)
+        return 2;
     if(lambda_eq.size() != m_eq) lambda_eq.resize(m_eq);
     lambda_eq.setZero();
     if(lambda_ineq.size() != m_ineq) lambda_ineq.resize(m_ineq);

@@ -97,6 +97,7 @@ add_executable(argmin_unit_tests
     active_set_qp_ill_scaled_test.cpp
     blocked_householder_test.cpp
     lsei_mode4_test.cpp
+    lsei_dimension_test.cpp
     compact_lbfgs_test.cpp
     test_functions_test.cpp
     filter_nw_sqp_test.cpp
