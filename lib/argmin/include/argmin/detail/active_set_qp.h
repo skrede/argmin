@@ -198,7 +198,6 @@ private:
     // Fixed n x n padded factorization inputs, so the decompositions never resize; the structured padding (zero
     // rows / columns, identity trailing block) keeps the consumed factorization values bit-identical.
     n_square_matrix qr_full_in_;
-    n_square_matrix AY_pad_;
     n_square_matrix iws_pad_;
     n_vector rhs_;
     n_vector rhs_padded_;
@@ -208,11 +207,10 @@ private:
     n_vector g_k_;
     qp_status status_{qp_status::optimal};
     int iters_{0};
-    // Members rather than loop locals so each iteration's step, multipliers and AY product reuse storage.
+    // Members rather than loop locals so each iteration's step and multipliers reuse storage.
     n_vector x_;
     n_vector p_sub_;
     constraint_vector lambda_sub_;
-    q_matrix AY_;
 
     std::vector<int> W_;
     // Multipliers and working set last solved against, reported on the max-iteration exit.

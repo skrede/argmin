@@ -68,22 +68,11 @@ inline void active_set_qp_solver<Scalar, N, M>::solve_equality_subproblem_into(c
     p_z_.head(n) = llt_reduced_.solve(rhs_padded_.head(n));
     p_sub_.head(n).noalias() = Z_block * p_z_.head(nz);
 
-    AY_.topLeftCorner(m, rank).noalias() = A_W * Y_block;
     rhs_.head(n).noalias() = G * p_sub_.head(n);
     rhs_.head(n) += g_k;
-    rhs_lam_.head(rank).noalias() = Y_block.transpose() * rhs_.head(n);
-    // Pad AY^T (rank x rank, since rank == m) to a fixed n x n block-diagonal system [AY^T, 0; 0, I] and solve
-    // [rhs_lam; 0]. Column pivoting decouples across the zero off-diagonal blocks, so the top-block multiplier solution
-    // is bit-identical to solving AY^T alone while the constant n x n shape reuses the ColPiv storage.
-    AY_pad_.setZero(n, n);
-    AY_pad_.topLeftCorner(rank, m) = AY_.topLeftCorner(m, rank).transpose();
-    if(rank < n)
-        AY_pad_.bottomRightCorner(n - rank, n - rank).setIdentity();
-    rhs_padded_.head(n).setZero();
-    rhs_padded_.head(rank) = rhs_lam_.head(rank);
-    qr_rr_.compute(AY_pad_);
-    col_piv_qr_solve_in_place(qr_rr_, rhs_padded_.head(n), p_z_.head(n), residual_);
-    lambda_sub_.head(rank) = p_z_.head(rank);
+    // With A_W^T = Q R, A_W Y = R^T: the multipliers solve the triangular system R lambda = Y^T (G p + g).
+    lambda_sub_.head(m).noalias() = Y_block.transpose() * rhs_.head(n);
+    R_.topLeftCorner(m, m).template triangularView<Eigen::Upper>().solveInPlace(lambda_sub_.head(m));
 }
 
 }

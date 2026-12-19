@@ -21,7 +21,7 @@ inline void active_set_qp_solver<Scalar, N, M>::full_qr_factorize(const Eigen::R
     qr_full_in_.setZero(n, n);
     qr_full_in_.leftCols(m) = A_W.transpose();
     // The subproblem writes each of these before it reads it, so they are free while the factor is formed.
-    block_reflector_workspace<n_square_matrix> reflectors{ZtGZ_, ZtG_, AY_pad_};
+    block_reflector_workspace<n_square_matrix> reflectors{ZtGZ_, ZtG_, ZtGZ_padded_};
     qr_full_.compute(qr_full_in_, reflectors);
     Q_explicit_.setIdentity(n, n);
     apply_householder_sequence_on_the_left(qr_full_, Q_explicit_, residual_, reflectors);

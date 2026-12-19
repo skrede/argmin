@@ -14,6 +14,7 @@
 #include <Eigen/Core>
 
 #include <cmath>
+#include <cstdint>
 
 namespace argmin::detail
 {
@@ -122,6 +123,18 @@ void add_constraint_qr(
         // Q_new = Q_old * G  (right-multiply), where G is the Givens matrix
         g.apply_right(Q_explicit, i - 1, i);
     }
+}
+
+// The diagonal add_constraint_qr gives the new column is the norm of a_new outside range(A_W^T), which Q's trailing
+// n - rank columns span. Below epsilon * (rank + 1) * ||a_new||, the dimension-times-epsilon rank convention of the
+// working-set scans, a_new depends on the working set and adding it would leave R singular.
+template <typename Scalar, typename QMatrix, typename Derived>
+bool extends_working_set_rank(const QMatrix& Q_explicit, const Eigen::MatrixBase<Derived>& a_new, std::int32_t rank)
+{
+    Scalar outside(0);
+    for(std::int32_t j = rank; j < static_cast<std::int32_t>(Q_explicit.cols()); ++j)
+        outside = std::hypot(outside, Q_explicit.col(j).dot(a_new.transpose()));
+    return outside > Eigen::NumTraits<Scalar>::epsilon() * Scalar(rank + 1) * a_new.stableNorm();
 }
 
 // Remove a constraint from the QR factorization of A_W^T.

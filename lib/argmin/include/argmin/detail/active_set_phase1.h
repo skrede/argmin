@@ -55,7 +55,7 @@ template <typename Scalar, int N, int M>
 inline bool active_set_qp_solver<Scalar, N, M>::project_equalities(std::int32_t n, std::int32_t m_eq, Scalar tol, Scalar verify_tol)
 {
     // Only the equality subproblem reads these, and it writes each before reading it.
-    block_reflector_workspace<n_square_matrix> reflectors{ZtGZ_, ZtG_, AY_pad_};
+    block_reflector_workspace<n_square_matrix> reflectors{ZtGZ_, ZtG_, ZtGZ_padded_};
     qr_lambda_.compute(A_full_.topRows(m_eq).leftCols(n).transpose(), reflectors);
     const bool independent = equality_projection_is_reliable(qr_lambda_.matrixQR().diagonal(), m_eq, Eigen::NumTraits<Scalar>::epsilon());
     if(independent && project_equalities_unpivoted(n, m_eq, tol, equality_row_magnitude<Scalar>(A_full_.leftCols(n), x_.head(n), m_eq)))

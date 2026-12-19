@@ -2,6 +2,7 @@
 #define HPP_GUARD_ARGMIN_DETAIL_ACTIVE_SET_WORKING_SET_H
 
 #include "argmin/detail/active_set_qp.h"
+#include "argmin/detail/givens_qr_update.h"
 
 #include <Eigen/Core>
 
@@ -111,35 +112,44 @@ inline void active_set_qp_solver<Scalar, N, M>::admit_independent_rows(std::int3
     }
 }
 
-// Blocking step length (N&W eq. 16.29) over the rows outside the working set, read in place so no working-set matrix is
-// copied. Returns the step and the blocking row, or -1 when no row blocks.
-template <typename Scalar, int N, int M>
-inline std::pair<Scalar, std::int32_t> active_set_qp_solver<Scalar, N, M>::blocking_step_length_member(const Eigen::Ref<const n_vector>& x_k, const Eigen::Ref<const n_vector>& p_k,
-                                                                                                       std::int32_t m_total, std::int32_t n, std::int32_t n_eq) const
+// Nearest blocking row (N&W eq. 16.29) outside the working set, read in place so no working-set matrix is copied,
+// ordered by (ratio, index) and strictly after floor. Returns the ratio and the row, or -1 when none is below 1.
+template <typename Scalar, typename AMatrix, typename BVector, typename XVector, typename PVector>
+std::pair<Scalar, std::int32_t>
+nearest_blocking_row(const AMatrix& A, const BVector& b, const std::vector<int>& W, const XVector& x_k, const PVector& p_k, std::int32_t m_total, std::int32_t n, std::int32_t n_eq, std::pair<Scalar, std::int32_t> floor)
 {
-    Scalar alpha = Scalar(1);
-    std::int32_t blocking_idx = -1;
+    std::pair<Scalar, std::int32_t> nearest{Scalar(1), -1};
     for(std::int32_t i = n_eq; i < m_total; ++i)
     {
-        bool in_W = false;
-        for(std::int32_t w : W_)
-            if(w == i) { in_W = true; break; }
-        if(in_W) continue;
-
-        Scalar atp = A_full_.row(i).head(n).dot(p_k);
-        if(atp < Scalar(0))
-        {
-            Scalar slack = A_full_.row(i).head(n).dot(x_k) - b_full_[i];
-            Scalar ratio = -slack / atp;
-            if(ratio < alpha)
-            {
-                alpha = ratio;
-                blocking_idx = i;
-            }
-        }
+        if(std::find(W.begin(), W.end(), i) != W.end())
+            continue;
+        const Scalar atp = A.row(i).head(n).dot(p_k);
+        if(!(atp < Scalar(0)))
+            continue;
+        const Scalar ratio = -(A.row(i).head(n).dot(x_k) - b[i]) / atp;
+        if(ratio < nearest.first && (ratio > floor.first || (ratio == floor.first && i > floor.second)))
+            nearest = {ratio, i};
     }
-    alpha = std::max(alpha, Scalar(0));
-    return {alpha, blocking_idx};
+    return nearest;
+}
+
+// A row dependent on the working set has a^T p = 0 in exact arithmetic, so it cannot block (N&W Section 16.5): it is
+// passed over for the next blocking row or the full step, which keeps the working set at full row rank. Returns the
+// step and the blocking row, or -1 when no row blocks.
+template <typename Scalar, int N, int M>
+inline std::pair<Scalar, std::int32_t>
+active_set_qp_solver<Scalar, N, M>::blocking_step_length_member(const Eigen::Ref<const n_vector>& x_k, const Eigen::Ref<const n_vector>& p_k, std::int32_t m_total, std::int32_t n, std::int32_t n_eq) const
+{
+    const auto rank = static_cast<std::int32_t>(W_.size());
+    std::pair<Scalar, std::int32_t> blocking{-std::numeric_limits<Scalar>::infinity(), -1};
+    for(;;)
+    {
+        blocking = nearest_blocking_row(A_full_, b_full_, W_, x_k, p_k, m_total, n, n_eq, blocking);
+        if(blocking.second < 0)
+            return {Scalar(1), -1};
+        if(!qr_valid_ || extends_working_set_rank<Scalar>(Q_explicit_, A_full_.row(blocking.second).head(n), rank))
+            return {std::max(blocking.first, Scalar(0)), blocking.second};
+    }
 }
 
 }
