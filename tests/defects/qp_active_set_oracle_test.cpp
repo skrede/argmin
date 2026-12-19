@@ -5,12 +5,15 @@
 #include "argmin/qp/qp_types.h"
 #include "argmin/qp/dense_active_set_qp.h"
 
+#include "argmin/detail/active_set_qp.h"
+
 #include "argmin/options/dense_active_set_qp_options.h"
 
 #include <Eigen/Core>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <limits>
 
 using namespace argmin;
@@ -77,4 +80,28 @@ TEST_CASE("dense active-set QP claims solved on a singular reduced Hessian only 
     const auto outcome = solver.solve(b * b.transpose(), q, A, bounds, bounds);
     const bool claims_solved = outcome && outcome->status == qp_solve_status::solved;
     CHECK((!claims_solved || oracle::judge_qp(Eigen::MatrixXd(b * b.transpose()), q, A, bounds, bounds, *outcome, oracle::qp_tolerances_of(dense_active_set_qp_options<double>{})).ok));
+}
+
+// The feasibility projection lands on (1e10, 1), but the working-set scan ranks the pair by unscaled rank, drops the
+// unit row and the loop leaves it at x2 = 0.
+TEST_CASE("active-set QP solves nonsingular equality rows with a row of small norm", "[known-defect][!shouldfail]")
+{
+    detail::active_set_qp_solver<double> solver(2, 2);
+    const auto r = solver.solve(Eigen::MatrixXd::Identity(2, 2).eval(), Eigen::VectorXd::Zero(2), Eigen::MatrixXd{{1e-17, 0.0}, {0.0, 1.0}}, Eigen::VectorXd{{1e-7, 1.0}},
+                                Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), Eigen::VectorXd::Zero(2));
+    CHECK(r.status == detail::qp_status::optimal);
+    CHECK(r.primal_feasible);
+    CHECK(std::abs(r.x[0] - 1e10) <= 1e-2);
+    CHECK(std::abs(r.x[1] - 1.0) <= 1e-12);
+}
+
+TEST_CASE("active-set QP solves nonsingular equality rows with a row of small norm in single precision", "[known-defect][!shouldfail]")
+{
+    detail::active_set_qp_solver<float> solver(2, 2);
+    const auto r = solver.solve(Eigen::MatrixXf::Identity(2, 2).eval(), Eigen::VectorXf::Zero(2), Eigen::MatrixXf{{1e-8f, 0.0f}, {0.0f, 1.0f}}, Eigen::VectorXf{{1e-3f, 1.0f}},
+                                Eigen::MatrixXf(0, 2), Eigen::VectorXf(0), Eigen::VectorXf::Zero(2));
+    CHECK(r.status == detail::qp_status::optimal);
+    CHECK(r.primal_feasible);
+    CHECK(std::abs(r.x[0] - 1e5f) <= 0.1f);
+    CHECK(std::abs(r.x[1] - 1.0f) <= 1e-6f);
 }

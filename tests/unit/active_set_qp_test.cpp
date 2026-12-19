@@ -332,7 +332,7 @@ TEST_CASE("terminal verification leaves an equality multiplier's sign free", "[q
     const Eigen::VectorXd x{{1.0, 1.0}};
     Eigen::VectorXd scratch(2);
     const auto holds = [&](const Eigen::VectorXd& g, const Eigen::VectorXd& lambda) {
-        return terminal_kkt_holds(A, b, x, g, lambda, 1, 2, tol, scratch);
+        return terminal_kkt_holds(A, b, Eigen::MatrixXd::Zero(2, 2), g, x, x, g, lambda, 1, 2, tol, scratch);
     };
     REQUIRE(holds(Eigen::VectorXd{{-1.0, 1.0}}, Eigen::VectorXd{{-1.0, 1.0}}));
     // A multiplier of -1 on the inequality row against a floor of -tol (1 + 1).
@@ -642,7 +642,7 @@ TEST_CASE("active_set_qp_solver does not return optimal for an infeasible termin
     Eigen::VectorXd g{{0.5, 0.5}};
     Eigen::VectorXd lambda{{0.5}};
     Eigen::VectorXd scratch(2);
-    const auto holds = [&] { return terminal_kkt_holds(A, b, x, g, lambda, 0, 1, tol, scratch); };
+    const auto holds = [&] { return terminal_kkt_holds(A, b, Eigen::MatrixXd::Zero(2, 2), g, x, x, g, lambda, 0, 1, tol, scratch); };
     REQUIRE(holds());
 
     SECTION("primal feasibility")
@@ -722,31 +722,6 @@ TEST_CASE("active_set_qp_solver does not return optimal for an infeasible termin
     }
 }
 
-TEST_CASE("active-set projection judges a large start by its backward error", "[qp][qp_rank]")
-{
-    // One consistent row through the origin, so the minimizer of 0.5 ||x||^2 is x = 0. From a
-    // start of magnitude s the projected residual is rounding of order epsilon * s, which an
-    // absolute tolerance would read as an inconsistent system.
-    const Eigen::MatrixXd A_eq{{0.3, 0.7, 1.1}};
-    const Eigen::VectorXd direction{{1.37, -0.91, 0.53}};
-    const auto solve = [&](double scale) {
-        const Eigen::VectorXd x0 = scale * direction;
-        return solve_stateful(Eigen::MatrixXd::Identity(3, 3), Eigen::VectorXd::Zero(3), A_eq, Eigen::VectorXd::Zero(1), Eigen::MatrixXd(0, 3),
-                              Eigen::VectorXd(0), x0);
-    };
-
-    for(const double scale : {1e5, 1e6})
-    {
-        const auto result = solve(scale);
-        CHECK(result.status == qp_status::optimal);
-        CHECK(result.x.lpNorm<Eigen::Infinity>() < 1e-12 * scale);
-    }
-
-    // At 1e8 the terminal check still bounds the residual by the landed x ~ 0 rather than the
-    // cancelled start, so the correct point is reported unverified, never infeasible.
-    CHECK(solve(1e8).status == qp_status::unverified);
-}
-
 TEST_CASE("a far bound on another row neither excuses active-set terminal verification nor hides an inconsistency proof",
           "[qp][qp_kkt]")
 {
@@ -763,7 +738,7 @@ TEST_CASE("a far bound on another row neither excuses active-set terminal verifi
     const Eigen::VectorXd lambda{{0.5, 0.0, 0.0}};
     Eigen::VectorXd scratch(2);
     const double tol = std::sqrt(std::numeric_limits<double>::epsilon());
-    CHECK_FALSE(terminal_kkt_holds(A_in, b_in, x0, x0, lambda, 0, 3, tol, scratch));
+    CHECK_FALSE(terminal_kkt_holds(A_in, b_in, Eigen::MatrixXd::Zero(2, 2), x0, x0, x0, x0, lambda, 0, 3, tol, scratch));
     const auto result = solve_stateful(Eigen::MatrixXd::Identity(2, 2), Eigen::VectorXd::Zero(2), Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), A_in, b_in, x0);
     CHECK(result.status == qp_status::infeasible);
 }

@@ -124,7 +124,7 @@ inline void active_set_qp_solver<Scalar, N, M>::run_active_set(std::int32_t n,
             if(drop == -1)
             {
                 build_full_lambda(lambda_sub_, W_, m_total, lambda_full_);
-                const bool verified = terminal_kkt_holds(A_full_.leftCols(n), b_full_, x, g_k_.head(n),
+                const bool verified = terminal_kkt_holds(A_full_.leftCols(n), b_full_, G, d, x0, x, g_k_.head(n),
                                                          lambda_full_, m_eq, m_total, verify_tol, rhs_);
                 status_ = verified ? qp_status::optimal : qp_status::unverified;
                 iters_ = iter;

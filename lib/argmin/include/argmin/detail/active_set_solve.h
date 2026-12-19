@@ -73,7 +73,7 @@ inline typename active_set_qp_solver<Scalar, N, M>::result_type active_set_qp_so
     assemble_constraints(m_eq, m_ineq, A_eq, b_eq, A_ineq, b_ineq);
     run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
     result_type res;
-    write_result(res, n, m_eq, m_eq + m_ineq, opts.tolerance);
+    write_result(res, x0, n, m_eq, m_eq + m_ineq, opts.tolerance);
     return res;
 }
 
@@ -94,7 +94,7 @@ inline void active_set_qp_solver<Scalar, N, M>::solve_into(const Eigen::Matrix<S
     const std::int32_t m_ineq = static_cast<std::int32_t>(A_ineq.rows());
     assemble_constraints(m_eq, m_ineq, A_eq, b_eq, A_ineq, b_ineq);
     run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
-    write_result(out, n, m_eq, m_eq + m_ineq, opts.tolerance);
+    write_result(out, x0, n, m_eq, m_eq + m_ineq, opts.tolerance);
 }
 
 template <typename Scalar, int N, int M>
@@ -115,7 +115,7 @@ inline typename active_set_qp_solver<Scalar, N, M>::result_type active_set_qp_so
     const std::int32_t m_aug = assemble_box(n, A_eq, b_eq, A_ineq, b_ineq, lower, upper);
     run_active_set(n, m_eq, m_aug, G, d, x0, opts);
     result_type res;
-    write_result(res, n, m_eq, m_eq + m_aug, opts.tolerance);
+    write_result(res, x0, n, m_eq, m_eq + m_aug, opts.tolerance);
     return res;
 }
 
@@ -137,11 +137,12 @@ inline void active_set_qp_solver<Scalar, N, M>::solve_into(const Eigen::Matrix<S
     const std::int32_t m_eq = static_cast<std::int32_t>(A_eq.rows());
     const std::int32_t m_aug = assemble_box(n, A_eq, b_eq, A_ineq, b_ineq, lower, upper);
     run_active_set(n, m_eq, m_aug, G, d, x0, opts);
-    write_result(out, n, m_eq, m_eq + m_aug, opts.tolerance);
+    write_result(out, x0, n, m_eq, m_eq + m_aug, opts.tolerance);
 }
 
 template <typename Scalar, int N, int M>
-inline void active_set_qp_solver<Scalar, N, M>::write_result(result_type& out, std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol) const
+inline void active_set_qp_solver<Scalar, N, M>::write_result(result_type& out, const Eigen::Ref<const n_vector>& x0, std::int32_t n, std::int32_t m_eq,
+                                                             std::int32_t m_total, Scalar tol) const
 {
     out.x = x_.head(n);
     if(out.lambda.size() >= m_total)
@@ -150,7 +151,11 @@ inline void active_set_qp_solver<Scalar, N, M>::write_result(result_type& out, s
         out.lambda = lambda_full_.head(m_total);
     out.status = status_;
     out.iterations = iters_;
-    out.primal_feasible = terminal_primal_within(A_full_.leftCols(n), b_full_, x_.head(n), m_eq, m_total, terminal_verification_tolerance(tol));
+    const Scalar verify_tol = terminal_verification_tolerance(tol);
+    const auto x = x_.head(n);
+    out.primal_feasible = terminal_primal_within(A_full_.leftCols(n), b_full_, x, m_eq, m_total, verify_tol) ||
+                          terminal_claim_primal_within(A_full_.leftCols(n), b_full_, x, x0, m_eq, m_total, verify_tol,
+                                                       normwise_claim_band(A_full_.leftCols(n), b_full_, x, m_total, verify_tol));
     out.relaxation_factor = Scalar(0);
 }
 

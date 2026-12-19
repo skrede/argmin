@@ -4,8 +4,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <limits>
+#include <algorithm>
 
+using argmin::cases::active_set_solver;
 using argmin::cases::fuzz_options;
 using argmin::cases::split_problem;
 using argmin::detail::qp_status;
@@ -112,4 +115,51 @@ TEST_CASE("active_set_qp_solver claims optimal only within a band its rounding e
     const auto r = p.solve(Eigen::VectorXd{{0.0, 0.0, 0.0, -64.0, -64.0, 464.0, 464.0, 1.015625}});
     CHECK(r.status != qp_status::infeasible);
     CHECK((r.status != qp_status::optimal || argmin::cases::within_oracle_band(p, r, fuzz_options().tolerance)));
+}
+
+TEST_CASE("active-set projection judges a large start by its backward error", "[qp][qp_rank]")
+{
+    // One consistent row through the origin, so the minimizer of 0.5 ||x||^2 is x = 0. From a start of magnitude s the
+    // step that cancels it leaves a residual of order epsilon s, which the landed x ~ 0 alone cannot account for. Past
+    // about 1e9 that residual exceeds ten times tol (1 + |A x|), so the point is not claimed.
+    const Eigen::MatrixXd G = Eigen::MatrixXd::Identity(3, 3);
+    const Eigen::MatrixXd A_eq{{0.3, 0.7, 1.1}};
+    const Eigen::VectorXd direction{{1.37, -0.91, 0.53}};
+    const double tol = std::sqrt(std::numeric_limits<double>::epsilon());
+    const auto solve = [&](double scale) {
+        active_set_solver solver(3, 1);
+        return solver.solve(G, Eigen::VectorXd::Zero(3), A_eq, Eigen::VectorXd::Zero(1), Eigen::MatrixXd(0, 3), Eigen::VectorXd(0), scale * direction);
+    };
+    for(const double scale : {1e5, 1e6, 1e8})
+    {
+        CAPTURE(scale);
+        const auto result = solve(scale);
+        CHECK(result.status == qp_status::optimal);
+        CHECK(result.primal_feasible);
+        CHECK(result.x.lpNorm<Eigen::Infinity>() < 1e-12 * scale);
+        CHECK(std::abs(A_eq.row(0).dot(result.x)) <= 10.0 * tol);
+    }
+    for(const double scale : {1e9, 1e10, 1e12})
+        CHECK(solve(scale).status == qp_status::unverified);
+}
+
+TEST_CASE("active_set_qp_solver claims a large minimizer whose gradient cancels within its rounding", "[qp][qp_kkt]")
+{
+    // The unconstrained minimizer c = 1e8 (1.3, -0.7) lies on the row, so x = c, where g = G c + d vanishes up to
+    // rounding of order epsilon |G| |c|, above a band on the norms of g and A^T lambda.
+    const Eigen::MatrixXd G{{2.0, 0.6}, {0.6, 1.0}};
+    const Eigen::VectorXd c = 1e8 * Eigen::VectorXd{{1.3, -0.7}};
+    const Eigen::VectorXd d = -G * c;
+    const Eigen::MatrixXd A_eq{{1.0, 1.0}};
+    const Eigen::VectorXd b_eq{{A_eq.row(0).dot(c)}};
+    active_set_solver solver(2, 1);
+    const auto r = solver.solve(G, d, A_eq, b_eq, Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), Eigen::VectorXd{{0.5e8, 0.1e8}});
+    REQUIRE(r.status == qp_status::optimal);
+    const double tol = std::sqrt(std::numeric_limits<double>::epsilon());
+    const double ax = A_eq.row(0).dot(r.x);
+    const Eigen::VectorXd gx = G * r.x;
+    const Eigen::VectorXd aty = A_eq.transpose() * r.lambda.head(1);
+    CHECK(std::abs(ax - b_eq[0]) <= 10.0 * tol * (1.0 + std::abs(ax)));
+    CHECK((gx + d - aty).cwiseAbs().maxCoeff() <= 10.0 * tol * (1.0 + std::max({gx.cwiseAbs().maxCoeff(), d.cwiseAbs().maxCoeff(), aty.cwiseAbs().maxCoeff()})));
+    CHECK((r.x - c).cwiseAbs().maxCoeff() <= 1e-12 * c.cwiseAbs().maxCoeff());
 }

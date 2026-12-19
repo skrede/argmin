@@ -139,7 +139,7 @@ TEST_CASE("terminal verification rejects a positive multiplier on a slack inequa
     const Eigen::VectorXd x{{1.0, 1.5}};
     Eigen::VectorXd scratch(2);
     const auto holds = [&](const Eigen::VectorXd& g, const Eigen::VectorXd& lambda) {
-        return argmin::detail::terminal_kkt_holds(A, b, x, g, lambda, 1, 2, tol, scratch);
+        return argmin::detail::terminal_kkt_holds(A, b, Eigen::MatrixXd::Zero(2, 2), g, x, x, g, lambda, 1, 2, tol, scratch);
     };
     CHECK_FALSE(holds(Eigen::VectorXd{{-1.0, 1.0}}, Eigen::VectorXd{{-1.0, 1.0}}));
     CHECK(holds(Eigen::VectorXd{{-1.0, 0.0}}, Eigen::VectorXd{{-1.0, 0.0}}));

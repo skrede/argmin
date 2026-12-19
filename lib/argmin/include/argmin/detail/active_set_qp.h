@@ -156,7 +156,7 @@ private:
     std::int32_t assemble_box(std::int32_t n, const Eigen::Matrix<Scalar, Meq, N>& A_eq, const Eigen::Vector<Scalar, Meq>& b_eq, const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
                               const Eigen::Vector<Scalar, Mineq>& b_ineq, const Eigen::Vector<Scalar, N>& lower, const Eigen::Vector<Scalar, N>& upper);
 
-    void write_result(result_type& out, std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol) const;
+    void write_result(result_type& out, const Eigen::Ref<const n_vector>& x0, std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol) const;
     void run_active_set(std::int32_t n, std::int32_t m_eq, std::int32_t m_ineq, const Eigen::Ref<const n_square_matrix>& G, const Eigen::Ref<const n_vector>& d, const Eigen::Ref<const n_vector>& x0,
                         const argmin::qp_options<Scalar>& opts);
 
