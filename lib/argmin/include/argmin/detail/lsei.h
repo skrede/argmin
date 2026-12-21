@@ -9,6 +9,7 @@
 #include "argmin/detail/lsi.h"
 #include "argmin/detail/lsei_workspace.h"
 #include "argmin/detail/lsei_elimination.h"
+#include "argmin/detail/householder_apply.h"
 #include "argmin/types.h"
 
 #include <Eigen/QR>
@@ -33,17 +34,14 @@ std::int32_t lsei_solve_reduced_lsi(lsei_workspace<Scalar, MaxN>& ws,
                                     std::int32_t n2,
                                     std::int32_t m_ineq)
 {
-    if(ws.E_small.rows() != n2 || ws.E_small.cols() != n2)
-        ws.E_small.resize(n2, n2);
-    ws.E_small = ws.R_e;
     if(ws.f_small_vec.size() != n2) ws.f_small_vec.resize(n2);
     ws.f_small_vec = ws.Qt_f.head(n2);
     if(ws.G_small.rows() != m_ineq || ws.G_small.cols() != n2)
         ws.G_small.resize(m_ineq, n2);
-    ws.G_small = ws.G_tilde.rightCols(n2);
+    ws.G_small = ws.G_tilde.bottomRows(n2).transpose();
     ws.y2_dyn.setZero();
     if(lambda_ineq.size() != m_ineq) lambda_ineq.resize(m_ineq);
-    return lsi<Scalar, Eigen::Dynamic>(ws.E_small, ws.f_small_vec, ws.G_small, ws.h_red, ws.y2_dyn, lambda_ineq, ws.lsi_ws, nnls_A, nnls_b, nnls_x_vec, nnls_w, nnls_ws, n2, m_ineq);
+    return lsi<Scalar, Eigen::Dynamic>(ws.R_e, ws.f_small_vec, ws.G_small, ws.h_red, ws.y2_dyn, lambda_ineq, ws.lsi_ws, nnls_A, nnls_b, nnls_x_vec, nnls_w, nnls_ws, n2, m_ineq);
 }
 
 template <typename Scalar, int MaxN>
@@ -74,7 +72,8 @@ void lsei_back_transform(lsei_workspace<Scalar, MaxN>& ws, Eigen::Vector<Scalar,
     ws.y.head(m_eq) = ws.y1;
     if(n2 > 0)
         ws.y.tail(n2) = ws.y2_dyn;
-    x.noalias() = ws.Qc * ws.y;
+    apply_householder_q_on_the_left(ws.qr_c, m_eq, false, ws.y, ws.hseq_qc);
+    x = ws.y;
 }
 
 // When C x = d determines x, the LSI branch, the only place G x >= h is enforced, is skipped; a violation is reported as
@@ -113,15 +112,17 @@ void lsei_multipliers(const Eigen::Matrix<Scalar, N, N>& E,
     ws.lambda_eq_qgrad.noalias() = E.transpose() * ws.lambda_eq_resid;
     if(m_ineq > 0)
         ws.lambda_eq_qgrad.noalias() -= G.transpose() * lambda_ineq;
-    ws.lambda_eq_resid.noalias() = ws.Qc.transpose() * ws.lambda_eq_qgrad;
+    ws.lambda_eq_resid = ws.lambda_eq_qgrad;
+    apply_householder_q_on_the_left(ws.qr_c, m_eq, true, ws.lambda_eq_resid, ws.hseq_qc);
     lambda_eq = ws.R_c_upper.template triangularView<Eigen::Upper>().solve(ws.lambda_eq_resid.head(m_eq));
 }
 
-// C is (m_eq x n), d (m_eq), E (n x n), f (n), G (m_ineq x n), h (m_ineq); x receives the solution, lambda_eq the
-// sign-free equality multipliers and lambda_ineq the inequality multipliers (>= 0, complementary with G x >= h). The
-// caller sizes ws with resize() and the NNLS scratch as ldp() documents. Returns 1 on success, 2 when C has more rows
-// than variables, 4 when the inequalities are incompatible and 6 when C (or, without inequalities, the reduced E) is
-// rank deficient: the MODE codes of LSEI in Kraft's SLSQP (ACM TOMS Algorithm 733, 1994), 2 being "wrong dimensions".
+// C is (m_eq x n), d (m_eq), E (n x n, upper triangular when m_eq is 0, since lsi reads only that triangle), f (n), G
+// (m_ineq x n), h (m_ineq); x receives the solution, lambda_eq the sign-free equality multipliers and lambda_ineq the
+// inequality multipliers (>= 0, complementary with G x >= h). The caller sizes ws with resize() and the NNLS scratch as
+// ldp() documents. Returns 1 on success, 2 when C has more rows than variables, 4 when the inequalities are
+// incompatible and 6 when C (or, without inequalities, the reduced E) is rank deficient: the MODE codes of LSEI in
+// Kraft's SLSQP (ACM TOMS Algorithm 733, 1994), 2 being "wrong dimensions".
 template <typename Scalar, int N, int MaxN>
 std::int32_t lsei(const Eigen::Matrix<Scalar, Eigen::Dynamic, N>& C,
                   const Eigen::Vector<Scalar, Eigen::Dynamic>& d,

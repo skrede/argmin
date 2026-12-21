@@ -3,7 +3,7 @@
 
 #include "argmin/detail/lsei_workspace.h"
 #include "argmin/detail/householder_apply.h"
-#include "argmin/detail/blocked_householder_sequence.h"
+#include "argmin/detail/blocked_householder.h"
 
 #include <Eigen/QR>
 #include <Eigen/Core>
@@ -16,9 +16,8 @@
 namespace argmin::detail
 {
 
-// Q_c is formed by applying the reflectors to an identity in place, instead of the householderQ() * Identity product
-// and its two temporaries. From 48 equality rows the QR and the application run by blocks, with T in R_c_upper and
-// V^H A, T V^H A in the halves of E_tilde: both are written only after Q_c is formed, and for 48 <= m_eq <= n neither
+// Q_c stays implicit in the reflectors of the factorization. From 48 equality rows the QR runs by blocks, with T in
+// R_c_upper and V^H A, T V^H A in the halves of E_tilde, which are written only afterwards; for m_eq <= n neither
 // product exceeds n^2 / 2 coefficients.
 template <typename Scalar, int N, int MaxN>
 void lsei_constraint_qr(const Eigen::Matrix<Scalar, Eigen::Dynamic, N>& C, lsei_workspace<Scalar, MaxN>& ws, std::int32_t n, std::int32_t m_eq)
@@ -33,9 +32,6 @@ void lsei_constraint_qr(const Eigen::Matrix<Scalar, Eigen::Dynamic, N>& C, lsei_
     storage_type update(ws.E_tilde.data() + half, ws.E_tilde.size() - half);
     block_reflector_workspace<storage_type> reflectors{factor, product, update};
     ws.qr_c.compute(C.transpose(), reflectors);
-    if(ws.Qc.rows() != n || ws.Qc.cols() != n) ws.Qc.resize(n, n);
-    ws.Qc.setIdentity();
-    apply_householder_sequence_on_the_left(ws.qr_c, ws.Qc, ws.hseq_qc, reflectors, true);
     ws.R_c_upper = ws.qr_c.matrixQR().topLeftCorner(m_eq, m_eq).template triangularView<Eigen::Upper>();
 }
 
@@ -57,8 +53,9 @@ bool lsei_rank_deficient(const Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dyna
     return false;
 }
 
-// With x = Q_c y the equalities become R_c^T y1 = d on the leading m_eq entries; E Q_c and G Q_c split the same way
-// into the fixed y1 columns and the free y2 columns.
+// With x = Q_c y the equalities become R_c^T y1 = d on the leading m_eq entries. E_tilde and G_tilde hold (E Q_c)^T
+// and (G Q_c)^T, Q_c^T applied to E^T and G^T: their leading m_eq rows act on the fixed y1, the trailing rows on the
+// free y2. A determined x (m_eq == n) needs y1 alone.
 template <typename Scalar, int N, int MaxN>
 void lsei_reduce(const Eigen::Vector<Scalar, Eigen::Dynamic>& d,
                  const Eigen::Matrix<Scalar, N, N>& E,
@@ -72,23 +69,28 @@ void lsei_reduce(const Eigen::Vector<Scalar, Eigen::Dynamic>& d,
 {
     if(ws.y1.size() != m_eq) ws.y1.resize(m_eq);
     ws.y1 = ws.R_c_upper.transpose().template triangularView<Eigen::Lower>().solve(d);
-    ws.E_tilde.noalias() = E * ws.Qc;
+    if(m_eq == n)
+        return;
+    ws.E_tilde = E.transpose();
+    apply_householder_adjoint_on_the_left(ws.qr_c, ws.E_tilde, ws.hseq_qc);
     if(ws.f_red.size() != n) ws.f_red.resize(n);
-    ws.f_red.noalias() = f - ws.E_tilde.leftCols(m_eq) * ws.y1;
+    ws.f_red.noalias() = f - ws.E_tilde.topRows(m_eq).transpose() * ws.y1;
     if(m_ineq <= 0)
         return;
-    if(ws.G_tilde.rows() != m_ineq || ws.G_tilde.cols() != n)
-        ws.G_tilde.resize(m_ineq, n);
-    ws.G_tilde.noalias() = G * ws.Qc;
+    if(ws.G_tilde.rows() != n || ws.G_tilde.cols() != m_ineq)
+        ws.G_tilde.resize(n, m_ineq);
+    ws.G_tilde = G.transpose();
+    if(ws.hseq_g.size() != m_ineq) ws.hseq_g.resize(m_ineq);
+    apply_householder_adjoint_on_the_left(ws.qr_c, ws.G_tilde, ws.hseq_g);
     if(ws.h_red.size() != m_ineq) ws.h_red.resize(m_ineq);
-    ws.h_red.noalias() = h - ws.G_tilde.leftCols(m_eq) * ws.y1;
+    ws.h_red.noalias() = h - ws.G_tilde.topRows(m_eq).transpose() * ws.y1;
 }
 
 // E2 = Q_e [R_e; 0] compresses the reduced objective to a square n2 x n2 system.
 template <typename Scalar, int MaxN>
 void lsei_reduced_qr(lsei_workspace<Scalar, MaxN>& ws, std::int32_t n, std::int32_t n2)
 {
-    ws.qr_e.compute(ws.E_tilde.rightCols(n2));
+    ws.qr_e.compute(ws.E_tilde.bottomRows(n2).transpose());
     if(ws.R_e.rows() != n2 || ws.R_e.cols() != n2) ws.R_e.resize(n2, n2);
     ws.R_e = ws.qr_e.matrixQR().topLeftCorner(n2, n2).template triangularView<Eigen::Upper>();
     if(ws.Qt_f.size() != n) ws.Qt_f.resize(n);

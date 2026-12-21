@@ -54,6 +54,22 @@ void apply_householder_q_on_the_left(const QR& qr, Eigen::Index length, bool adj
     }
 }
 
+// HouseholderSequence::applyThisOnTheLeft of qr.householderQ().adjoint() on a matrix, through Eigen's unblocked
+// per-reflector branch at every length: the blocked branch it takes from 48 reflectors allocates its block reflector.
+// workspace holds at least dst.cols() coefficients.
+template <typename QR, typename Dst, typename Workspace>
+void apply_householder_adjoint_on_the_left(const QR& qr, Dst& dst, Workspace& workspace)
+{
+    using vectors_type = std::decay_t<decltype(qr.matrixQR())>;
+    const Eigen::Index rows = qr.matrixQR().rows();
+    assert(workspace.size() >= dst.cols());
+    for(Eigen::Index k = 0; k < qr.matrixQR().diagonalSize(); ++k)
+    {
+        const Eigen::Block<const vectors_type, Eigen::Dynamic, 1> essential(qr.matrixQR(), k + 1, k, rows - k - 1, 1);
+        dst.bottomRows(rows - k).applyHouseholderOnTheLeft(essential, qr.hCoeffs().coeff(k), workspace.data());
+    }
+}
+
 // ColPivHouseholderQR::solve in the order of Eigen's _solve_impl, overwriting the right-hand side c
 // instead of copying it.
 template <typename QR, typename Rhs, typename Dst, typename Scaled>

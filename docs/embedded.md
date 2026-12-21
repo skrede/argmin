@@ -77,7 +77,7 @@ canary PASS in both:
 
 The allocations were attributed by instrumenting `EIGEN_ALLOCA` on host:
 a single call site — the transformed-constraint triangular solve in
-`argmin/detail/lsi.h` (`R^T G_t^T = (G P)^T`, a matrix-right-hand-side solve)
+`argmin/detail/lsi.h` (`E^T G_t^T = G^T`, a matrix-right-hand-side solve)
 — whose `triangular_solve_matrix` kernel requests **two** blocking buffers per
 call, **79 B + 223 B** at `N = 4`, once per inner QP iteration. The host
 reproduction under the instrumented macro shows the same alternating pair at
