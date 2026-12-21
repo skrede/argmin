@@ -58,23 +58,17 @@ class active_set_qp_solver
     // The constraint-axis workspace keeps Dynamic max dimensions even with M compile-time: max-bounded types change
     // Eigen's kernel selection, which was measured to drift the solve trajectory bits on mid-size problems.
     using constraint_matrix = bounded_matrix<Eigen::Dynamic, N, Eigen::Dynamic, N>;
-
     using constraint_vector = bounded_vector<Eigen::Dynamic, Eigen::Dynamic>;
 
     using n_square_matrix = bounded_matrix<Eigen::Dynamic, Eigen::Dynamic, N, N>;
-
     using n_vector = bounded_vector<Eigen::Dynamic, N>;
-
     using qr_matrix = bounded_matrix<N, Eigen::Dynamic, N, Eigen::Dynamic>;
-
-    // Dynamic rows: (A_W Y)^T has rank <= N rows.
     using qr_lambda_matrix = bounded_matrix<Eigen::Dynamic, Eigen::Dynamic, N, Eigen::Dynamic>;
+    using q_matrix = bounded_matrix<Eigen::Dynamic, Eigen::Dynamic, N, N>;
 
     // The admission scan factorizes only the fixed n x n block iws_pad_ and consumes only rank(), so the N bound
     // gives the decomposition inline temporaries without perturbing the solve.
     using iws_qr_matrix = bounded_matrix<Eigen::Dynamic, N, N, N>;
-
-    using q_matrix = bounded_matrix<Eigen::Dynamic, Eigen::Dynamic, N, N>;
 
     enum class admission { residual, distance };
 
@@ -147,6 +141,8 @@ public:
         const argmin::qp_options<Scalar>& opts,
         result_type& out);
 
+    bool retried_on_equilibrated_rows() const { return rows_equilibrated_; }
+
 private:
     template <typename AEqD, typename BEqD, typename AInD, typename BInD>
     void assemble_constraints(std::int32_t m_eq, std::int32_t m_ineq, const Eigen::MatrixBase<AEqD>& A_eq, const Eigen::MatrixBase<BEqD>& b_eq, const Eigen::MatrixBase<AInD>& A_ineq,
@@ -156,6 +152,8 @@ private:
     std::int32_t assemble_box(std::int32_t n, const Eigen::Matrix<Scalar, Meq, N>& A_eq, const Eigen::Vector<Scalar, Meq>& b_eq, const Eigen::Matrix<Scalar, Mineq, N>& A_ineq,
                               const Eigen::Vector<Scalar, Mineq>& b_ineq, const Eigen::Vector<Scalar, N>& lower, const Eigen::Vector<Scalar, N>& upper);
 
+    void solve_assembled(std::int32_t n, std::int32_t m_eq, std::int32_t m_ineq, const Eigen::Ref<const n_square_matrix>& G, const Eigen::Ref<const n_vector>& d, const Eigen::Ref<const n_vector>& x0,
+                         const argmin::qp_options<Scalar>& opts, result_type& out);
     void write_result(result_type& out, const Eigen::Ref<const n_vector>& x0, std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol) const;
     void run_active_set(std::int32_t n, std::int32_t m_eq, std::int32_t m_ineq, const Eigen::Ref<const n_square_matrix>& G, const Eigen::Ref<const n_vector>& d, const Eigen::Ref<const n_vector>& x0,
                         const argmin::qp_options<Scalar>& opts);
@@ -176,6 +174,7 @@ private:
     void full_qr_factorize(const Eigen::Ref<const constraint_matrix>& A_W, std::int32_t n, std::int32_t m);
     void solve_equality_subproblem_into(const Eigen::Ref<const n_square_matrix>& G, const Eigen::Ref<const n_vector>& g_k, const Eigen::Ref<const constraint_matrix>& A_W, std::int32_t n,
                                         std::int32_t m, bool* reduced_hessian_ok = nullptr);
+    void solve_vertex_multipliers(const Eigen::Ref<const constraint_matrix>& A_W, const Eigen::Ref<const n_vector>& g_k, std::int32_t n, std::int32_t m);
 
     int n_{0};
     int max_m_{0};
@@ -193,6 +192,7 @@ private:
     qr_matrix R_;
     bool qr_valid_{false};
     uint16_t givens_update_count_{0};
+    bool rows_equilibrated_{false};
     n_square_matrix ZtGZ_;
     n_square_matrix ZtGZ_padded_;
     // Fixed n x n padded factorization inputs, so the decompositions never resize; the structured padding (zero

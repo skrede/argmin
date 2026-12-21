@@ -15,14 +15,18 @@ namespace argmin::detail
 // underflow of an entry or overflow of a right-hand side, so it changes the rank decisions of a factor of the rows and
 // not the rounding of its solves.
 // A zero, subnormal or non-finite norm leaves its row unscaled, held to the verification tolerance as it is.
+template <typename Scalar, typename DerivedRow>
+Scalar power_of_two_row_scale(const Eigen::MatrixBase<DerivedRow>& row)
+{
+    const Scalar norm = row.blueNorm();
+    return std::isnormal(norm) ? std::ldexp(Scalar(1), -std::ilogb(norm)) : Scalar(1);
+}
+
 template <typename Scalar, typename DerivedA, typename DerivedS>
 void equality_row_scales(const Eigen::MatrixBase<DerivedA>& A, Eigen::MatrixBase<DerivedS>& scale, std::int32_t m_eq)
 {
     for(std::int32_t i = 0; i < m_eq; ++i)
-    {
-        const Scalar norm = A.row(i).blueNorm();
-        scale[i] = std::isnormal(norm) ? std::ldexp(Scalar(1), -std::ilogb(norm)) : Scalar(1);
-    }
+        scale[i] = power_of_two_row_scale<Scalar>(A.row(i));
 }
 
 // Rank screen on an unpivoted QR factor: the standard rank decision |R_kk| <= tol |R_11| with tol

@@ -9,6 +9,7 @@
 #include <cmath>
 
 using argmin::detail::qp_status;
+using argmin::detail::active_set_qp_solver;
 using argmin::equality_qp::landing_only;
 using argmin::equality_qp::solve_scaled;
 
@@ -116,4 +117,46 @@ TEST_CASE("active_set_qp_solver judges equality rows as given and equilibrated",
     const auto within = solve_scaled<double>(Eigen::MatrixXd{{1.0, 0.0}, {1e-17, 0.0}}, Eigen::VectorXd{{1.0, 2e-17}}, ones, x0);
     REQUIRE(within.status == qp_status::optimal);
     CHECK(std::abs(within.x[0] - 1.0) <= 1e-12);
+}
+
+// Ranked as given, the working-set scan drops the unit row beside the row of norm 1e-17, and the vertex multiplier solve
+// drops the small row; both decisions are retried on equilibrated rows.
+TEST_CASE("active_set_qp_solver solves nonsingular equality rows with a row of small norm", "[qp]")
+{
+    active_set_qp_solver<double> solver(2, 2);
+    const auto r = solver.solve(Eigen::MatrixXd::Identity(2, 2).eval(), Eigen::VectorXd::Zero(2), Eigen::MatrixXd{{1e-17, 0.0}, {0.0, 1.0}}, Eigen::VectorXd{{1e-7, 1.0}},
+                                Eigen::MatrixXd(0, 2), Eigen::VectorXd(0), Eigen::VectorXd::Zero(2));
+    CHECK(solver.retried_on_equilibrated_rows());
+    CHECK(r.status == qp_status::optimal);
+    CHECK(r.primal_feasible);
+    CHECK(std::abs(r.x[0] - 1e10) <= 1e-2);
+    CHECK(std::abs(r.x[1] - 1.0) <= 1e-12);
+    CHECK(std::abs(1e-17 * r.lambda[0] - 1e10) <= 1e-2);
+    CHECK(std::abs(r.lambda[1] - 1.0) <= 1e-12);
+}
+
+TEST_CASE("active_set_qp_solver solves nonsingular equality rows with a row of small norm in single precision", "[qp]")
+{
+    active_set_qp_solver<float> solver(2, 2);
+    const auto r = solver.solve(Eigen::MatrixXf::Identity(2, 2).eval(), Eigen::VectorXf::Zero(2), Eigen::MatrixXf{{1e-8f, 0.0f}, {0.0f, 1.0f}}, Eigen::VectorXf{{1e-3f, 1.0f}},
+                                Eigen::MatrixXf(0, 2), Eigen::VectorXf(0), Eigen::VectorXf::Zero(2));
+    CHECK(solver.retried_on_equilibrated_rows());
+    CHECK(r.status == qp_status::optimal);
+    CHECK(r.primal_feasible);
+    CHECK(std::abs(r.x[0] - 1e5f) <= 0.1f);
+    CHECK(std::abs(r.x[1] - 1.0f) <= 1e-6f);
+    CHECK(std::abs(1e-8f * r.lambda[0] - 1e5f) <= 0.1f);
+    CHECK(std::abs(r.lambda[1] - 1.0f) <= 1e-6f);
+}
+
+TEST_CASE("active_set_qp_solver does not retry a solve verified on the rows as given", "[qp]")
+{
+    active_set_qp_solver<double> solver(2, 2);
+    const auto r = solver.solve(Eigen::MatrixXd::Identity(2, 2).eval(), Eigen::VectorXd{{-1.0, -1.0}}, Eigen::MatrixXd{{1.0, 1.0}}, Eigen::VectorXd{{1.5}},
+                                Eigen::MatrixXd{{-1.0, 0.0}}, Eigen::VectorXd{{-0.5}}, Eigen::VectorXd{{0.0, 1.5}});
+    CHECK(r.status == qp_status::optimal);
+    CHECK(r.iterations > 0);
+    CHECK_FALSE(solver.retried_on_equilibrated_rows());
+    CHECK(std::abs(r.x[0] - 0.5) <= 1e-12);
+    CHECK(std::abs(r.x[1] - 1.0) <= 1e-12);
 }

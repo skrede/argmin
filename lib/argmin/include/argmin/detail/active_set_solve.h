@@ -67,9 +67,8 @@ inline typename active_set_qp_solver<Scalar, N, M>::result_type active_set_qp_so
     const std::int32_t m_eq = static_cast<std::int32_t>(A_eq.rows());
     const std::int32_t m_ineq = static_cast<std::int32_t>(A_ineq.rows());
     assemble_constraints(m_eq, m_ineq, A_eq, b_eq, A_ineq, b_ineq);
-    run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
     result_type res;
-    write_result(res, x0, n, m_eq, m_eq + m_ineq, opts.tolerance);
+    solve_assembled(n, m_eq, m_ineq, G, d, x0, opts, res);
     return res;
 }
 
@@ -89,8 +88,7 @@ inline void active_set_qp_solver<Scalar, N, M>::solve_into(const Eigen::Matrix<S
     const std::int32_t m_eq = static_cast<std::int32_t>(A_eq.rows());
     const std::int32_t m_ineq = static_cast<std::int32_t>(A_ineq.rows());
     assemble_constraints(m_eq, m_ineq, A_eq, b_eq, A_ineq, b_ineq);
-    run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
-    write_result(out, x0, n, m_eq, m_eq + m_ineq, opts.tolerance);
+    solve_assembled(n, m_eq, m_ineq, G, d, x0, opts, out);
 }
 
 template <typename Scalar, int N, int M>
@@ -109,9 +107,8 @@ inline typename active_set_qp_solver<Scalar, N, M>::result_type active_set_qp_so
     const std::int32_t n = static_cast<std::int32_t>(G.rows());
     const std::int32_t m_eq = static_cast<std::int32_t>(A_eq.rows());
     const std::int32_t m_aug = assemble_box(n, A_eq, b_eq, A_ineq, b_ineq, lower, upper);
-    run_active_set(n, m_eq, m_aug, G, d, x0, opts);
     result_type res;
-    write_result(res, x0, n, m_eq, m_eq + m_aug, opts.tolerance);
+    solve_assembled(n, m_eq, m_aug, G, d, x0, opts, res);
     return res;
 }
 
@@ -132,8 +129,25 @@ inline void active_set_qp_solver<Scalar, N, M>::solve_into(const Eigen::Matrix<S
     const std::int32_t n = static_cast<std::int32_t>(G.rows());
     const std::int32_t m_eq = static_cast<std::int32_t>(A_eq.rows());
     const std::int32_t m_aug = assemble_box(n, A_eq, b_eq, A_ineq, b_ineq, lower, upper);
-    run_active_set(n, m_eq, m_aug, G, d, x0, opts);
-    write_result(out, x0, n, m_eq, m_eq + m_aug, opts.tolerance);
+    solve_assembled(n, m_eq, m_aug, G, d, x0, opts, out);
+}
+
+// Power-of-two row equilibration retry: a solve that ends unverified runs again with the working-set rank scan and the
+// vertex multipliers on rows scaled to norms in [1, 2), and the retry's result replaces the first only when it verifies.
+template <typename Scalar, int N, int M>
+inline void active_set_qp_solver<Scalar, N, M>::solve_assembled(std::int32_t n, std::int32_t m_eq, std::int32_t m_ineq, const Eigen::Ref<const n_square_matrix>& G,
+                                                                const Eigen::Ref<const n_vector>& d, const Eigen::Ref<const n_vector>& x0, const argmin::qp_options<Scalar>& opts,
+                                                                result_type& out)
+{
+    rows_equilibrated_ = false;
+    run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
+    write_result(out, x0, n, m_eq, m_eq + m_ineq, opts.tolerance);
+    if(status_ != qp_status::unverified)
+        return;
+    rows_equilibrated_ = true;
+    run_active_set(n, m_eq, m_ineq, G, d, x0, opts);
+    if(status_ == qp_status::optimal)
+        write_result(out, x0, n, m_eq, m_eq + m_ineq, opts.tolerance);
 }
 
 template <typename Scalar, int N, int M>

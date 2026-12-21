@@ -32,12 +32,7 @@ inline void active_set_qp_solver<Scalar, N, M>::solve_equality_subproblem_into(c
 
     if(m >= n)
     {
-        // Rank-revealing solve: a dependent working-set row would make the unpivoted QR produce NaN multipliers.
-        // ColPivHouseholderQR keeps the least-squares multipliers finite on a degenerate vertex.
-        p_sub_.head(n).setZero();
-        qr_rr_.compute(A_W.transpose());
-        rhs_padded_.head(n) = g_k;
-        col_piv_qr_solve_in_place(qr_rr_, rhs_padded_.head(n), lambda_sub_.head(m), residual_);
+        solve_vertex_multipliers(A_W, g_k, n, m);
         return;
     }
 
@@ -73,6 +68,28 @@ inline void active_set_qp_solver<Scalar, N, M>::solve_equality_subproblem_into(c
     // With A_W^T = Q R, A_W Y = R^T: the multipliers solve the triangular system R lambda = Y^T (G p + g).
     lambda_sub_.head(m).noalias() = Y_block.transpose() * rhs_.head(n);
     R_.topLeftCorner(m, m).template triangularView<Eigen::Upper>().solveInPlace(lambda_sub_.head(m));
+}
+
+// Rank-revealing solve: a dependent working-set row would make the unpivoted QR produce NaN multipliers, and
+// ColPivHouseholderQR keeps the least-squares multipliers finite on a degenerate vertex. Its rank decision compares
+// column norms, so equilibrated rows are solved on A_W^T S for S^-1 lambda.
+template <typename Scalar, int N, int M>
+inline void active_set_qp_solver<Scalar, N, M>::solve_vertex_multipliers(const Eigen::Ref<const constraint_matrix>& A_W, const Eigen::Ref<const n_vector>& g_k, std::int32_t n, std::int32_t m)
+{
+    p_sub_.head(n).setZero();
+    if(rows_equilibrated_)
+    {
+        equality_row_scales<Scalar>(A_W, equality_scale_, m);
+        qr_rr_.compute(A_W.transpose() * equality_scale_.head(m).asDiagonal());
+    }
+    else
+    {
+        qr_rr_.compute(A_W.transpose());
+    }
+    rhs_padded_.head(n) = g_k;
+    col_piv_qr_solve_in_place(qr_rr_, rhs_padded_.head(n), lambda_sub_.head(m), residual_);
+    if(rows_equilibrated_)
+        lambda_sub_.head(m).array() *= equality_scale_.head(m).array();
 }
 
 }

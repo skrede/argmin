@@ -3,6 +3,7 @@
 
 #include "argmin/detail/active_set_qp.h"
 #include "argmin/detail/givens_qr_update.h"
+#include "argmin/detail/qp_equality_projection.h"
 
 #include <Eigen/Core>
 
@@ -99,6 +100,8 @@ inline void active_set_qp_solver<Scalar, N, M>::admit_independent_rows(std::int3
     {
         if(rank >= n) break;
         iws_trial_.row(rank) = A_full_.row(idx);
+        if(rows_equilibrated_)
+            iws_trial_.row(rank) *= power_of_two_row_scale<Scalar>(A_full_.row(idx).head(n));
         iws_pad_.setZero(n, n);
         iws_pad_.topRows(rank + 1) = iws_trial_.topRows(rank + 1);
         iws_qr_.setThreshold(Eigen::NumTraits<Scalar>::epsilon() * Scalar(rank + 1));
