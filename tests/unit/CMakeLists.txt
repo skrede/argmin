@@ -92,6 +92,7 @@ add_executable(argmin_unit_tests
     active_set_qp_phase1_test.cpp
     active_set_qp_infeasibility_certificate_test.cpp
     active_set_qp_restored_start_test.cpp
+    active_set_qp_restored_duals_test.cpp
     active_set_qp_equilibration_test.cpp
     active_set_qp_dependent_rows_test.cpp
     active_set_qp_status_test.cpp
