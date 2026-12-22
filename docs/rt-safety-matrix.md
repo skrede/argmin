@@ -194,9 +194,9 @@ instantiations. At a fixed compile-time dimension `N` every buffer and decomposi
 sized at construction, so the vectors-only warm-started `resolve()` control-step path allocates
 nothing after setup — and that claim is gated, not asserted, by the `qp_alloc_gate_dense_admm`
 zero-mode gate. At `N = Dynamic` the same solver sizes its workspace from the runtime dimensions
-at construction, and the two factorization steps whose blocked kernels would pack above Eigen's
-stack limit, the polish LU and the product that rebuilds the condensed matrix for a new rho, pack
-into the solver's own reduced-KKT storage. Its claim is therefore bounded by size: the resolve is
+at construction. The polish LU, whose blocked kernels would pack above Eigen's stack limit, packs
+into the solver's own reduced-KKT storage, and a new rho rebuilds the condensed matrix from Gram
+blocks formed at pose, with no matrix product. Its claim is therefore bounded by size: the resolve is
 allocation-free up to n = 387, m = 774 on ctrlpp's condensed tracking layout, which covers ctrlpp's
 largest benchmark size (n = 300, m = 600), and a gate runs it at that size. Past the bound a
 refactorization for a changed rho allocates in Eigen's blocked Cholesky, and the row says so.

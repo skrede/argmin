@@ -29,12 +29,17 @@ void equality_rho_multipliers(const Eigen::MatrixBase<LD>& l, const Eigen::Matri
     }
 }
 
+template <class Scalar>
+Scalar clamped_rho(Scalar rho, Scalar mult)
+{
+    return std::clamp(rho * mult, admm_defaults<Scalar>::rho_min, admm_defaults<Scalar>::rho_max);
+}
+
 template <class MD, class RD>
 void clamped_rho_vector(typename MD::Scalar rho, const Eigen::MatrixBase<MD>& base_mult, Eigen::MatrixBase<RD>& rho_vec, std::int32_t m)
 {
-    using Scalar = typename MD::Scalar;
     for(std::int32_t i = 0; i < m; ++i)
-        rho_vec[i] = std::clamp(rho * base_mult[i], admm_defaults<Scalar>::rho_min, admm_defaults<Scalar>::rho_max);
+        rho_vec[i] = clamped_rho(rho, base_mult[i]);
 }
 
 // The new rho, or nothing while the residual ratio stays inside [1 / tolerance, tolerance] or a residual is zero.

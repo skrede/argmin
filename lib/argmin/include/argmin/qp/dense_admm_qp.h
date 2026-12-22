@@ -7,8 +7,8 @@
 // K = P + sigma I + A^T diag(rho) A. The data is Ruiz-equilibrated at pose time and the factors are frozen for
 // resolve(), the vectors-only (q, l, u) control-step hot path. A delta-regularized reduced-KKT polish lifts the
 // accepted iterate toward ~1e-10.
-// Allocation contract: buffers are members sized at construction and the polish LU and K's rebuild pack into the
-// reduced-KKT storage, so resolve_into() allocates nothing; K's blocked Cholesky keeps a fixed N <= 128 for double.
+// Allocation contract: buffers are members sized at construction and the polish LU packs into the reduced-KKT
+// storage, so resolve_into() allocates nothing; K's blocked Cholesky keeps a fixed N <= 128 for double.
 // Reference: Stellato, Banjac, Goulart, Bemporad, Boyd (2020), "OSQP: An operator splitting solver for quadratic
 //            programs," Math. Prog. Comp. 12:637-672; osqp.org/docs/solver (KKT systems, termination, infeasibility
 //            certificates). The equality-row rho boost 1e3 and the clamp range [1e-6, 1e6] follow Section 5.2 and the
@@ -106,10 +106,10 @@ private:
     vector<Scalar> rho_vec_;
     vector<Scalar> rho_inv_vec_;
     vector<Scalar> base_mult_;
-    matrix<Scalar, N, N> K_;
+    matrix<Scalar, N, N> gram_eq_;
+    matrix<Scalar, N, N> gram_in_;
     detail::defined_decomposition<Eigen::LLT<matrix<Scalar, N, N>>> llt_;
     detail::defined_decomposition<Eigen::LDLT<matrix<Scalar, N, N>>> ldlt_P_;
-    matrix<Scalar, dynamic_dimension, N> scratch_mn_;
     vector<Scalar, N> x_;
     vector<Scalar, N> x_tilde_;
     vector<Scalar, N> rhs_;
