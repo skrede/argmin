@@ -60,7 +60,7 @@ struct posed_polish
     {
         analyze_full(full, s);
         polish.resize(static_cast<std::int32_t>(s.A.rows()));
-        polish.reserve(full);
+        polish.reserve(s.P, s.A, full);
     }
 
     detail::sparse_kkt<double> full;

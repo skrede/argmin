@@ -44,8 +44,8 @@ public:
 
     // order[k] is the column of K eliminated k-th. False on a non-square or uncompressed K, a dimension above the
     // reservation, or an order that is not a permutation of the columns.
-    template <class Scalar>
-    bool analyze(const Eigen::SparseMatrix<Scalar, Eigen::ColMajor, Index>& K, const ldl_index_vector<Index>& order)
+    template <class Derived>
+    bool analyze(const Eigen::SparseCompressedBase<Derived>& K, const ldl_index_vector<Index>& order)
     {
         m_dim = 0;
         const Eigen::Index dim = K.cols();
@@ -96,8 +96,8 @@ private:
         return true;
     }
 
-    template <class Scalar>
-    void visit_column(const Eigen::SparseMatrix<Scalar, Eigen::ColMajor, Index>& K, Index k)
+    template <class Derived>
+    void visit_column(const Eigen::SparseCompressedBase<Derived>& K, Index k)
     {
         m_parent[k] = -1;
         m_flag[k] = k;

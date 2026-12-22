@@ -63,7 +63,6 @@ catch_discover_tests(argmin_defect_tests
 # The allocation sensor redefines eigen_assert for every Eigen include, so its cases cannot share a binary with the
 # other defect cases without two definitions of Eigen's inline functions.
 add_executable(argmin_defect_alloc_tests
-    admm_alloc_test.cpp
     embedded_alloc_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/alloc_sensor_counters.cpp
 )
@@ -76,11 +75,7 @@ target_compile_definitions(argmin_defect_alloc_tests
     PRIVATE ARGMIN_BENCH_TRACE_ALLOC=1 EIGEN_RUNTIME_NO_MALLOC)
 target_compile_options(argmin_defect_alloc_tests
     PRIVATE ${ARGMIN_TEST_RELEASE_FLAGS} ${ARGMIN_WARNING_FLAGS})
-catch_discover_tests(argmin_defect_alloc_tests
-    TEST_SPEC "[known-defect]"
-    PROPERTIES LABELS "known-defect")
-catch_discover_tests(argmin_defect_alloc_tests
-    TEST_SPEC "~[known-defect]")
+catch_discover_tests(argmin_defect_alloc_tests)
 
 function(argmin_defect_scan_test test_name data_file)
     add_test(NAME ${test_name}

@@ -8,10 +8,9 @@
 // aliased and need not be compressed on entry. A sparsity-pattern change is a re-pose, never a resolve.
 // Contract: the KKT pattern is analyzed once at pose, and pose allocates its storage -- a one-time real-time setup
 // cost. resolve() performs no pattern work; an adaptive-rho update refactors the fixed pattern in place. Given a warm
-// pose, a resolve performs no heap allocation, rho updates and a polish on an unchanged active set included; labeled
-// allocation gates hold that. Polish re-analyzes and re-allocates its reduced KKT whenever the active set, the delta or
-// the pose changes -- which a real-time tracking workload does on nearly every step -- so a real-time deployment runs
-// with polish off, and this is a host-tier solver.
+// pose, a resolve performs no heap allocation, rho updates and the polish included; labeled allocation gates hold that.
+// A polish on a changed active set extracts and factors its reduced KKT in storage sized at pose. This is a host-tier
+// solver.
 // Reference: Stellato, Banjac, Goulart, Bemporad, Boyd (2020), "OSQP: An operator splitting solver for quadratic
 //            programs," Math. Prog. Comp. 12:637-672. The equality-row rho boost 1e3 and the clamp range [1e-6, 1e6]
 //            follow Section 5.2 and the reference implementation; the solved-inaccurate report uses a relaxed

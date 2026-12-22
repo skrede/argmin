@@ -32,7 +32,6 @@ template <scalar Scalar, class Index>
 class sparse_ldl_numeric
 {
 public:
-    using sparse_type = Eigen::SparseMatrix<Scalar, Eigen::ColMajor, Index>;
     using symbolic_type = sparse_ldl_symbolic<Index>;
 
     sparse_ldl_numeric()
@@ -61,7 +60,8 @@ public:
 
     // Factors P (K + delta S) P^T, where S is +1 on the first `positive` columns of K and -1 on the rest, and those
     // first columns form the positive definite block. K must carry the pattern the symbolic analysis saw.
-    ldl_outcome factor(const symbolic_type& s, const sparse_type& K, Index positive, Scalar delta)
+    template <class Derived>
+    ldl_outcome factor(const symbolic_type& s, const Eigen::SparseCompressedBase<Derived>& K, Index positive, Scalar delta)
     {
         if(s.dimension() > m_diag.size() || s.nonzeros() > m_rows.size())
             return ldl_outcome::over_capacity;
@@ -80,11 +80,13 @@ public:
         return ldl_outcome::factored;
     }
 
-    // Solves (K + delta S) out = rhs with the factor of the last factored call.
+    // Solves (K + delta S) out = rhs with the factor of the last factored call. A shorter out grows to the dimension;
+    // a longer one keeps its entries past it.
     void solve(const symbolic_type& s, const vector<Scalar>& rhs, vector<Scalar>& out)
     {
         const Index dim = s.dimension();
-        out.resize(dim);
+        if(out.size() < dim)
+            out.resize(dim);
         for(Index k = 0; k < dim; ++k)
             m_work[k] = rhs[s.order()[k]];
         forward(s);
@@ -113,7 +115,8 @@ private:
 
     // Scatters column k of P K P^T into y and returns the start of the nonzero pattern of row k of L, which ends at
     // the dimension and is in topological order of the elimination tree.
-    Index scatter(const symbolic_type& s, const sparse_type& K, Index k)
+    template <class Derived>
+    Index scatter(const symbolic_type& s, const Eigen::SparseCompressedBase<Derived>& K, Index k)
     {
         Index top = s.dimension();
         m_y[k] = Scalar(0);

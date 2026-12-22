@@ -226,6 +226,7 @@ add_executable(argmin_alloc_gate_test
     alloc_gate_lbfgsb_dynamic_test.cpp
     alloc_gate_dense_admm_dynamic_test.cpp
     alloc_gate_sparse_ldl_test.cpp
+    alloc_gate_sparse_polish_test.cpp
 )
 # Sensor B (the glibc __libc_* strong-symbol overrides) links only on Linux; the
 # CMake platform guard is the sole gate (no __linux__ #ifdef inside the source).
