@@ -5,11 +5,16 @@
 // active set. P, A and delta are frozen across a resolve, so an unchanged set yields a bit-identical reduced KKT
 // and its analysis and factor are reused. The cache records the set each pass actually factored, compared by
 // exact element-wise equality and never by a hash, so a hit always serves the factor of the set being solved.
+// The reduced KKT is a principal submatrix of the iteration KKT and is eliminated in the order the iteration KKT's
+// ordering induces on it, so its filled graph is a subgraph of the full one (the path lemma of Rose, Tarjan and
+// Lueker, SIAM J. Comput. 5(2), 1976) and its factor fits the storage reserved from the full factor.
 
 #include "argmin/qp/detail/sparse_kkt.h"
 #include "argmin/qp/detail/polish_passes.h"
 #include "argmin/qp/detail/polish_active_set.h"
 #include "argmin/qp/detail/reset_on_move_flag.h"
+#include "argmin/qp/detail/sparse_ldl_numeric.h"
+#include "argmin/qp/detail/sparse_ldl_symbolic.h"
 
 #include "argmin/types.h"
 
@@ -35,27 +40,39 @@ public:
     sparse_polish_kkt()
         : m_reuse(true)
         , m_delta(0)
+        , m_analyses(0)
+        , m_factorizations(0)
         , m_valid(false)
     {
     }
 
-    bool prepare(const sparse_type& P, const sparse_type& A, const polish_active_set<Scalar>& set, Scalar delta)
+    bool prepare(const sparse_type& P, const sparse_type& A, const sparse_kkt<Scalar>& full, const polish_active_set<Scalar>& set, Scalar delta)
     {
         if(m_reuse && m_valid && m_delta == delta && m_lower == set.lower() && m_upper == set.upper())
             return true;
+        m_valid = false;
         assemble_active_rows(A, set);
-        m_delta_diag.assign(static_cast<std::size_t>(set.size()), delta);
-        if(!(m_kkt.analyze(P, *m_A_act, delta, m_delta_diag) && m_kkt.refactorize(m_delta_diag)))
-        {
-            m_valid = false;
-            return false;
-        }
         assemble_unregularized(P);
+        induce_order(full, static_cast<index_type>(P.cols()));
+        ++m_analyses;
+        if(!m_symbolic.analyze(*m_K_unreg, m_order))
+            return false;
+        ++m_factorizations;
+        if(m_numeric.factor(m_symbolic, *m_K_unreg, static_cast<index_type>(P.cols()), delta) != ldl_outcome::factored)
+            return false;
         m_lower = set.lower();
         m_upper = set.upper();
         m_delta = delta;
         m_valid = true;
         return true;
+    }
+
+    // Sized once per pose from the analyzed iteration KKT, which bounds every reduced system and its factor.
+    void reserve(const sparse_kkt<Scalar>& full)
+    {
+        m_order.resize(full.rows());
+        m_symbolic.reserve(static_cast<index_type>(full.rows()));
+        m_numeric.reserve(static_cast<index_type>(full.rows()), full.factor_nonzeros());
     }
 
     bool solve(const vector<Scalar>& q, const vector<Scalar>& l, const vector<Scalar>& u, const polish_active_set<Scalar>& set,
@@ -65,14 +82,14 @@ public:
         m_rhs.resize(n + set.size());
         m_rhs.head(n) = -q;
         set.fill_bounds(m_rhs.tail(set.size()), l, u);
-        m_kkt.solve_into(m_rhs, m_sol);
+        m_numeric.solve(m_symbolic, m_rhs, m_sol);
         const auto residual = [this] {
             m_res.noalias() = *m_K_unreg * m_sol;
             m_res = m_rhs - m_res;
             return m_res.cwiseAbs().maxCoeff();
         };
         const auto apply = [this] {
-            m_kkt.solve_into(m_res, m_corr);
+            m_numeric.solve(m_symbolic, m_res, m_corr);
             m_sol += m_corr;
         };
         const Scalar floor = std::numeric_limits<Scalar>::epsilon() * std::max(Scalar(1), m_rhs.cwiseAbs().maxCoeff());
@@ -90,9 +107,11 @@ public:
 
     const vector<Scalar>& solution() const { return m_sol; }
 
-    std::size_t analyses() const { return m_kkt.symbolic_analyses(); }
+    std::size_t analyses() const { return m_analyses; }
 
-    std::size_t factorizations() const { return m_kkt.numeric_factorizations(); }
+    std::size_t factorizations() const { return m_factorizations; }
+
+    index_type factor_nonzeros() const { return m_symbolic.nonzeros(); }
 
 private:
     bool m_reuse;
@@ -101,9 +120,12 @@ private:
     vector<Scalar> m_sol;
     vector<Scalar> m_res;
     vector<Scalar> m_corr;
-    sparse_kkt<Scalar> m_kkt;
+    std::size_t m_analyses;
+    std::size_t m_factorizations;
     reset_on_move_flag m_valid;
-    std::vector<Scalar> m_delta_diag;
+    ldl_index_vector<index_type> m_order;
+    sparse_ldl_symbolic<index_type> m_symbolic;
+    sparse_ldl_numeric<Scalar, index_type> m_numeric;
     std::vector<std::int32_t> m_lower;
     std::vector<std::int32_t> m_upper;
     std::vector<std::int32_t> m_act_row;
@@ -151,6 +173,18 @@ private:
             }
         m_K_unreg->setFromTriplets(m_triplets.begin(), m_triplets.end());
         m_K_unreg->makeCompressed();
+    }
+
+    void induce_order(const sparse_kkt<Scalar>& full, index_type n)
+    {
+        index_type next = 0;
+        for(const index_type column : full.pivot_order())
+        {
+            if(column < n)
+                m_order[next++] = column;
+            else if(const std::int32_t row = m_act_row[static_cast<std::size_t>(column - n)]; row >= 0)
+                m_order[next++] = n + static_cast<index_type>(row);
+        }
     }
 };
 

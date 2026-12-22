@@ -53,6 +53,7 @@ public:
     using index_type = typename sparse_type::StorageIndex;
     using factorization_type =
         Eigen::SimplicialLDLT<sparse_type, Eigen::Lower, Eigen::AMDOrdering<index_type>>;
+    using ordering_type = Eigen::Matrix<index_type, Eigen::Dynamic, 1>;
 
     // Re-pose contract: analyze() may be called again with a DIFFERENT sparsity pattern, and it rebuilds the assembly,
     // the diagonal-slot table and the symbolic analysis. A slot table surviving a re-pose would silently corrupt the
@@ -150,6 +151,10 @@ public:
     // counter that a re-pose zeroed could not express it.
     std::size_t symbolic_analyses() const { return symbolic_analyses_; }
     std::size_t numeric_factorizations() const { return numeric_factorizations_; }
+
+    // Entry k of the order is the column of K eliminated k-th; the nonzeros are those of L below its unit diagonal.
+    const ordering_type& pivot_order() const { return ldlt_->permutationPinv().indices(); }
+    index_type factor_nonzeros() const { return analyzed_ ? ldlt_->factor_nonzeros() : index_type(0); }
 
     // The sizes follow analyzed_, so a moved-from instance reports none of the analysis that moved.
     std::int32_t rows() const { return analyzed_ ? n_ + m_ : 0; }

@@ -155,6 +155,8 @@ add_executable(argmin_unit_tests
     kkt_multiplier_reduction_test.cpp
     kkt_multiplier_bound_test.cpp
     sparse_kkt_witness_test.cpp
+    sparse_ldl_test.cpp
+    sparse_ldl_polish_test.cpp
     expected_test.cpp
 )
 
@@ -223,6 +225,7 @@ add_executable(argmin_alloc_gate_test
     alloc_gate_nmpc_dynamic_test.cpp
     alloc_gate_lbfgsb_dynamic_test.cpp
     alloc_gate_dense_admm_dynamic_test.cpp
+    alloc_gate_sparse_ldl_test.cpp
 )
 # Sensor B (the glibc __libc_* strong-symbol overrides) links only on Linux; the
 # CMake platform guard is the sole gate (no __linux__ #ifdef inside the source).
@@ -269,9 +272,9 @@ if(_argmin_alloc_gate_sanitizer EQUAL -1)
     # Pins a dynamic-path allocation count rather than a real-time gate, so it stays unlabeled.
     catch_discover_tests(argmin_alloc_gate_test
         TEST_SPEC "[qp-reduced-hessian-alloc]")
-    # Measures a factorization kernel in isolation rather than a solver step, so it stays unlabeled.
+    # These measure factorization kernels in isolation rather than a solver step, so they stay unlabeled.
     catch_discover_tests(argmin_alloc_gate_test
-        TEST_SPEC "[blocked-householder-alloc]")
+        TEST_SPEC "[blocked-householder-alloc],[sparse-ldl-alloc]")
 else()
     set_target_properties(argmin_alloc_gate_test PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()

@@ -47,6 +47,7 @@ inline std::optional<qp_error> sparse_admm_qp_solver<Scalar>::pose(const sparse_
     init_rho(opts);
     if(!factor_fresh(kkt_, *P_scaled_, *A_scaled_, sigma_, rho_inv_))
         return qp_error::factorization_failed;
+    polish_kkt_.reserve(kkt_);
     seed_iterates(opts);
     posed_ = true;
     return std::nullopt;

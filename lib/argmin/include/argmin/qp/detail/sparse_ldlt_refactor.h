@@ -66,6 +66,8 @@ public:
 
     const vector_type& diagonal() const { return this->m_diag; }
 
+    index_type factor_nonzeros() const { return static_cast<index_type>(this->m_matrix.nonZeros()); }
+
 private:
     chol_type m_twisted;
 };

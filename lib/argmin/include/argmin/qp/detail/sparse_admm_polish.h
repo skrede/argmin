@@ -40,7 +40,7 @@ inline bool sparse_admm_qp_solver<Scalar>::try_polish(const sparse_qp_options<Sc
 template <scalar Scalar>
 inline detail::polish_pass sparse_admm_qp_solver<Scalar>::correction_pass(const sparse_qp_options<Scalar>& o, Scalar active_tol)
 {
-    if(!polish_kkt_.prepare(*P_, *A_, polish_set_, static_cast<Scalar>(o.delta)))
+    if(!polish_kkt_.prepare(*P_, *A_, kkt_, polish_set_, static_cast<Scalar>(o.delta)))
         return detail::polish_pass::failed;
     if(!polish_kkt_.solve(q_, l_, u_, polish_set_, o.polish_refine_iter, o.polish_refine_max))
         return detail::polish_pass::failed;
