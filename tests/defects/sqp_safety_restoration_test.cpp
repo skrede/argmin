@@ -64,7 +64,9 @@ bool l1_leaf_restores(double scale, double x0)
     const Eigen::VectorXd lower = Eigen::VectorXd::Constant(1, -inf);
     const Eigen::VectorXd upper = Eigen::VectorXd::Constant(1, inf);
     detail::filter_restoration_workspace<double, Eigen::Dynamic> ws;
-    return detail::restore_l1<double, Eigen::Dynamic>(scaled_row{scale}, ws, x, lower, upper).success;
+    detail::restoration_result<double, Eigen::Dynamic> result;
+    detail::restore_l1<double, Eigen::Dynamic>(result, scaled_row{scale}, ws, x, lower, upper);
+    return result.success;
 }
 
 }

@@ -1,6 +1,8 @@
 #ifndef HPP_GUARD_ARGMIN_DETAIL_FILTER_RESTORATION_WORKSPACE_H
 #define HPP_GUARD_ARGMIN_DETAIL_FILTER_RESTORATION_WORKSPACE_H
 
+#include "argmin/detail/dynamic_scratch.h"
+
 #include <Eigen/Core>
 
 #include <vector>
@@ -9,11 +11,43 @@
 namespace argmin::detail
 {
 
-// Sized once for a problem instance, so a restoration at a fixed N allocates nothing. The constraint-axis buffers stay
-// dynamic because the problem's constraint callbacks take dynamic vectors and matrices; a buffer of the wrong shape
-// is resized on first use.
 template <typename Scalar, int N>
-struct filter_restoration_workspace
+struct restoration_result
+{
+    Eigen::Vector<Scalar, N> x;
+    Scalar constraint_violation{};
+    bool success{false};
+    std::uint16_t iterations_used{0};
+};
+
+template <typename Scalar, int N>
+void conclude(restoration_result<Scalar, N>& result, Scalar h, bool success, std::uint16_t iterations)
+{
+    result.constraint_violation = h;
+    result.success = success;
+    result.iterations_used = iterations;
+}
+
+template <typename Scalar, int N>
+struct restoration_scratch
+{
+    Eigen::Vector<Scalar, N> step;
+    Eigen::Vector<Scalar, N> x_trial;
+    restoration_result<Scalar, N> result;
+
+    void resize(Eigen::Index n)
+    {
+        step.resize(n);
+        x_trial.resize(n);
+        result.x.resize(n);
+    }
+};
+
+// Sized once for a problem instance, so a restoration allocates nothing. The constraint-axis buffers stay
+// dynamic because the problem's constraint callbacks take dynamic vectors and matrices; a buffer of the wrong shape
+// is resized on first use. The scratch is a base so that at a fixed N, where it is empty, it adds nothing to the layout.
+template <typename Scalar, int N>
+struct filter_restoration_workspace : dynamic_scratch<restoration_scratch<Scalar, N>, N>
 {
     Eigen::VectorX<Scalar> c_eq;
     Eigen::MatrixX<Scalar> J_eq;
@@ -56,6 +90,7 @@ struct filter_restoration_workspace
         identity.setIdentity(n, n);
         A_eq.resize(n_eq, n);
         A_ineq.resize(n_ineq, n);
+        dynamic_scratch<restoration_scratch<Scalar, N>, N>::resize(n);
         qp.x.setZero(n);
         qp.lambda.setZero(n_eq + n_ineq);
     }

@@ -537,15 +537,9 @@ struct kraft_slsqp_policy
                     }
                 }
 
-                // Adopted from: argmin/detail/sqp_common.h null_step_result.
-                auto r = argmin::detail::null_step_result<Scalar, N,
-                                                          Eigen::Dynamic,
-                                                          Eigen::Dynamic>(
-                    s.objective_value, s.g, s.J_eq, s.J_ineq,
-                    s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
-                    s.c_eq, s.c_ineq, s.x.norm(), reset_count, repeated_null ? std::optional{solver_status::stalled} : std::nullopt);
-                r.gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s);
-                detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
+                auto&& grad_L = s.scratch.reuse(&detail::slsqp_step_scratch<Scalar, N>::grad_L);
+                const Scalar gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s, grad_L);
+                auto r = detail::box_null_step_result<Scalar, N>(s, gradient_norm, grad_L, reset_count, repeated_null ? std::optional{solver_status::stalled} : std::nullopt);
                 s.last_step_null = true;
                 return r;
             }
@@ -809,15 +803,9 @@ struct kraft_slsqp_policy
                     }
                 }
 
-                // Adopted from: argmin/detail/sqp_common.h null_step_result.
-                auto r = argmin::detail::null_step_result<Scalar, N,
-                                                          Eigen::Dynamic,
-                                                          Eigen::Dynamic>(
-                    s.objective_value, s.g, s.J_eq, s.J_ineq,
-                    s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
-                    s.c_eq, s.c_ineq, s.x.norm(), reset_count);
-                r.gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s);
-                detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
+                auto&& grad_L = s.scratch.reuse(&detail::slsqp_step_scratch<Scalar, N>::grad_L);
+                const Scalar gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s, grad_L);
+                auto r = detail::box_null_step_result<Scalar, N>(s, gradient_norm, grad_L, reset_count);
                 // Surface the Armijo NaN-recovery count accumulated across
                 // the main LS and any SOC retry within this step() call.
                 r.diagnostics.nan_eval_count = nan_eval_count;

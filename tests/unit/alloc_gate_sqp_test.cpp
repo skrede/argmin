@@ -105,10 +105,12 @@ void check_restoration_zero(Policy policy)
     auto s = policy.init(problem, x0, sqp_gate_opts());
     const argmin::detail::restoration_adapter<double, 4, hs071_fixed> adapter{s.n_eq, s.n_ineq, problem, s.restoration_ws.c_all, s.restoration_ws.J_all};
     REQUIRE(policy.options.restoration == argmin::detail::restoration_strategy::hybrid);
-    REQUIRE_FALSE(argmin::detail::restore_l1<double, 4>(adapter, s.restoration_ws, x0, s.lower, s.upper).success);
+    argmin::detail::restoration_result<double, 4> result;
+    argmin::detail::restore_l1<double, 4>(result, adapter, s.restoration_ws, x0, s.lower, s.upper);
+    REQUIRE_FALSE(result.success);
     const auto counts = run_armed([&] {
         for(std::size_t i = 0; i < 3; ++i)
-            argmin::detail::restore_feasibility<double, 4>(policy.options.restoration, s, policy.options.max_restoration_steps);
+            argmin::detail::restore_feasibility<double, 4>(result, policy.options.restoration, s, policy.options.max_restoration_steps);
     });
     CHECK(counts.eigen == 0);
     CHECK(counts.c == 0);

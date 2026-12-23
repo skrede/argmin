@@ -43,6 +43,7 @@
 
 using Catch::Approx;
 using argmin::detail::restore_l1;
+using argmin::detail::restoration_result;
 using argmin::detail::filter_restoration_workspace;
 using argmin::detail::restore_feasibility_qp;
 
@@ -122,7 +123,8 @@ TEST_CASE("restore_l1 returns success on an already-feasible entry",
     Eigen::Vector<double, 2> x0{{0.0, 0.0}};
 
     filter_restoration_workspace<double, 2> ws;
-    auto r = restore_l1<double, 2>(prob, ws, x0, kLower, kUpper);
+    restoration_result<double, 2> r;
+    restore_l1<double, 2>(r, prob, ws, x0, kLower, kUpper);
 
     CHECK(r.success);
     CHECK(r.constraint_violation < 1e-12);
@@ -138,7 +140,8 @@ TEST_CASE("restore_l1 descends a violated equality to feasibility",
     Eigen::Vector<double, 2> x0{{0.0, 0.0}};
 
     filter_restoration_workspace<double, 2> ws;
-    auto r = restore_l1<double, 2>(prob, ws, x0, kLower, kUpper);
+    restoration_result<double, 2> r;
+    restore_l1<double, 2>(r, prob, ws, x0, kLower, kUpper);
 
     CHECK(r.success);
     CHECK(r.constraint_violation < 1e-12);
@@ -158,7 +161,8 @@ TEST_CASE("restore_l1 descends a violated inequality to feasibility",
     Eigen::Vector<double, 2> x0{{-5.0, 0.0}};
 
     filter_restoration_workspace<double, 2> ws;
-    auto r = restore_l1<double, 2>(prob, ws, x0, kLower, kUpper);
+    restoration_result<double, 2> r;
+    restore_l1<double, 2>(r, prob, ws, x0, kLower, kUpper);
 
     CHECK(r.success);
     CHECK(r.constraint_violation < 1e-12);
@@ -175,7 +179,8 @@ TEST_CASE("restore_l1 returns unsuccessfully on stalled progress",
     Eigen::Vector<double, 2> x0{{0.0, 0.0}};
 
     filter_restoration_workspace<double, 2> ws;
-    auto r = restore_l1<double, 2>(prob, ws, x0, kLower, kUpper,
+    restoration_result<double, 2> r;
+    restore_l1<double, 2>(r, prob, ws, x0, kLower, kUpper,
                                        /*max_steps=*/20,
                                        /*stall_ratio=*/0.99,
                                        /*stall_window=*/5);
@@ -198,7 +203,8 @@ TEST_CASE("restore_l1 returns unsuccessfully on a vanishing subgradient",
     Eigen::Vector<double, 2> x0{{0.5, -0.5}};
 
     filter_restoration_workspace<double, 2> ws;
-    auto r = restore_l1<double, 2>(prob, ws, x0, kLower, kUpper);
+    restoration_result<double, 2> r;
+    restore_l1<double, 2>(r, prob, ws, x0, kLower, kUpper);
 
     CHECK_FALSE(r.success);
     CHECK(r.constraint_violation == Approx(1.0));
@@ -234,7 +240,8 @@ TEST_CASE("restore_l1 returns unsuccessfully when backtracking is exhausted",
     Eigen::Vector<double, 2> x0{{0.0, 0.0}};
 
     filter_restoration_workspace<double, 2> ws;
-    auto r = restore_l1<double, 2>(prob, ws, x0, kLower, kUpper);
+    restoration_result<double, 2> r;
+    restore_l1<double, 2>(r, prob, ws, x0, kLower, kUpper);
 
     CHECK_FALSE(r.success);
     CHECK(r.constraint_violation == Approx(1.0));
@@ -251,7 +258,8 @@ TEST_CASE("restore_feasibility_qp returns success on an already-feasible entry",
     filter_restoration_workspace<double, 2> ws;
     Eigen::Vector<double, 2> p;
 
-    auto r = restore_feasibility_qp<double, 2>(prob, ws, qp, p, x0, kLower, kUpper);
+    restoration_result<double, 2> r;
+    restore_feasibility_qp<double, 2>(r, prob, ws, qp, p, x0, kLower, kUpper);
 
     CHECK(r.success);
     CHECK(r.constraint_violation < 1e-12);
@@ -267,7 +275,8 @@ TEST_CASE("restore_feasibility_qp drives a violated equality feasible via the QP
     filter_restoration_workspace<double, 2> ws;
     Eigen::Vector<double, 2> p;
 
-    auto r = restore_feasibility_qp<double, 2>(prob, ws, qp, p, x0, kLower, kUpper);
+    restoration_result<double, 2> r;
+    restore_feasibility_qp<double, 2>(r, prob, ws, qp, p, x0, kLower, kUpper);
 
     CHECK(r.success);
     CHECK(r.constraint_violation < 1e-12);
@@ -288,7 +297,8 @@ TEST_CASE("restore_feasibility_qp returns unsuccessfully on a ~zero QP step",
     filter_restoration_workspace<double, 2> ws;
     Eigen::Vector<double, 2> p;
 
-    auto r = restore_feasibility_qp<double, 2>(prob, ws, qp, p, x0, kLower, kUpper);
+    restoration_result<double, 2> r;
+    restore_feasibility_qp<double, 2>(r, prob, ws, qp, p, x0, kLower, kUpper);
 
     CHECK_FALSE(r.success);
     CHECK(r.constraint_violation == Approx(1.0));
@@ -308,7 +318,8 @@ TEST_CASE("restore_feasibility_qp returns unsuccessfully at the step budget",
     Eigen::Vector<double, 2> p;
 
     const double h0 = 3.0;
-    auto r = restore_feasibility_qp<double, 2>(prob, ws, qp, p, x0, kLower, kUpper,
+    restoration_result<double, 2> r;
+    restore_feasibility_qp<double, 2>(r, prob, ws, qp, p, x0, kLower, kUpper,
                                                /*max_steps=*/3);
 
     CHECK_FALSE(r.success);

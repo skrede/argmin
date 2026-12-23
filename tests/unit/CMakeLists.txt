@@ -226,6 +226,7 @@ add_executable(argmin_alloc_gate_test
     alloc_gate_first_solve_test.cpp
     alloc_gate_sparse_admm_test.cpp
     alloc_gate_nmpc_dynamic_test.cpp
+    alloc_gate_sqp_dynamic_exits_test.cpp
     alloc_gate_lbfgsb_dynamic_test.cpp
     alloc_gate_dense_admm_dynamic_test.cpp
     alloc_gate_sparse_ldl_test.cpp

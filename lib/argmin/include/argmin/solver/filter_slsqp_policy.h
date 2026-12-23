@@ -492,15 +492,9 @@ struct filter_slsqp_policy
                 s.g, s.J_eq, s.J_ineq, s.c_ineq, s.x, s.lower, s.upper, s.bufs.kkt_ws,
                 s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf);
 
-            // Adopted from: argmin/detail/sqp_common.h null_step_result.
-            auto r = argmin::detail::null_step_result<Scalar, N,
-                                                      Eigen::Dynamic,
-                                                      Eigen::Dynamic>(
-                s.objective_value, s.g, s.J_eq, s.J_ineq,
-                s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
-                s.c_eq, s.c_ineq, s.x.norm(), reset_count);
-            r.gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s);
-            detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
+            auto&& grad_L = s.scratch.reuse(&detail::slsqp_step_scratch<Scalar, N>::grad_L);
+            const Scalar gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s, grad_L);
+            auto r = detail::box_null_step_result<Scalar, N>(s, gradient_norm, grad_L, reset_count);
             // Mirror the cap-exhausted exit below: surface the
             // accumulated NaN-recovery count so the in-loop null-step
             // return is symmetric (filter_slsqp does not maintain a
@@ -1080,15 +1074,6 @@ private:
             return false;
     }
 
-    // Run the configured restoration strategy.
-    //
-    // Reference: Wachter & Biegler 2006 Section 3.
-    template <typename P>
-    detail::restoration_result<Scalar, N> run_restoration_(state_type<P>& s)
-    {
-        return detail::restore_feasibility<Scalar, N>(options.restoration, s, options.max_restoration_steps);
-    }
-
     template <typename P>
     void evaluate_at_x_(state_type<P>& s)
     {
@@ -1114,8 +1099,8 @@ private:
         {
             if(s.n_eq + s.n_ineq == 0)
                 return std::nullopt;
-            const detail::restoration_result<Scalar, N> rest = run_restoration_(s);
-            if(rest.success && !(must_move && rest.x == s.x))
+            auto&& rest = s.restoration_ws.reuse(&detail::restoration_scratch<Scalar, N>::result);
+            if(detail::restore_feasibility<Scalar, N>(rest, options.restoration, s, options.max_restoration_steps) && !(must_move && rest.x == s.x))
                 return restored_step_(s, rest.x, diagnostics);
         }
         return std::nullopt;
@@ -1131,10 +1116,11 @@ private:
         evaluate_at_x_(s);
         s.filter.add(s.objective_value, detail::constraint_violation(s.c_eq, s.c_ineq));
         ++s.iteration;
-        const detail::kkt_parts<Scalar> kkt = detail::estimated_box_kkt_residual<Scalar, N>(s);
+        auto&& grad_L = s.scratch.reuse(&detail::slsqp_step_scratch<Scalar, N>::grad_L);
+        const detail::kkt_parts<Scalar> kkt = detail::estimated_box_kkt_residual<Scalar, N>(s, grad_L);
         return step_result<Scalar>{
             .objective_value = s.objective_value,
-            .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s),
+            .gradient_norm = detail::lagrangian_gradient_norm<Scalar, N>(s, grad_L),
             .step_size = step_norm,
             .objective_change = s.objective_value - f_k,
             .improved = s.objective_value < f_k || detail::constraint_violation(s.c_eq, s.c_ineq) < h_k,

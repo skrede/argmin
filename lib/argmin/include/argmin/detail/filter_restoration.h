@@ -48,15 +48,6 @@ enum class restoration_strategy : std::uint8_t
     hybrid
 };
 
-template <typename Scalar, int N>
-struct restoration_result
-{
-    Eigen::Vector<Scalar, N> x;
-    Scalar constraint_violation{};
-    bool success{false};
-    std::uint16_t iterations_used{0};
-};
-
 template <scalar S>
 struct filter_restoration_constants;
 
@@ -114,9 +105,10 @@ template <typename Scalar, int N, typename Problem>
 bool backtrack_violation(const Problem& problem, filter_restoration_workspace<Scalar, N>& ws, Eigen::Vector<Scalar, N>& x,
                          const Eigen::Vector<Scalar, N>& p, Scalar h_k, const Eigen::Vector<Scalar, N>& lower, const Eigen::Vector<Scalar, N>& upper)
 {
+    auto&& x_trial = ws.reuse(&restoration_scratch<Scalar, N>::x_trial);
     for(Scalar alpha = Scalar(1); alpha > filter_restoration_constants<Scalar>::alpha_min; alpha *= Scalar(0.5))
     {
-        Eigen::Vector<Scalar, N> x_trial = (x + alpha * p).cwiseMax(lower).cwiseMin(upper);
+        x_trial = (x + alpha * p).cwiseMax(lower).cwiseMin(upper);
         problem.eval_constraints(x_trial, ws.c_eq, ws.c_ineq);
         if(constraint_violation(ws.c_eq, ws.c_ineq) < h_k)
         {
@@ -132,7 +124,8 @@ bool backtrack_violation(const Problem& problem, filter_restoration_workspace<Sc
 //
 // Reference: Wachter & Biegler 2006, Section 3.
 template <typename Scalar, int N, typename Problem>
-restoration_result<Scalar, N> restore_l1(
+void restore_l1(
+    restoration_result<Scalar, N>& result,
     const Problem& problem,
     filter_restoration_workspace<Scalar, N>& ws,
     const Eigen::Vector<Scalar, N>& x0,
@@ -143,8 +136,10 @@ restoration_result<Scalar, N> restore_l1(
     std::uint16_t stall_window = 5)
 {
     constexpr Scalar h_floor = filter_restoration_constants<Scalar>::infeasibility_floor;
-    Eigen::Vector<Scalar, N> x = x0;
-    Eigen::Vector<Scalar, N> p = Eigen::Vector<Scalar, N>::Zero(x0.size());
+    Eigen::Vector<Scalar, N>& x = result.x;
+    x = x0;
+    auto&& p = ws.reuse(&restoration_scratch<Scalar, N>::step);
+    p.resize(x0.size());
     ws.h_history.clear();
     ws.h_history.reserve(max_steps);
     for(std::uint16_t step = 0; step < max_steps; ++step)
@@ -152,17 +147,17 @@ restoration_result<Scalar, N> restore_l1(
         problem.eval_constraints(x, ws.c_eq, ws.c_ineq);
         const Scalar h_k = constraint_violation(ws.c_eq, ws.c_ineq);
         if(h_k < h_floor)
-            return {x, h_k, true, step};
+            return conclude(result, h_k, true, step);
         if(l1_stalled(ws.h_history, h_k, stall_ratio, stall_window))
-            return {x, h_k, false, step};
+            return conclude(result, h_k, false, step);
         problem.eval_constraint_jacobians(x, ws.J_eq, ws.J_ineq);
         l1_descent(ws, p);
         if(p.norm() < filter_restoration_constants<Scalar>::zero_guard || !backtrack_violation(problem, ws, x, p, h_k, lower, upper))
-            return {x, h_k, false, step};
+            return conclude(result, h_k, false, step);
     }
     problem.eval_constraints(x, ws.c_eq, ws.c_ineq);
     const Scalar h_final = constraint_violation(ws.c_eq, ws.c_ineq);
-    return {x, h_final, h_final < h_floor, max_steps};
+    conclude(result, h_final, h_final < h_floor, max_steps);
 }
 
 // The QP min 0.5 ||p||^2 s.t. J_eq p = -c_eq, J_ineq p >= -c_ineq at the current linearization.
@@ -202,7 +197,8 @@ const Eigen::Vector<Scalar, N>& feasibility_step(active_set_qp_solver<Scalar, N,
 // Reference: Wachter & Biegler 2006, Section 3;
 //            N&W Section 15.5 (restoration phase).
 template <typename Scalar, int N, typename Problem, typename QpSolver, typename QpResult>
-restoration_result<Scalar, N> restore_feasibility_qp(
+void restore_feasibility_qp(
+    restoration_result<Scalar, N>& result,
     const Problem& problem,
     filter_restoration_workspace<Scalar, N>& ws,
     QpSolver& qp_solver,
@@ -213,38 +209,40 @@ restoration_result<Scalar, N> restore_feasibility_qp(
     std::uint16_t max_steps = 10)
 {
     constexpr Scalar h_floor = filter_restoration_constants<Scalar>::infeasibility_floor;
-    Eigen::Vector<Scalar, N> x = x0;
+    Eigen::Vector<Scalar, N>& x = result.x;
+    x = x0;
     for(std::uint16_t step = 0; step < max_steps; ++step)
     {
         problem.eval_constraints(x, ws.c_eq, ws.c_ineq);
         const Scalar h_k = constraint_violation(ws.c_eq, ws.c_ineq);
         if(h_k < h_floor)
-            return {x, h_k, true, step};
+            return conclude(result, h_k, true, step);
         problem.eval_constraint_jacobians(x, ws.J_eq, ws.J_ineq);
         load_feasibility_qp(ws);
         const Eigen::Vector<Scalar, N>& p = feasibility_step(qp_solver, qp, ws, x, lower, upper);
         if(p.norm() < filter_restoration_constants<Scalar>::zero_guard || !backtrack_violation(problem, ws, x, p, h_k, lower, upper))
-            return {x, h_k, false, step};
+            return conclude(result, h_k, false, step);
     }
     problem.eval_constraints(x, ws.c_eq, ws.c_ineq);
     const Scalar h_final = constraint_violation(ws.c_eq, ws.c_ineq);
-    return {x, h_final, h_final < h_floor, max_steps};
+    conclude(result, h_final, h_final < h_floor, max_steps);
 }
 
 // The configured strategy on a filter policy's state at its current iterate. The hybrid strategy falls back to the
-// feasibility QP when the L1 descent fails; an unsuccessful result carries no usable iterate.
+// feasibility QP when the L1 descent fails; returns whether the result carries a usable iterate.
 template <typename Scalar, int N, typename State>
-restoration_result<Scalar, N> restore_feasibility(restoration_strategy strategy, State& s, std::uint16_t max_steps)
+bool restore_feasibility(restoration_result<Scalar, N>& result, restoration_strategy strategy, State& s, std::uint16_t max_steps)
 {
     using problem_type = std::remove_cvref_t<decltype(*s.problem)>;
     const restoration_adapter<Scalar, N, problem_type> adapter{s.n_eq, s.n_ineq, *s.problem, s.restoration_ws.c_all, s.restoration_ws.J_all};
     if(strategy != restoration_strategy::feasibility_qp)
     {
-        restoration_result<Scalar, N> result = restore_l1<Scalar, N>(adapter, s.restoration_ws, s.x, s.lower, s.upper, max_steps);
+        restore_l1<Scalar, N>(result, adapter, s.restoration_ws, s.x, s.lower, s.upper, max_steps);
         if(result.success || strategy == restoration_strategy::l1_penalty)
-            return result;
+            return result.success;
     }
-    return restore_feasibility_qp<Scalar, N>(adapter, s.restoration_ws, s.qp_solver, s.restoration_qp, s.x, s.lower, s.upper, max_steps);
+    restore_feasibility_qp<Scalar, N>(result, adapter, s.restoration_ws, s.qp_solver, s.restoration_qp, s.x, s.lower, s.upper, max_steps);
+    return result.success;
 }
 
 }

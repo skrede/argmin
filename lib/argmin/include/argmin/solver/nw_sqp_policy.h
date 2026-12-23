@@ -516,14 +516,9 @@ struct nw_sqp_policy
 
             // Reference: N&W 2e Definition 12.1, eq. 12.34 (full KKT
             //            first-order optimality E-measure).
-            auto r = argmin::detail::null_step_result<Scalar, N,
-                                                      Eigen::Dynamic,
-                                                      Eigen::Dynamic>(
-                s.objective_value, s.g, s.J_eq, s.J_ineq,
-                s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
-                s.c_eq, s.c_ineq, s.x.norm(), reset_count, repeated_null ? std::optional{solver_status::stalled} : std::nullopt);
-            r.gradient_norm = detail::multiplier_gradient_norm<Scalar, N>(s);
-            detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
+            auto&& grad_L = s.scratch.reuse(&scratch::grad_L);
+            const Scalar gradient_norm = detail::multiplier_gradient_norm<Scalar, N>(s, grad_L);
+            auto r = detail::box_null_step_result<Scalar, N>(s, gradient_norm, grad_L, reset_count, repeated_null ? std::optional{solver_status::stalled} : std::nullopt);
             s.last_step_null = true;
             // Mirror the cap-exhausted exit below: surface the
             // accumulated NaN-recovery and BFGS-skip counts so the
@@ -860,17 +855,12 @@ struct nw_sqp_policy
                     s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf);
             }
 
-            auto r = argmin::detail::null_step_result<Scalar, N,
-                                                      Eigen::Dynamic,
-                                                      Eigen::Dynamic>(
-                s.objective_value, s.g, s.J_eq, s.J_ineq,
-                s.bufs.kkt_lambda_eq_buf, s.bufs.kkt_mu_ineq_buf,
-                s.c_eq, s.c_ineq, s.x.norm(), reset_count);
-            r.gradient_norm = detail::multiplier_gradient_norm<Scalar, N>(s);
-            detail::report_kkt(r, detail::box_kkt_residual<Scalar, N>(s));
+            auto&& grad_L = s.scratch.reuse(&scratch::grad_L);
+            const Scalar gradient_norm = detail::multiplier_gradient_norm<Scalar, N>(s, grad_L);
+            auto r = detail::box_null_step_result<Scalar, N>(s, gradient_norm, grad_L, reset_count);
             // Surface the Armijo NaN-recovery count accumulated across
             // the main hand-rolled LS and the SOC retry within this
-            // step() call (null_step_result leaves nan_eval_count at
+            // step() call (box_null_step_result leaves nan_eval_count at
             // its in-class default 0).
             r.diagnostics.bfgs_skip_count = bfgs_skip_count;
             r.diagnostics.nan_eval_count = nan_eval_count;
