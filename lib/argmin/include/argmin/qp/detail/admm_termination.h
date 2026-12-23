@@ -8,6 +8,7 @@
 #include <Eigen/Core>
 
 #include <cmath>
+#include <limits>
 #include <cstdint>
 #include <algorithm>
 
@@ -47,14 +48,21 @@ bool admm_relaxed_converged(const Options& o, Scalar rp_norm, Scalar rd_norm, Sc
     return p && d;
 }
 
-// dy is the unscaled dual delta, so the support function reads the caller's own l and u.
+// A delta so short that the relative tolerance underflows makes every comparison below read 0 <= 0, so it certifies nothing.
+template <class Scalar>
+bool certificate_resolvable(Scalar tol)
+{
+    return tol >= std::numeric_limits<Scalar>::min();
+}
+
+// dy, A, l and u must share one metric, either the caller's or the equilibrated one.
 template <class DY, class AM, class LD, class UD, class Scratch>
 bool primal_infeasibility_certified(const Eigen::MatrixBase<DY>& dy, const AM& A, const Eigen::MatrixBase<LD>& l, const Eigen::MatrixBase<UD>& u,
                                     typename DY::Scalar eps, Scratch&& aty)
 {
     using Scalar = typename DY::Scalar;
     const Scalar dy_inf = dy.cwiseAbs().maxCoeff();
-    if(dy_inf <= Scalar(0))
+    if(!certificate_resolvable(eps * dy_inf))
         return false;
     aty.noalias() = A.transpose() * dy;
     if(aty.cwiseAbs().maxCoeff() > eps * dy_inf)
@@ -86,14 +94,14 @@ bool bounds_admit_ray(const Eigen::MatrixBase<ADX>& adx, const Eigen::MatrixBase
     return true;
 }
 
-// dx is the unscaled primal delta; the ray must leave the objective unbounded below while A dx respects every finite bound.
+// dx, P, q, A, l and u must share one metric; the ray must leave the objective unbounded below while A dx respects every finite bound.
 template <class DX, class PM, class QD, class AM, class LD, class UD, class PScratch, class AScratch>
 bool dual_infeasibility_certified(const Eigen::MatrixBase<DX>& dx, const PM& P, const Eigen::MatrixBase<QD>& q, const AM& A, const Eigen::MatrixBase<LD>& l,
                                   const Eigen::MatrixBase<UD>& u, typename DX::Scalar eps, PScratch&& pdx, AScratch&& adx)
 {
     using Scalar = typename DX::Scalar;
     const Scalar dx_inf = dx.cwiseAbs().maxCoeff();
-    if(dx_inf <= Scalar(0))
+    if(!certificate_resolvable(eps * dx_inf))
         return false;
     pdx.noalias() = P * dx;
     if(pdx.cwiseAbs().maxCoeff() > eps * dx_inf)

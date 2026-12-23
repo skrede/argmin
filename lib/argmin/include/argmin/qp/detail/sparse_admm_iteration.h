@@ -133,21 +133,28 @@ inline void sparse_admm_qp_solver<Scalar>::residual_norms(const vector<Scalar>& 
     ds = std::max(px_inf, std::max(aty_inf, q_inf));
 }
 
-// The deltas are unscaled so the certificates test against the caller's own l and u.
+// Each certificate has to hold in the caller's metric and in the equilibrated one: in the caller's alone, a row or column whose
+// coefficients are all below the tolerance passes for a zero one.
 template <scalar Scalar>
 inline bool sparse_admm_qp_solver<Scalar>::check_primal_infeasible(const sparse_qp_options<Scalar>& o)
 {
     if(m_ == 0)
         return false;
     mtmp_ = E_.cwiseProduct(y_ - y_iter_prev_) / c_;
-    return detail::primal_infeasibility_certified(mtmp_, *A_, l_, u_, static_cast<Scalar>(o.eps_prim_inf), ntmp_);
+    if(!detail::primal_infeasibility_certified(mtmp_, *A_, l_, u_, static_cast<Scalar>(o.eps_prim_inf), ntmp_))
+        return false;
+    mtmp_ = y_ - y_iter_prev_;
+    return detail::primal_infeasibility_certified(mtmp_, *A_scaled_, l_scaled_, u_scaled_, static_cast<Scalar>(o.eps_prim_inf), ntmp_);
 }
 
 template <scalar Scalar>
 inline bool sparse_admm_qp_solver<Scalar>::check_dual_infeasible(const sparse_qp_options<Scalar>& o)
 {
     ntmp_ = D_.cwiseProduct(x_ - x_iter_prev_);
-    return detail::dual_infeasibility_certified(ntmp_, *P_, q_, *A_, l_, u_, static_cast<Scalar>(o.eps_dual_inf), ntmp2_, mtmp_);
+    if(!detail::dual_infeasibility_certified(ntmp_, *P_, q_, *A_, l_, u_, static_cast<Scalar>(o.eps_dual_inf), ntmp2_, mtmp_))
+        return false;
+    ntmp_ = x_ - x_iter_prev_;
+    return detail::dual_infeasibility_certified(ntmp_, *P_scaled_, q_scaled_, *A_scaled_, l_scaled_, u_scaled_, static_cast<Scalar>(o.eps_dual_inf), ntmp2_, mtmp_);
 }
 
 // A failed refactor has already overwritten the previous factor, so the posed state is dropped and the caller must

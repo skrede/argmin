@@ -134,20 +134,28 @@ inline void dense_admm_qp_solver<Scalar, N>::residual_norms(const vector<Scalar,
     ds = std::max(px_inf, std::max(aty_inf, q_inf));
 }
 
+// Each certificate has to hold in the caller's metric and in the equilibrated one: in the caller's alone, a row or column whose
+// coefficients are all below the tolerance passes for a zero one.
 template <scalar Scalar, int N>
 inline bool dense_admm_qp_solver<Scalar, N>::check_primal_infeasible(const dense_qp_options<Scalar>& o)
 {
     if(m_ == 0)
         return false;
     mtmp_.head(m_) = E_.head(m_).cwiseProduct(y_.head(m_) - y_iter_prev_.head(m_)) / c_;
-    return detail::primal_infeasibility_certified(mtmp_.head(m_), A_.topRows(m_), l_, u_, static_cast<Scalar>(o.eps_prim_inf), ntmp_.head(n_));
+    if(!detail::primal_infeasibility_certified(mtmp_.head(m_), A_.topRows(m_), l_, u_, static_cast<Scalar>(o.eps_prim_inf), ntmp_.head(n_)))
+        return false;
+    mtmp_.head(m_) = y_.head(m_) - y_iter_prev_.head(m_);
+    return detail::primal_infeasibility_certified(mtmp_.head(m_), A_scaled_.topRows(m_), l_scaled_, u_scaled_, static_cast<Scalar>(o.eps_prim_inf), ntmp_.head(n_));
 }
 
 template <scalar Scalar, int N>
 inline bool dense_admm_qp_solver<Scalar, N>::check_dual_infeasible(const dense_qp_options<Scalar>& o)
 {
     ntmp_.head(n_) = D_.head(n_).cwiseProduct(x_.head(n_) - x_iter_prev_.head(n_));
-    return detail::dual_infeasibility_certified(ntmp_.head(n_), P_, q_.head(n_), A_.topRows(m_), l_, u_, static_cast<Scalar>(o.eps_dual_inf), ntmp2_.head(n_),
+    if(!detail::dual_infeasibility_certified(ntmp_.head(n_), P_, q_.head(n_), A_.topRows(m_), l_, u_, static_cast<Scalar>(o.eps_dual_inf), ntmp2_.head(n_), mtmp_.head(m_)))
+        return false;
+    ntmp_.head(n_) = x_.head(n_) - x_iter_prev_.head(n_);
+    return detail::dual_infeasibility_certified(ntmp_.head(n_), P_scaled_, q_scaled_.head(n_), A_scaled_.topRows(m_), l_scaled_, u_scaled_, static_cast<Scalar>(o.eps_dual_inf), ntmp2_.head(n_),
                                                 mtmp_.head(m_));
 }
 
