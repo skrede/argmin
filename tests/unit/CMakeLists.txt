@@ -67,6 +67,8 @@ add_executable(argmin_unit_tests
     sparse_polish_reuse_test.cpp
     admm_polish_correction_test.cpp
     admm_polish_changing_problem_test.cpp
+    admm_polish_stale_dual_test.cpp
+    admm_row_scaling_test.cpp
     polish_active_set_test.cpp
     sparse_admm_move_test.cpp
     sparse_qp_reference_test.cpp

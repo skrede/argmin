@@ -179,7 +179,7 @@ private:
     void store_warm_start();
 
     bool try_polish(const dense_qp_options<Scalar>& o, Scalar cur_rp, Scalar cur_rd, Scalar cur_obj);
-    detail::polish_pass correction_pass(const dense_qp_options<Scalar>& o, Scalar active_tol);
+    detail::polish_pass correction_pass(const dense_qp_options<Scalar>& o);
     void assemble_polish_kkt(Scalar delta);
     void place_polish_rows(const std::vector<std::int32_t>& rows, std::int32_t offset);
     bool solve_polish_kkt(const dense_qp_options<Scalar>& o);

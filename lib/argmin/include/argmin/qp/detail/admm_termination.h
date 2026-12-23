@@ -9,11 +9,23 @@
 
 #include <cmath>
 #include <cstdint>
+#include <algorithm>
 
 namespace argmin::detail
 {
 
 inline constexpr std::int32_t admm_inaccurate_factor = 10;
+
+// The multiplier of a row whose auxiliary z is not at the bound y pushes against, projected onto the normal cone of [l, u] at
+// z. In exact arithmetic the y-update lands there by itself (Stellato et al. 2020, Section 3.3); in floating point it leaves
+// round-off of the size of the terms that cancelled, which the unscaling multiplies by E / c.
+template <class Scalar>
+Scalar normal_cone_multiplier(Scalar y, Scalar z, Scalar l, Scalar u)
+{
+    if(z < u)
+        y = std::min(y, Scalar(0));
+    return z > l ? std::max(y, Scalar(0)) : y;
+}
 
 template <class Options, class Scalar>
 bool admm_converged(const Options& o, Scalar rp_norm, Scalar rd_norm, Scalar prim_scale, Scalar dual_scale, bool has_rows)

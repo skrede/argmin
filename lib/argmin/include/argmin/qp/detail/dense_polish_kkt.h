@@ -35,17 +35,24 @@ namespace argmin
 template <scalar Scalar, int N>
 inline bool dense_admm_qp_solver<Scalar, N>::try_polish(const dense_qp_options<Scalar>& o, Scalar cur_rp, Scalar cur_rd, Scalar cur_obj)
 {
+    // An unscaled residual cannot see a row with tiny coefficients, and the delta regularization can lose such a row, so the
+    // primal residual must also hold in the equilibrated metric.
+    const auto scaled_inf = [this](const vector<Scalar>& v) { return m_ > 0 ? E_.head(m_).cwiseProduct(v.head(m_)).cwiseAbs().maxCoeff() : Scalar(0); };
+    const Scalar cur_scaled_rp = scaled_inf(rp_);
     const Scalar y_inf = m_ > 0 ? y_unscaled_.head(m_).cwiseAbs().maxCoeff() : Scalar(0);
     const Scalar active_tol = admm_defaults<Scalar>::polish_active_tol * std::max(Scalar(1), y_inf);
     polish_set_.select(y_unscaled_.head(m_), m_, active_tol);
-    const auto pass = [&] { return correction_pass(o, active_tol); };
+    const auto pass = [&] { return correction_pass(o); };
     if(!detail::run_polish_passes(pass, o.polish_max_corrections))
         return false;
-    return polish_accepted(o, cur_rp, cur_rd, cur_obj, y_inf);
+    if(!polish_accepted(o, cur_rp, cur_rd, cur_obj, y_inf))
+        return false;
+    const Scalar tol = static_cast<Scalar>(o.eps_abs) + static_cast<Scalar>(o.eps_rel) * scaled_inf(mtmp2_);
+    return scaled_inf(rp_) <= std::max(cur_scaled_rp, tol);
 }
 
 template <scalar Scalar, int N>
-inline detail::polish_pass dense_admm_qp_solver<Scalar, N>::correction_pass(const dense_qp_options<Scalar>& o, Scalar active_tol)
+inline detail::polish_pass dense_admm_qp_solver<Scalar, N>::correction_pass(const dense_qp_options<Scalar>& o)
 {
     assemble_polish_kkt(static_cast<Scalar>(o.delta));
     if(!solve_polish_kkt(o))
@@ -58,7 +65,11 @@ inline detail::polish_pass dense_admm_qp_solver<Scalar, N>::correction_pass(cons
         Ax_buf_.head(m_).noalias() = A_.topRows(m_) * px_x_.head(n_);
         mtmp2_.head(m_) = Ax_buf_.head(m_).cwiseMax(l_.head(m_)).cwiseMin(u_.head(m_));
     }
-    if(polish_set_.correct(px_y_.head(m_), Ax_buf_.head(m_), l_.head(m_), u_.head(m_), m_, active_tol, o.polish_violation_tol,
+    // Relative to the polished multipliers, not to the iterate's: along a dependence between rows the iterate's dual can be
+    // arbitrarily large without showing in a residual.
+    const Scalar y_inf = m_ > 0 ? px_y_.head(m_).cwiseAbs().maxCoeff() : Scalar(0);
+    const Scalar sign_tol = admm_defaults<Scalar>::polish_active_tol * std::max(Scalar(1), y_inf);
+    if(polish_set_.correct(px_y_.head(m_), Ax_buf_.head(m_), l_.head(m_), u_.head(m_), m_, sign_tol, o.polish_violation_tol,
                            admm_defaults<Scalar>::eq_tol))
         return detail::polish_pass::corrected;
     return detail::polish_pass::settled;

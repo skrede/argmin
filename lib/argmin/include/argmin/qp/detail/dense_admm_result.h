@@ -1,6 +1,8 @@
 #ifndef HPP_GUARD_ARGMIN_QP_DETAIL_DENSE_ADMM_RESULT_H
 #define HPP_GUARD_ARGMIN_QP_DETAIL_DENSE_ADMM_RESULT_H
 
+#include "argmin/qp/detail/admm_termination.h"
+
 #include "argmin/qp/dense_admm_qp.h"
 
 #include <Eigen/Core>
@@ -68,6 +70,9 @@ inline void dense_admm_qp_solver<Scalar, N>::write_result(result_type& out, bool
         out.y = E_.head(m_).cwiseProduct(y_.head(m_) - y_iter_prev_.head(m_)) / c_;
     else
         out.y = y_unscaled_.head(m_);
+    if(!polished && status_ != qp_solve_status::primal_infeasible)
+        for(std::int32_t i = 0; i < m_; ++i)
+            out.y[i] = detail::normal_cone_multiplier(y_unscaled_[i], z_[i], l_scaled_[i], u_scaled_[i]);
     out.status = status_;
     out.iterations = iters_;
     out.polished = polished;
