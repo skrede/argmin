@@ -141,7 +141,7 @@ nearest_blocking_row(const AMatrix& A, const BVector& b, const std::vector<int>&
 // step and the blocking row, or -1 when no row blocks.
 template <typename Scalar, int N, int M>
 inline std::pair<Scalar, std::int32_t>
-active_set_qp_solver<Scalar, N, M>::blocking_step_length_member(const Eigen::Ref<const n_vector>& x_k, const Eigen::Ref<const n_vector>& p_k, std::int32_t m_total, std::int32_t n, std::int32_t n_eq) const
+active_set_qp_solver<Scalar, N, M>::blocking_step_length_member(const Eigen::Ref<const n_vector>& x_k, const Eigen::Ref<const n_vector>& p_k, std::int32_t m_total, std::int32_t n, std::int32_t n_eq)
 {
     const auto rank = static_cast<std::int32_t>(W_.size());
     std::pair<Scalar, std::int32_t> blocking{-std::numeric_limits<Scalar>::infinity(), -1};
@@ -150,7 +150,7 @@ active_set_qp_solver<Scalar, N, M>::blocking_step_length_member(const Eigen::Ref
         blocking = nearest_blocking_row(A_full_, b_full_, W_, x_k, p_k, m_total, n, n_eq, blocking);
         if(blocking.second < 0)
             return {Scalar(1), -1};
-        if(!qr_valid_ || extends_working_set_rank<Scalar>(Q_explicit_, A_full_.row(blocking.second).head(n), rank))
+        if(!qr_valid_ || extends_working_set_rank<Scalar>(Q_explicit_, R_, A_full_.row(blocking.second).head(n), rank, rhs_lam_))
             return {std::max(blocking.first, Scalar(0)), blocking.second};
     }
 }

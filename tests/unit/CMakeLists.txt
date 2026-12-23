@@ -95,6 +95,7 @@ add_executable(argmin_unit_tests
     active_set_qp_restored_duals_test.cpp
     active_set_qp_equilibration_test.cpp
     active_set_qp_dependent_rows_test.cpp
+    active_set_qp_dependent_blocking_row_test.cpp
     active_set_qp_status_test.cpp
     active_set_qp_ill_scaled_test.cpp
     blocked_householder_test.cpp

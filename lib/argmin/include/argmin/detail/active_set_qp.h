@@ -160,7 +160,7 @@ private:
 
     void compute_initial_working_set(const Eigen::Ref<const n_vector>& x, std::int32_t m_total, std::int32_t n, std::int32_t m_eq, Scalar tol, admission rule);
     void admit_independent_rows(std::int32_t n);
-    std::pair<Scalar, std::int32_t> blocking_step_length_member(const Eigen::Ref<const n_vector>& x_k, const Eigen::Ref<const n_vector>& p_k, std::int32_t m_total, std::int32_t n, std::int32_t n_eq) const;
+    std::pair<Scalar, std::int32_t> blocking_step_length_member(const Eigen::Ref<const n_vector>& x_k, const Eigen::Ref<const n_vector>& p_k, std::int32_t m_total, std::int32_t n, std::int32_t n_eq);
     bool restore_equality_rows(std::int32_t n, std::int32_t m_eq, std::int32_t m_total, Scalar tol, Scalar verify_tol);
     bool project_equalities(std::int32_t n, std::int32_t m_eq, Scalar tol, Scalar verify_tol);
     bool project_equalities_equilibrated(std::int32_t n, std::int32_t m_eq, Scalar verify_tol);

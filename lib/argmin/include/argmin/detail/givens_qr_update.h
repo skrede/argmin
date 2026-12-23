@@ -126,15 +126,23 @@ void add_constraint_qr(
 }
 
 // The diagonal add_constraint_qr gives the new column is the norm of a_new outside range(A_W^T), which Q's trailing
-// n - rank columns span. Below epsilon * (rank + 1) * ||a_new||, the dimension-times-epsilon rank convention of the
-// working-set scans, a_new depends on the working set and adding it would leave R singular.
-template <typename Scalar, typename QMatrix, typename Derived>
-bool extends_working_set_rank(const QMatrix& Q_explicit, const Eigen::MatrixBase<Derived>& a_new, std::int32_t rank)
+// n - rank columns span. a_new depends on the working set when perturbing it and the rows by epsilon * (rank + 1) of
+// their norms makes it A_W^T c exactly: the column-wise form of the backward error of Rigal and Gaches (Higham,
+// Accuracy and Stability of Numerical Algorithms, 2nd ed., Theorem 7.1). The rows' part, sum |c_j| ||a_j||, carries the
+// rounding of Q and R that large coefficients magnify. c is scratch of at least rank entries.
+template <typename Scalar, typename QMatrix, typename RMatrix, typename Derived, typename Scratch>
+bool extends_working_set_rank(const QMatrix& Q_explicit, const RMatrix& R, const Eigen::MatrixBase<Derived>& a_new, std::int32_t rank, Scratch& c)
 {
     Scalar outside(0);
     for(std::int32_t j = rank; j < static_cast<std::int32_t>(Q_explicit.cols()); ++j)
         outside = std::hypot(outside, Q_explicit.col(j).dot(a_new.transpose()));
-    return outside > Eigen::NumTraits<Scalar>::epsilon() * Scalar(rank + 1) * a_new.stableNorm();
+    for(std::int32_t j = 0; j < rank; ++j)
+        c[j] = Q_explicit.col(j).dot(a_new.transpose());
+    R.topLeftCorner(rank, rank).template triangularView<Eigen::Upper>().solveInPlace(c.head(rank));
+    Scalar magnitude = a_new.stableNorm();
+    for(std::int32_t j = 0; j < rank; ++j)
+        magnitude += std::abs(c[j]) * R.col(j).head(j + 1).stableNorm();
+    return outside > Eigen::NumTraits<Scalar>::epsilon() * Scalar(rank + 1) * magnitude;
 }
 
 // Remove a constraint from the QR factorization of A_W^T.
