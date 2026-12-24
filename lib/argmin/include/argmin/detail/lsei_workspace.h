@@ -76,6 +76,16 @@ struct lsei_workspace
         hseq_g.resize(m_ineq);
         // The inner lsi runs at n on the pure LSI path (m_eq == 0) and at the reduced n2 otherwise.
         lsi_ws.resize(m_eq > 0 ? std::max(n2, 0) : n, m_ineq);
+        size_factorizations(n, m_eq);
+    }
+
+private:
+    void size_factorizations(std::int32_t n, std::int32_t m_eq)
+    {
+        if(m_eq > n)
+            return;
+        qr_c = blocked_householder_qr<qr_matrix_t>(n, m_eq);
+        qr_e = Eigen::HouseholderQR<qr_matrix_t>(n, n - m_eq);
     }
 };
 

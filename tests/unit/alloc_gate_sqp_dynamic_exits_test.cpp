@@ -86,13 +86,12 @@ struct undefined_off_the_row
     Eigen::VectorXd initial_point() const { return start * Eigen::VectorXd::Unit(variables, 0); }
 };
 
-// Each tick re-arms with reset, as a real-time loop does, and takes one armed step; the first tick warms up unarmed.
+// Each tick re-arms with reset, as a real-time loop does, and takes one armed step; nothing warms up first.
 template <typename Policy, typename Problem, typename Check>
 void check_ticks_zero(const Problem& problem, Check check)
 {
     const Eigen::VectorXd x0 = problem.initial_point();
     argmin::step_budget_solver<Policy, Eigen::Dynamic, Problem> solver{Policy{}, problem, x0, sqp_gate_opts()};
-    solver.step();
     for(std::size_t tick = 0; tick < armed_ticks; ++tick)
     {
         solver.reset(x0);

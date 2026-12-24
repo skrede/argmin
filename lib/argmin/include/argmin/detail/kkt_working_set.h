@@ -1,6 +1,8 @@
 #ifndef HPP_GUARD_ARGMIN_DETAIL_KKT_WORKING_SET_H
 #define HPP_GUARD_ARGMIN_DETAIL_KKT_WORKING_SET_H
 
+#include "argmin/detail/reserved_col_piv_qr.h"
+
 #include <Eigen/QR>
 #include <Eigen/Core>
 
@@ -58,40 +60,45 @@ struct active_rows
     }
 };
 
-// Caller-owned workspace for compute_kkt_multipliers_active_set, held by the SQP policy state and grow-only, so
-// re-estimation at a stable active-set shape performs no allocation. The estimate never factorizes more rows than
-// variables, so MaxN bounds both QR axes and every buffer, and fixed N stays in inline storage.
+// Caller-owned workspace for compute_kkt_multipliers_active_set. The estimate never factorizes more rows than variables,
+// so resize(n) covers every active-row count and a re-estimation performs no allocation; fixed N stays in inline storage.
 template <typename Scalar, int MaxN = Eigen::Dynamic>
 struct kkt_multiplier_workspace
 {
-    Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic,
-                  Eigen::ColMajor, MaxN, MaxN> A_active;
-    Eigen::ColPivHouseholderQR<
-        Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic,
-                      Eigen::ColMajor, MaxN, MaxN>> qr;
+    using matrix_type = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor, MaxN, MaxN>;
+
+    matrix_type A_active;
+    std::conditional_t<MaxN == Eigen::Dynamic, reserved_col_piv_qr<Scalar>, Eigen::ColPivHouseholderQR<matrix_type>> qr;
     Eigen::Matrix<Scalar, Eigen::Dynamic, 1, Eigen::ColMajor, MaxN, 1> grad_f_dyn;
     Eigen::Matrix<Scalar, Eigen::Dynamic, 1, Eigen::ColMajor, MaxN, 1> lambda_active;
     Eigen::Matrix<Scalar, Eigen::Dynamic, 1, Eigen::ColMajor, MaxN, 1> scaled;
     Eigen::Matrix<Eigen::Index, Eigen::Dynamic, 1, Eigen::ColMajor, MaxN, 1> row_ids;
+
+    void resize(Eigen::Index n)
+    {
+        A_active.resize(n, n);
+        grad_f_dyn.resize(n);
+        lambda_active.resize(n);
+        scaled.resize(n);
+        row_ids.resize(n);
+        if constexpr(MaxN == Eigen::Dynamic)
+            qr.reserve(n, n);
+    }
 };
 
 template <typename Rows, typename Scalar, int MaxN>
 void load_rows(const Rows& rows, Eigen::Index count, Eigen::Index n, kkt_multiplier_workspace<Scalar, MaxN>& ws)
 {
-    if(ws.A_active.rows() != count || ws.A_active.cols() != n)
-        ws.A_active.resize(count, n);
     for(Eigen::Index k = 0; k < count; ++k)
         rows.copy(ws.row_ids[k], ws.A_active.row(k));
     for(Eigen::Index j = 0; j < n; ++j)
         if(rows.on_bound(j))
-            ws.A_active.col(j).setZero();
+            ws.A_active.col(j).head(count).setZero();
 }
 
 template <typename Rows, typename Gradient, typename Scalar, int MaxN>
 void load_gradient(const Rows& rows, const Gradient& g, kkt_multiplier_workspace<Scalar, MaxN>& ws)
 {
-    if(ws.grad_f_dyn.size() != g.size())
-        ws.grad_f_dyn.resize(g.size());
     ws.grad_f_dyn = g;
     for(Eigen::Index j = 0; j < g.size(); ++j)
         if(rows.on_bound(j))
@@ -111,7 +118,7 @@ template <typename Rows, typename Scalar, int MaxN>
 Eigen::Index keep_pivot_rows(const Rows& rows, Eigen::Index count, Eigen::Index n, kkt_multiplier_workspace<Scalar, MaxN>& ws)
 {
     load_rows(rows, count, n, ws);
-    ws.qr.compute(ws.A_active.transpose());
+    ws.qr.compute(ws.A_active.topRows(count).transpose());
     const auto pivots = ws.qr.colsPermutation().indices().head(ws.qr.rank());
     using pivot_index = typename std::decay_t<decltype(pivots)>::Scalar;
     Eigen::Index kept = 0;
@@ -127,8 +134,7 @@ Eigen::Index keep_pivot_rows(const Rows& rows, Eigen::Index count, Eigen::Index 
 template <typename Rows, typename Scalar, int MaxN>
 Eigen::Index select_rows(const Rows& rows, Eigen::Index n, kkt_multiplier_workspace<Scalar, MaxN>& ws)
 {
-    if(ws.row_ids.size() != n)
-        ws.row_ids.resize(n);
+    ws.resize(n);
     Eigen::Index id = rows.next(0);
     Eigen::Index count = fill_rows(rows, id, 0, ws);
     if(id == rows.count())

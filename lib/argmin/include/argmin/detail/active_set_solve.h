@@ -9,18 +9,20 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 
 namespace argmin::detail
 {
 
+// equalities sizes the phase-1 factor; a solve with another count resizes it.
 template <typename Scalar, int N, int M>
-inline active_set_qp_solver<Scalar, N, M>::active_set_qp_solver(std::int32_t n, std::int32_t max_constraints)
+inline active_set_qp_solver<Scalar, N, M>::active_set_qp_solver(std::int32_t n, std::int32_t max_constraints, std::int32_t equalities)
     : n_(n)
     , max_m_(max_constraints)
     , A_full_(max_constraints, n)
     , b_full_(max_constraints)
     , A_W_(max_constraints, n)
-    , qr_lambda_(n, n)
+    , qr_lambda_(n, std::min(equalities, n))
     , qr_rr_(n, n)
     , qr_full_(n, n)
     , llt_reduced_(n)

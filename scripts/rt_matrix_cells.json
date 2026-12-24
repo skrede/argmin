@@ -143,14 +143,15 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "fixed N, up to 48 variables left free by the equality rows; gated to 84 rows on 124 variables; dynamic n up to 89 variables on the NMPC layout n = 3h + 2: at 92 the elimination's reduced bound-row product exceeds Eigen's 128 KiB stack limit and allocates; gated at 62 variables before and at the solution and on a null step",
+              "qualifier": "fixed N, up to 48 variables left free by the equality rows; gated to 84 rows on 124 variables; dynamic n up to 89 variables on the NMPC layout n = 3h + 2: at 92 the elimination's reduced bound-row product exceeds Eigen's 128 KiB stack limit and allocates; gated at 62 variables before and at the solution, on a null step and in a loop whose active inequality rows change",
               "evidence": [
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_kraft", "note": "zero-allocation assertion over the armed steady-state window"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_first_solve_half_box", "note": "zero-allocation assertion over the first solve after construction, on a box with infinite entries"},
                 {"kind": "ctest_test", "name": "kraft_slsqp steps without heap allocation at 48 and 84 equality rows", "note": "warm-reset ticks whose armed step runs LSEI at 48 rows on 48 variables and at 84 rows on 124"},
                 {"kind": "ctest_test", "name": "kraft_slsqp steps on a 62-variable pendulum without heap allocation", "note": "ctrlpp's 2/1 NMPC pendulum at horizon 20 at dynamic n; three armed steps after a warm-up from the start, each a real iteration"},
                 {"kind": "ctest_test", "name": "kraft_slsqp steps at the solution of a 62-variable pendulum without heap allocation", "note": "five ticks, each resetting to the solution unarmed and taking one armed step that solves the QP and runs the line search"},
-                {"kind": "ctest_test", "name": "kraft_slsqp takes a null step at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a solved start where the QP direction is zero and taking one armed step"},
+                {"kind": "ctest_test", "name": "kraft_slsqp takes a null step at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a solved start where the QP direction is zero and taking one armed step, the first right after construction"},
+                {"kind": "ctest_test", "name": "kraft_slsqp runs a rate-limited 62-variable loop without heap allocation", "note": "ctrlpp's du_max rows on the pendulum at horizon 20 at dynamic n; a twelve-tick closed loop, every step armed from the first after construction, and the number of active rate rows changes along it"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ]
             },
@@ -202,7 +203,7 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "fixed N, up to 48 variables left free by the equality rows; gated to 84 rows on 124 variables; dynamic n up to 89 variables on the NMPC layout n = 3h + 2: at 92 the elimination's reduced bound-row product exceeds Eigen's 128 KiB stack limit and allocates; gated at 62 variables before and at the solution, on a null step and through a restoration",
+              "qualifier": "fixed N, up to 48 variables left free by the equality rows; gated to 84 rows on 124 variables; dynamic n up to 89 variables on the NMPC layout n = 3h + 2: at 92 the elimination's reduced bound-row product exceeds Eigen's 128 KiB stack limit and allocates; gated at 62 variables before and at the solution, on a null step, through a restoration and in a loop whose active inequality rows change",
               "evidence": [
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_filter_slsqp", "note": "zero-allocation assertion over the warm-started armed window"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_first_solve_half_box", "note": "zero-allocation assertion over the first solve after construction, on a box with infinite entries"},
@@ -211,8 +212,9 @@
                 {"kind": "ctest_test", "name": "filter_slsqp steps without heap allocation at 48 and 84 equality rows", "note": "warm-reset ticks whose armed step runs LSEI at 48 rows on 48 variables and at 84 rows on 124"},
                 {"kind": "ctest_test", "name": "filter_slsqp steps on a 62-variable pendulum without heap allocation", "note": "ctrlpp's 2/1 NMPC pendulum at horizon 20 at dynamic n; three armed steps after a warm-up from the start, each a real iteration"},
                 {"kind": "ctest_test", "name": "filter_slsqp steps at the solution of a 62-variable pendulum without heap allocation", "note": "five ticks, each resetting to the solution unarmed and taking one armed step that solves the QP and runs the line search"},
-                {"kind": "ctest_test", "name": "filter_slsqp takes a null step at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a solved start where the QP direction is zero and taking one armed step"},
-                {"kind": "ctest_test", "name": "filter_slsqp restores feasibility at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a start whose every line-search trial is non-finite, so the armed step runs the hybrid restoration through its feasibility QP"},
+                {"kind": "ctest_test", "name": "filter_slsqp takes a null step at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a solved start where the QP direction is zero and taking one armed step, the first right after construction"},
+                {"kind": "ctest_test", "name": "filter_slsqp runs a rate-limited 62-variable loop without heap allocation", "note": "ctrlpp's du_max rows on the pendulum at horizon 20 at dynamic n; a twelve-tick closed loop, every step armed from the first after construction, and the number of active rate rows changes along it"},
+                {"kind": "ctest_test", "name": "filter_slsqp restores feasibility at 62 dynamic variables without heap allocation", "note": "three ticks from construction on, each resetting to a start whose every line-search trial is non-finite, so the armed step runs the hybrid restoration through its feasibility QP"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ],
               "footnotes": ["restore"]
@@ -265,7 +267,7 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "fixed N; dynamic n up to 128 variables per step: from 129 (131 on the NMPC layout n = 3h + 2) the active-set subproblem's reduced-space matrix products exceed Eigen's 128 KiB stack limit and allocate; gated at 62 variables before and at the solution and on a null step",
+              "qualifier": "fixed N; dynamic n up to 128 variables per step: from 129 (131 on the NMPC layout n = 3h + 2) the active-set subproblem's reduced-space matrix products exceed Eigen's 128 KiB stack limit and allocate; gated at 62 variables before and at the solution, on a null step and in a loop whose active inequality rows change",
               "evidence": [
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_nw", "note": "zero-allocation assertion over the fixed-N steady-state window; the inner active-set solves in that window run the always-on terminal KKT verification and the equality-projection rank screen, so both are covered without a separate gate"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_first_solve_phase1", "note": "zero-allocation assertion over the first solve after construction, from a start whose first QP takes the active-set phase-1 projection"},
@@ -273,7 +275,8 @@
                 {"kind": "ctest_test", "name": "qp_escalation_allocation_probe", "note": "no armed gate window reaches the escalated pivoted equality projection, which runs only on rank-deficient or inconsistent equality rows; this probe arms a counting window over that path on a degenerate input"},
                 {"kind": "ctest_test", "name": "nw_sqp steps on a 62-variable pendulum without heap allocation", "note": "ctrlpp's 2/1 NMPC pendulum at horizon 20 at dynamic n; three armed steps after a warm-up from the start, each a real iteration"},
                 {"kind": "ctest_test", "name": "nw_sqp steps at the solution of a 62-variable pendulum without heap allocation", "note": "five ticks, each resetting to the solution unarmed and taking one armed step that solves the QP and runs the line search"},
-                {"kind": "ctest_test", "name": "nw_sqp takes a null step at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a solved start where the QP direction is zero and taking one armed step"},
+                {"kind": "ctest_test", "name": "nw_sqp takes a null step at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a solved start where the QP direction is zero and taking one armed step, the first right after construction"},
+                {"kind": "ctest_test", "name": "nw_sqp runs a rate-limited 62-variable loop without heap allocation", "note": "ctrlpp's du_max rows on the pendulum at horizon 20 at dynamic n; a twelve-tick closed loop, every step armed from the first after construction, and the number of active rate rows changes along it"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ]
             },
@@ -324,7 +327,7 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "fixed N; dynamic n up to 128 variables per step: from 129 (131 on the NMPC layout n = 3h + 2) the active-set subproblem's reduced-space matrix products exceed Eigen's 128 KiB stack limit and allocate; gated at 62 variables before and at the solution, on a null step and through a restoration",
+              "qualifier": "fixed N; dynamic n up to 128 variables per step: from 129 (131 on the NMPC layout n = 3h + 2) the active-set subproblem's reduced-space matrix products exceed Eigen's 128 KiB stack limit and allocate; gated at 62 variables before and at the solution, on a null step, through a restoration and in a loop whose active inequality rows change",
               "evidence": [
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_filter_nw", "note": "zero-allocation assertion over the fixed-N steady-state window; the inner active-set solves in that window run the always-on terminal KKT verification and the equality-projection rank screen, so both are covered without a separate gate"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_first_solve_phase1", "note": "zero-allocation assertion over the first solve after construction, from a start whose first QP takes the active-set phase-1 projection"},
@@ -333,8 +336,9 @@
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_restoration", "note": "a counting window over the policy's hybrid restoration on its own state, entered from an infeasible start where the L1 leaf exhausts its budget and the feasibility QP runs"},
                 {"kind": "ctest_test", "name": "filter_nw_sqp steps on a 62-variable pendulum without heap allocation", "note": "ctrlpp's 2/1 NMPC pendulum at horizon 20 at dynamic n; three armed steps after a warm-up from the start, each a real iteration"},
                 {"kind": "ctest_test", "name": "filter_nw_sqp steps at the solution of a 62-variable pendulum without heap allocation", "note": "five ticks, each resetting to the solution unarmed and taking one armed step that solves the QP and runs the line search"},
-                {"kind": "ctest_test", "name": "filter_nw_sqp takes a null step at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a solved start where the QP direction is zero and taking one armed step"},
-                {"kind": "ctest_test", "name": "filter_nw_sqp restores feasibility at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a start whose every line-search trial is non-finite, so the armed step runs the hybrid restoration through its feasibility QP"},
+                {"kind": "ctest_test", "name": "filter_nw_sqp takes a null step at 62 dynamic variables without heap allocation", "note": "three ticks, each resetting to a solved start where the QP direction is zero and taking one armed step, the first right after construction"},
+                {"kind": "ctest_test", "name": "filter_nw_sqp runs a rate-limited 62-variable loop without heap allocation", "note": "ctrlpp's du_max rows on the pendulum at horizon 20 at dynamic n; a twelve-tick closed loop, every step armed from the first after construction, and the number of active rate rows changes along it"},
+                {"kind": "ctest_test", "name": "filter_nw_sqp restores feasibility at 62 dynamic variables without heap allocation", "note": "three ticks from construction on, each resetting to a start whose every line-search trial is non-finite, so the armed step runs the hybrid restoration through its feasibility QP"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ],
               "footnotes": ["restore"]
@@ -745,10 +749,11 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "fixed N; dynamic n over the lbfgsb inner solver per step measured allocation-free through 368 variables (the pendulum NMPC layout n = 3h + 2 at horizon 122), the largest size measured (no allocating size found); gated at 62 variables over a window that completes an inner solve, and at the solution",
+              "qualifier": "fixed N; dynamic n over the lbfgsb inner solver per step measured allocation-free through 368 variables (the pendulum NMPC layout n = 3h + 2 at horizon 122), the largest size measured (no allocating size found); gated at 62 variables over a window that completes an inner solve, at the solution, and in a loop whose active inequality rows change",
               "evidence": [
                 {"kind": "ctest_test", "name": "alloc_gate_augmented_lagrangian", "note": "zero-allocation assertion; bounded resumable inner solve, mu-change and warm-reset armed"},
                 {"kind": "ctest_test", "name": "the augmented Lagrangian over lbfgsb steps on a 62-variable pendulum without heap allocation", "note": "ctrlpp's 2/1 NMPC pendulum at horizon 20 at dynamic n; twelve armed steps after a warm-up from the start, completing the first inner solve; then five ticks, each resetting to the solution unarmed and taking one armed step"},
+                {"kind": "ctest_test", "name": "the augmented Lagrangian over lbfgsb runs a rate-limited 62-variable loop without heap allocation", "note": "ctrlpp's du_max rows on the pendulum at horizon 20 at dynamic n; a six-tick closed loop, every step armed after the first tick, which builds the inner solver, and the number of active rate rows changes along it"},
                 {"kind": "ci_job", "name": "labeled instruments (alloc-gate, oracle-pin)"}
               ]
             },

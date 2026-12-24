@@ -333,7 +333,7 @@ struct filter_nw_sqp_policy
 
         s.hessian = detail::dense_ldl_bfgs<Scalar, N>(s.n);
         const int max_constraints = s.n_eq + s.n_ineq + 2 * s.n;
-        s.qp_solver = decltype(s.qp_solver)(s.n, max_constraints);
+        s.qp_solver = decltype(s.qp_solver)(s.n, max_constraints, s.n_eq);
         s.sigma = Scalar(1.0);
         s.iteration = 0;
 

@@ -574,7 +574,7 @@ struct augmented_lagrangian_policy
         ctx.shift_eq_buf.resize(s.n_eq);
         ctx.shift_ineq_buf.resize(s.n_ineq);
         ctx.scratch.resize(n);
-
+        ctx.kkt_ws.resize(n);
         if(m > 0)
             problem.constraints(x0, ctx.c_all_buf);
         s.c_eq = ctx.c_all_buf.head(s.n_eq);

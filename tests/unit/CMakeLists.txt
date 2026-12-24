@@ -159,6 +159,7 @@ add_executable(argmin_unit_tests
     merit_function_test.cpp
     substrate_scale_witness_test.cpp
     kkt_multiplier_reduction_test.cpp
+    reserved_col_piv_qr_test.cpp
     kkt_multiplier_bound_test.cpp
     sparse_kkt_witness_test.cpp
     sparse_ldl_test.cpp
@@ -231,6 +232,7 @@ add_executable(argmin_alloc_gate_test
     alloc_gate_nmpc_dynamic_test.cpp
     alloc_gate_sqp_dynamic_exits_test.cpp
     alloc_gate_lbfgsb_dynamic_test.cpp
+    alloc_gate_rate_limited_dynamic_test.cpp
     alloc_gate_dense_admm_dynamic_test.cpp
     alloc_gate_sparse_ldl_test.cpp
     alloc_gate_sparse_polish_test.cpp

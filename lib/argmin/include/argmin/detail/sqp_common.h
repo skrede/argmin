@@ -106,9 +106,6 @@ struct sqp_state_buffers
 
     nnls_workspace<Scalar> soc_nnls_ws;
 
-    // Caller-owned workspace for compute_kkt_multipliers_active_set
-    // (persistent QR + reduced-Jacobian buffer). Grow-only; the
-    // multiplier re-estimation leg re-uses it across steps.
     kkt_multiplier_workspace<Scalar, N> kkt_ws;
 
     void resize(int n, int n_eq, int n_ineq);
@@ -120,7 +117,7 @@ template <typename Scalar, int N>
 inline void sqp_state_buffers<Scalar, N>::resize(int n, int n_eq, int n_ineq)
 {
     const int m = n_eq + n_ineq;
-
+    kkt_ws.resize(n);
     x_trial_buf.resize(n);
     p_buf.resize(n);
     p_lo_buf.resize(n);

@@ -162,9 +162,7 @@ ARGMIN_FORCE_INLINE void compute_kkt_multipliers_active_set(
         return;
 
     load_rows(rows, count, n, ws);
-    ws.qr.compute(ws.A_active.transpose());
-    if(ws.scaled.size() != n) ws.scaled.resize(n);
-    if(ws.lambda_active.size() < count) ws.lambda_active.resize(count);
+    ws.qr.compute(ws.A_active.topRows(count).transpose());
     load_gradient(rows, g, ws);
     col_piv_qr_solve_in_place(ws.qr, ws.grad_f_dyn, ws.lambda_active.head(count), ws.scaled);
     scatter_multipliers(rows, count, ws, lam_eq_out, mu_ineq_out);

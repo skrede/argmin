@@ -81,7 +81,7 @@ public:
     using result_type =
         qp_result<Scalar, N, argmin::dynamic_dimension, max_total_constraints>;
 
-    explicit active_set_qp_solver(std::int32_t n, std::int32_t max_constraints);
+    explicit active_set_qp_solver(std::int32_t n, std::int32_t max_constraints, std::int32_t equalities = 0);
 
     active_set_qp_solver() = default;
 
