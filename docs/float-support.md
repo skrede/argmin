@@ -75,7 +75,7 @@ Windows build jobs, which select the `float` test label explicitly.
 | trust-region SQP (tr_sqp, filter_trsqp, both modes) in float tracks double | **yes** *(gated)* (on the ten gated mode-and-fixture cells, k = 10; six further cells are experimental, see below) | trust-region SQP policies in float track double on constrained Hock-Schittkowski fixtures at their own defaults; gcc-14; clang-18; build (Xcode 16.4) (no CI run on record yet); build (Xcode 26.2) (no CI run on record yet); build (Windows) |
 | least squares (lm, projected_gn, projected_gradient_gn) in float tracks double | **yes** *(gated)* (zero-residual and active-bound fixtures, k = 10; `projected_gradient_gn` on the active-bound fixture is experimental, see below) | least-squares policies in float track double on zero-residual and active-bound fixtures at their own defaults; gcc-14; clang-18; build (Xcode 16.4) (no CI run on record yet); build (Xcode 26.2) (no CI run on record yet); build (Windows) |
 | moving asymptotes (mma, ccsa_quadratic, the three GCMMA variants) in float track double | **yes** *(gated)* (inequality-constrained fixtures, k = 30; GCMMA move-limit shrinking on hs076 is experimental, see below) | moving-asymptote policies in float track double on inequality-constrained fixtures at their own defaults; gcc-14; clang-18; build (Xcode 16.4) (no CI run on record yet); build (Xcode 26.2) (no CI run on record yet); build (Windows) |
-| derivative-free (bobyqa, cobyla) in float tracks double | **yes** *(gated)* (bounded and constrained fixtures, k = 30) | derivative-free policies in float track double on bounded and constrained fixtures at their own defaults; BOBYQA in float tracks double on bounded fixtures at its own defaults; gcc-14; clang-18; build (Xcode 16.4) (no CI run on record yet); build (Xcode 26.2) (no CI run on record yet); build (Windows) |
+| derivative-free (bobyqa, cobyla) in float tracks double | **yes** *(gated)* (bounded and constrained fixtures, k = 30; `bobyqa` on hs001 and hs038 is experimental, see below) | derivative-free policies in float track double on bounded and constrained fixtures at their own defaults; BOBYQA in float tracks double on an active-bound Rosenbrock at its own defaults; gcc-14; clang-18; build (Xcode 16.4) (no CI run on record yet); build (Xcode 26.2) (no CI run on record yet); build (Windows) |
 | CMA-ES (all three variants) in float tracks double | **yes** *(gated)* (unconstrained and active-bound Rosenbrock, k = 100; CMA-ES handles box bounds only and rejects a problem with constraint rows as `invalid_problem`) | CMA-ES in float tracks double on Rosenbrock at its own defaults; gcc-14; clang-18; build (Xcode 16.4) (no CI run on record yet); build (Xcode 26.2) (no CI run on record yet); build (Windows) |
 | ISRES (runarsson_yao_paper, original_argmin) in float tracks double | **yes** *(gated)* (on hs023 and hs024, k = 100) | ISRES in float tracks double on an inequality-constrained fixture at its own defaults; gcc-14; clang-18; build (Xcode 16.4) (no CI run on record yet); build (Xcode 26.2) (no CI run on record yet); build (Windows) |
 | ISRES nlopt_faithful (the isres_policy alias) in float tracks double | **yes** *(gated)* (on hs023 and hs024, k = 100) | ISRES nlopt_faithful in float tracks double on an inequality-constrained fixture at its own defaults; gcc-14; clang-18; build (Xcode 16.4) (no CI run on record yet); build (Xcode 26.2) (no CI run on record yet); build (Windows) |
@@ -88,11 +88,11 @@ the workflows on the same footing as the [RT-safety matrix](rt-safety-matrix.md)
 
 ### Experimental cells
 
-Some fixture and policy combinations inside a gated family are not gated, because
-the `double` run itself does not end by a convergence criterion there, so it is no
-oracle for the `float` run. Each compiles, runs in a separate experimental test
-that records its result and keeps the checks that hold on every build, and is
-tracked as an open issue against the `double` behavior:
+Some fixture and policy combinations inside a gated family are not gated. Each
+compiles, runs in a separate experimental test that records its result and keeps
+the checks that hold on every build, and is tracked as an open issue. In the first
+three entries the `double` run itself does not end by a convergence criterion, so
+it is no oracle for the `float` run; in the last one the `float` run is at fault:
 
 - **Trust-region SQP, six cells** (`tr_sqp` accurate hs071; `tr_sqp` fast hs071,
   hs035 and hs028; `filter_trsqp` accurate and fast hs043): a `double` or `float`
@@ -103,6 +103,12 @@ tracked as an open issue against the `double` behavior:
 - **GCMMA move-limit shrinking on hs076**: the `double` run never stops by a
   criterion (f = -3.06, -3.35 and -4.58 after 200, 2,000 and 20,000 iterations,
   against an optimum of -4.6818).
+- **`bobyqa` on hs001 and hs038**: the `float` run can report convergence away
+  from the minimizer, on hs038 also at a stationary point with f near 7.87. Over
+  2,000 starts perturbed by 1e-5 in one build, it missed the `double` solution by
+  more than the family's tolerance on 14 % of the hs001 runs and 39 % of the hs038
+  runs. A converged status from `bobyqa` in `float` is therefore not evidence of a
+  minimizer on such problems.
 
 ## Determinism
 

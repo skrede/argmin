@@ -261,7 +261,7 @@
             "guaranteed?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "bounded and constrained fixtures, k = 30",
+              "qualifier": "bounded and constrained fixtures, k = 30; `bobyqa` on hs001 and hs038 is experimental, see below",
               "evidence": [
                 {
                   "kind": "ctest_test",
@@ -269,7 +269,7 @@
                 },
                 {
                   "kind": "ctest_test",
-                  "name": "BOBYQA in float tracks double on bounded fixtures at its own defaults"
+                  "name": "BOBYQA in float tracks double on an active-bound Rosenbrock at its own defaults"
                 },
                 {
                   "kind": "ci_job",
