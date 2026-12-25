@@ -84,6 +84,13 @@ struct sleeping_policy
     solver_status reset_clear(state_type& s, const Eigen::VectorXd& x0) { return reset(s, x0); }
 };
 
+using rosenbrock_solver = step_budget_solver<lbfgsb_policy<double, 4>, 4, rosenbrock<double, 4>>;
+
+rosenbrock_solver make_rosenbrock_solver(const rosenbrock<double, 4>& problem, const Eigen::Vector4d& x0)
+{
+    return rosenbrock_solver{problem, x0};
+}
+
 // Detects whether a result type carries a wall_time member.
 template <typename R>
 concept has_wall_time = requires(R r) { r.wall_time; };
@@ -124,16 +131,20 @@ TEST_CASE("step_budget loop matches a manual step() loop bit-identically",
     // making the manual and loop iterate counts directly comparable.
     constexpr std::uint32_t K = 15;
 
+    // The volatile pointer keeps the construction from being inlined: an inlined copy may contract or fold the start
+    // gradient differently from an out-of-line one, and the solvers would then start a bit apart.
+    rosenbrock_solver (*volatile make_solver)(const rosenbrock<double, 4>&, const Eigen::Vector4d&) = &make_rosenbrock_solver;
+
     // Manual step() loop: record the per-step objective sequence and the
     // terminal iterate.
-    step_budget_solver<lbfgsb_policy<double, 4>, 4, rosenbrock<double, 4>> manual{prob, x0};
+    rosenbrock_solver manual = make_solver(prob, x0);
     std::vector<double> traj;
     traj.reserve(K);
     for(std::uint32_t i = 0; i < K; ++i)
         traj.push_back(manual.step().objective_value);
 
     // Loop path: step_n over the same setup must reach the same terminal x.
-    step_budget_solver<lbfgsb_policy<double, 4>, 4, rosenbrock<double, 4>> loop{prob, x0};
+    rosenbrock_solver loop = make_solver(prob, x0);
     auto loop_res = loop.step_n(K);
 
     for(int k = 0; k < 4; ++k)
@@ -145,7 +156,7 @@ TEST_CASE("step_budget loop matches a manual step() loop bit-identically",
 
     // A second independent manual loop reproduces the objective sequence
     // exactly (deterministic policy dynamics).
-    step_budget_solver<lbfgsb_policy<double, 4>, 4, rosenbrock<double, 4>> manual2{prob, x0};
+    rosenbrock_solver manual2 = make_solver(prob, x0);
     for(std::uint32_t i = 0; i < K; ++i)
     {
         const double f = manual2.step().objective_value;
