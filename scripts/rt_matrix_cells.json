@@ -143,7 +143,7 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "fixed N, up to 48 variables left free by the equality rows; gated to 84 rows on 124 variables; dynamic n up to 89 variables on the NMPC layout n = 3h + 2: at 92 the elimination's reduced bound-row product exceeds Eigen's 128 KiB stack limit and allocates; gated at 62 variables before and at the solution, on a null step and in a loop whose active inequality rows change",
+              "qualifier": "fixed N, up to 48 variables left free by the equality rows, 47 when infeasible linearized constraints send a step to the recovery QP, which has one variable more; gated to 84 rows on 124 variables; dynamic n up to 89 variables on the NMPC layout n = 3h + 2: at 92 the elimination's reduced bound-row product exceeds Eigen's 128 KiB stack limit and allocates; gated at 62 variables before and at the solution, on a null step and in a loop whose active inequality rows change",
               "evidence": [
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_kraft", "note": "zero-allocation assertion over the armed steady-state window"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_first_solve_half_box", "note": "zero-allocation assertion over the first solve after construction, on a box with infinite entries"},
@@ -203,7 +203,7 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "fixed N, up to 48 variables left free by the equality rows; gated to 84 rows on 124 variables; dynamic n up to 89 variables on the NMPC layout n = 3h + 2: at 92 the elimination's reduced bound-row product exceeds Eigen's 128 KiB stack limit and allocates; gated at 62 variables before and at the solution, on a null step, through a restoration and in a loop whose active inequality rows change",
+              "qualifier": "fixed N, up to 48 variables left free by the equality rows, 47 when infeasible linearized constraints send a step to the recovery QP, which has one variable more; gated to 84 rows on 124 variables; dynamic n up to 89 variables on the NMPC layout n = 3h + 2: at 92 the elimination's reduced bound-row product exceeds Eigen's 128 KiB stack limit and allocates; gated at 62 variables before and at the solution, on a null step, through a restoration and in a loop whose active inequality rows change",
               "evidence": [
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_filter_slsqp", "note": "zero-allocation assertion over the warm-started armed window"},
                 {"kind": "ctest_test", "name": "sqp_alloc_gate_first_solve_half_box", "note": "zero-allocation assertion over the first solve after construction, on a box with infinite entries"},
@@ -1298,7 +1298,7 @@
             "allocation-free?": {
               "verdict": "yes",
               "class": "gated",
-              "qualifier": "per resolve, up to 128 variables: from 129 (131 on the NMPC layout n = 3h + 2) the reduced-space matrix products exceed Eigen's 128 KiB stack limit and allocate; gated at 62 variables across partition changes and at 32 with the partition held; the phase-1 equality projection, which runs only when the start misses an equality row, reallocates its factor when the number of equality rows changes",
+              "qualifier": "per resolve, up to 128 variables: from 129 (131 on the NMPC layout n = 3h + 2) the reduced-space matrix products exceed Eigen's 128 KiB stack limit and allocate; gated at 62 variables across partition changes and at 32 with the partition held; the phase-1 equality projection, which runs only when the start misses an equality row, allocates its factor the first time it runs and again when the number of equality rows changes",
               "evidence": [
                 {"kind": "ctest_test", "name": "the dense active-set QP resolves at 62 variables without heap allocation", "note": "ctrlpp's 2/1 NMPC layout at horizon 20; every armed resolve iterates and the equality-row count changes across the window"},
                 {"kind": "ctest_test", "name": "the dense active-set QP resolves with the partition held at 32 variables without heap allocation", "note": "resolves from the last solution with no reseed while only q moves"},
