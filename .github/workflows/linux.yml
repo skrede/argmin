@@ -712,6 +712,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # ld.bfd needs about 19 GB to link the Debug unit tests with full debug info, above the runner's 16 GB.
+      - name: Install lld
+        run: sudo apt-get update && sudo apt-get install -y lld
+
       - name: Configure
         env:
           CC: gcc-14
@@ -719,7 +723,8 @@ jobs:
         run: |
           cmake . -B build -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }} \
-            -DCMAKE_CXX_FLAGS="-Werror -Wno-invalid-feature-combination" \
+            -DCMAKE_CXX_FLAGS="-Werror -Wno-invalid-feature-combination -gsplit-dwarf" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
             -DARGMIN_BUILD_TESTS=ON \
             -DARGMIN_BUILD_EXAMPLES=OFF \
             -DARGMIN_CMAKE_FETCH_DEPS=ON
