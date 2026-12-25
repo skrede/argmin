@@ -106,9 +106,9 @@ box_window free_set_change(Solver& solver, const Eigen::VectorXd& x0)
             if(tick == 3)
                 solver.reset(x0);
             const auto& s = solver.state();
-            w.bound_active += argmin::detail::all_variables_free<double, Eigen::Dynamic>(s.x, s.g, s.lower, s.upper) ? 0 : 1;
+            w.bound_active += argmin::detail::all_variables_free<double, Eigen::Dynamic>(s.x, s.g, s.lower, s.upper) ? 0u : 1u;
             const argmin::step_result<double> r = solver.step();
-            w.taken += (!r.is_null_step && !r.policy_status.has_value()) ? 1 : 0;
+            w.taken += (!r.is_null_step && !r.policy_status.has_value()) ? 1u : 0u;
             const std::int32_t interior = static_cast<std::int32_t>(((s.x - s.lower).array() > 0.0 && (s.upper - s.x).array() > 0.0).count());
             w.fewest_interior = std::min(w.fewest_interior, interior);
             w.most_interior = std::max(w.most_interior, interior);
@@ -180,7 +180,7 @@ TEST_CASE("the augmented Lagrangian over lbfgsb steps on a 62-variable pendulum 
     std::size_t taken = 0;
     const window_counts counts = run_armed([&] {
         for(std::size_t i = 0; i < 12; ++i)
-            taken += solver.step().policy_status.has_value() ? 0 : 1;
+            taken += solver.step().policy_status.has_value() ? 0u : 1u;
     });
     CHECK(counts.eigen == 0);
     CHECK(counts.c == 0);

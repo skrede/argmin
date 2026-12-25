@@ -114,7 +114,8 @@ TEST_CASE("the polish refuses a reduced system that is not quasi-definite or car
     polish_system s = random_system(20, 30, 4u);
     {
         posed_polish p(s);
-        p.set.select(Eigen::VectorXd::Ones(30), 30, 0.5);
+        // Without active rows: A^T A / delta can outweigh a negative P and leave the system quasi-definite.
+        p.set.select(Eigen::VectorXd::Zero(30), 30, 0.5);
         REQUIRE(p.polish.prepare(s.P, s.A, p.full, p.set, delta));
         s.P = -s.P;
         p.polish.invalidate();
