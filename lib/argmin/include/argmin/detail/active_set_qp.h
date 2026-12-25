@@ -176,8 +176,8 @@ private:
                                         std::int32_t m, bool* reduced_hessian_ok = nullptr);
     void solve_vertex_multipliers(const Eigen::Ref<const constraint_matrix>& A_W, const Eigen::Ref<const n_vector>& g_k, std::int32_t n, std::int32_t m);
 
-    int n_{0};
-    int max_m_{0};
+    std::int32_t n_{0};
+    std::int32_t max_m_{0};
 
     constraint_matrix A_full_;
     constraint_vector b_full_;
@@ -206,18 +206,18 @@ private:
     n_vector rhs_lam_;
     n_vector g_k_;
     qp_status status_{qp_status::optimal};
-    int iters_{0};
+    std::int32_t iters_{0};
     // Members rather than loop locals so each iteration's step and multipliers reuse storage.
     n_vector x_;
     n_vector p_sub_;
     constraint_vector lambda_sub_;
 
-    std::vector<int> W_;
+    std::vector<std::int32_t> W_;
     // Multipliers and working set last solved against, reported on the max-iteration exit.
     constraint_vector last_lambda_W_;
-    std::vector<int> last_W_;
+    std::vector<std::int32_t> last_W_;
     // Admission-scan scratch, held as members so the per-solve initial working set does not allocate.
-    std::vector<int> iws_candidates_;
+    std::vector<std::int32_t> iws_candidates_;
     constraint_matrix iws_trial_;
     Eigen::ColPivHouseholderQR<iws_qr_matrix> iws_qr_;
     constraint_vector lambda_full_;

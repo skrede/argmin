@@ -75,7 +75,7 @@ struct lsei_workspace
         hseq_qtf.resize(n);
         hseq_g.resize(m_ineq);
         // The inner lsi runs at n on the pure LSI path (m_eq == 0) and at the reduced n2 otherwise.
-        lsi_ws.resize(m_eq > 0 ? std::max(n2, 0) : n, m_ineq);
+        lsi_ws.resize(m_eq > 0 ? std::max<std::int32_t>(n2, 0) : n, m_ineq);
         size_factorizations(n, m_eq);
     }
 

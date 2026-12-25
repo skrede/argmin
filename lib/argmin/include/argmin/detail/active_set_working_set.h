@@ -119,7 +119,7 @@ inline void active_set_qp_solver<Scalar, N, M>::admit_independent_rows(std::int3
 // ordered by (ratio, index) and strictly after floor. Returns the ratio and the row, or -1 when none is below 1.
 template <typename Scalar, typename AMatrix, typename BVector, typename XVector, typename PVector>
 std::pair<Scalar, std::int32_t>
-nearest_blocking_row(const AMatrix& A, const BVector& b, const std::vector<int>& W, const XVector& x_k, const PVector& p_k, std::int32_t m_total, std::int32_t n, std::int32_t n_eq, std::pair<Scalar, std::int32_t> floor)
+nearest_blocking_row(const AMatrix& A, const BVector& b, const std::vector<std::int32_t>& W, const XVector& x_k, const PVector& p_k, std::int32_t m_total, std::int32_t n, std::int32_t n_eq, std::pair<Scalar, std::int32_t> floor)
 {
     std::pair<Scalar, std::int32_t> nearest{Scalar(1), -1};
     for(std::int32_t i = n_eq; i < m_total; ++i)

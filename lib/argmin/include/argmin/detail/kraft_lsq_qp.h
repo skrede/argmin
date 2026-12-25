@@ -60,7 +60,7 @@ public:
         x_out_.resize(n);
 
         // The LDP inside lsei works in the dimension left after the equality rows are eliminated.
-        const std::int32_t n_ldp = m_eq > 0 ? std::max(n - m_eq, 0) : n;
+        const std::int32_t n_ldp = m_eq > 0 ? std::max<std::int32_t>(n - m_eq, 0) : n;
         nnls_A_.resize(n_ldp + 1, m_aug);
         nnls_b_.resize(n_ldp + 1);
         nnls_x_vec_.resize(m_aug);
