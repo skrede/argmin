@@ -68,11 +68,12 @@ jobs:
         if: matrix.coverage
         run: pip install gcovr==8.6
 
-      # ld.bfd needs about 19 GB to link the Debug unit tests with full debug info, above the runner's 16 GB.
       - name: Install lld
         if: matrix.coverage
         run: sudo apt-get update && sudo apt-get install -y lld
 
+      # gcov needs no debug info, and compiling without it keeps the coverage legs inside the job limit and the
+      # runner's 16 GB.
       - name: Configure
         env:
           CC: ${{ matrix.cc }}
@@ -80,7 +81,8 @@ jobs:
         run: |
           if [ "${{ matrix.coverage }}" = "true" ]; then
             cmake . -B build -DCMAKE_BUILD_TYPE=Debug \
-              -DCMAKE_CXX_FLAGS="-Werror -Wno-invalid-feature-combination --coverage -gsplit-dwarf" \
+              -DCMAKE_CXX_FLAGS="-Werror -Wno-invalid-feature-combination --coverage" \
+              -DCMAKE_CXX_FLAGS_DEBUG="" \
               -DCMAKE_C_FLAGS="--coverage" \
               -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
               -DARGMIN_BUILD_TESTS=ON \
@@ -138,22 +140,12 @@ jobs:
             --exclude 'detail/diagnostics/alloc_counter\.h' \
             --gcov-ignore-errors=source_not_found \
             --merge-mode-functions=separate \
-            --xml coverage.xml
+            --xml coverage.xml \
+            --json coverage.json
 
       - name: Coverage gate
         if: matrix.coverage_gate
-        run: |
-          gcovr build \
-            --root . \
-            --gcov-executable "${{ matrix.gcov_executable }}" \
-            --filter 'lib/argmin/include/argmin/' \
-            --exclude-throw-branches \
-            --exclude-unreachable-branches \
-            --exclude 'detail/diagnostics/alloc_counter\.h' \
-            --gcov-ignore-errors=source_not_found \
-            --merge-mode-functions=separate \
-            --json coverage.json
-          python3 scripts/coverage_gate.py coverage.json scripts/coverage_floors.txt
+        run: python3 scripts/coverage_gate.py coverage.json scripts/coverage_floors.txt
 
       # The job has already reduced coverage to coverage.xml; the uploader's own search and gcov plugin would sweep
       # every .gcno again, and on this build that sweep has taken the runner down.
