@@ -218,6 +218,7 @@ catch_discover_tests(argmin_warm_start_boundary_test)
 add_executable(argmin_alloc_gate_test
     alloc_gate_test.cpp
     alloc_gate_sqp_test.cpp
+    alloc_gate_newton_sqp_test.cpp
     alloc_sensor_counters.cpp
     alloc_gate_lsq_test.cpp
     alloc_gate_sqp_lsei_test.cpp

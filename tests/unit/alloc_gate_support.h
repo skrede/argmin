@@ -26,6 +26,8 @@
 
 #include "alloc_gate_fixtures.h"
 
+#include "argmin/test_functions/hock_schittkowski.h"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
@@ -71,6 +73,23 @@ inline void check_steady_zero(const sensor::steady_state_result& r)
     CHECK(r.eigen_malloc == 0);
     CHECK(r.c_alloc == 0);
     CHECK_FALSE(r.terminated_early);
+}
+
+// Assert the steps taken after a converged solve are allocation-free, in the
+// scalar's own default options. The solve must have reached the solution, or
+// the window would measure descent steps a second time.
+template <template <typename, int> typename Policy, argmin::scalar Scalar>
+void check_at_solution_zero()
+{
+    argmin::solver_options<argmin::default_convergence<Scalar>> opts;
+    opts.max_iterations = 200;
+    const auto r = sensor::measure_at_solution(
+        Policy<Scalar, argmin::hs071<Scalar>::problem_dimension>{}, argmin::hs071<Scalar>{}, opts, 20);
+    REQUIRE((r.solve_status == argmin::solver_status::converged
+             || r.solve_status == argmin::solver_status::ftol_reached
+             || r.solve_status == argmin::solver_status::stalled));
+    CHECK(r.eigen_malloc == 0);
+    CHECK(r.c_alloc == 0);
 }
 
 }

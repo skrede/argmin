@@ -12,23 +12,19 @@
 #include "argmin/solver/filter_trsqp_policy.h"
 #include "argmin/solver/filter_nw_sqp_policy.h"
 
-#include "argmin/test_functions/small_dense.h"
 #include "argmin/test_functions/hock_schittkowski.h"
 
 #include <Eigen/Core>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <cmath>
 #include <limits>
 #include <cstddef>
 
 namespace
 {
 
-namespace sensor = argmin::detail::bench;
-
-using argmin::alloc_gate::check_steady_zero;
+using argmin::alloc_gate::check_at_solution_zero;
 using argmin::alloc_gate::declared_degenerate_vertex;
 using argmin::alloc_gate::degenerate_vertex;
 using argmin::alloc_gate::hs026_fixed_gate;
@@ -36,24 +32,6 @@ using argmin::alloc_gate::hs071_fixed;
 using argmin::alloc_gate::hs071_fixed_gate;
 using argmin::alloc_gate::run_armed;
 using argmin::alloc_gate::sqp_gate_opts;
-using argmin::alloc_gate::undercap_rosenbrock;
-
-// Assert the steps taken after a converged solve are allocation-free, in the
-// scalar's own default options. The solve must have reached the solution, or
-// the window would measure descent steps a second time.
-template <template <typename, int> typename Policy, argmin::scalar Scalar>
-void check_at_solution_zero()
-{
-    argmin::solver_options<argmin::default_convergence<Scalar>> opts;
-    opts.max_iterations = 200;
-    const auto r = sensor::measure_at_solution(
-        Policy<Scalar, argmin::hs071<Scalar>::problem_dimension>{}, argmin::hs071<Scalar>{}, opts, 20);
-    REQUIRE((r.solve_status == argmin::solver_status::converged
-             || r.solve_status == argmin::solver_status::ftol_reached
-             || r.solve_status == argmin::solver_status::stalled));
-    CHECK(r.eigen_malloc == 0);
-    CHECK(r.c_alloc == 0);
-}
 
 // The first step after each unarmed reset lands on the vertex, where the multiplier estimate sees three active rows at
 // N = 2 and takes the reduction to an independent row subset.
@@ -116,74 +94,6 @@ void check_restoration_zero(Policy policy)
     CHECK(counts.c == 0);
 }
 
-}
-
-// nw_sqp across the fixed-N fixture family, spanning unconstrained (sd006)
-// through mixed-constrained near-ceiling (sd024).
-TEST_CASE("sqp_alloc_gate_nw", "[alloc-gate]")
-{
-    const auto opts = sqp_gate_opts();
-
-    // HS071 converges in six iterations, so its armed window holds the three steps after the two warm-up steps.
-    check_steady_zero(sensor::measure_steady(
-        argmin::nw_sqp_policy<double, argmin::hs071<>::problem_dimension>{},
-        argmin::hs071<>{}, opts, 3));
-    check_steady_zero(sensor::measure_steady(
-        argmin::nw_sqp_policy<double, argmin::sd006<>::problem_dimension>{},
-        argmin::sd006<>{}, opts, 10));
-    check_steady_zero(sensor::measure_steady(
-        argmin::nw_sqp_policy<double, argmin::sd012<>::problem_dimension>{},
-        argmin::sd012<>{}, opts, 10));
-    check_steady_zero(sensor::measure_steady(
-        argmin::nw_sqp_policy<double, argmin::sd024<>::problem_dimension>{},
-        argmin::sd024<>{}, opts, 10));
-
-    check_at_solution_zero<argmin::nw_sqp_policy, double>();
-    check_at_solution_zero<argmin::nw_sqp_policy, float>();
-}
-
-// Runtime-m-below-cap nw_sqp gate: the declared constraint cap (12) exceeds the
-// runtime constraint count (6), exercising the inline max-bounded multiplier
-// storage carrying fewer active rows than capacity. The un-armed witness solve
-// proves the under-cap fixture reaches its known optimum, so the zero-alloc
-// pass is numerically non-vacuous.
-TEST_CASE("sqp_alloc_gate_nw_bounded_m", "[alloc-gate]")
-{
-    const auto opts = sqp_gate_opts();
-
-    check_steady_zero(sensor::measure_steady(
-        argmin::nw_sqp_policy<double, undercap_rosenbrock::problem_dimension>{},
-        undercap_rosenbrock{}, opts, 10));
-
-    undercap_rosenbrock problem;
-    auto x0 = problem.initial_point();
-    argmin::step_budget_solver solver{
-        argmin::nw_sqp_policy<double, undercap_rosenbrock::problem_dimension>{},
-        problem, x0, opts};
-    const auto result = solver.solve();
-    const double f_gap = std::abs(result.objective_value - problem.optimal_value());
-    CHECK(f_gap <= 1e-6);
-    CHECK(result.constraint_violation <= 1e-6);
-}
-
-// filter_nw_sqp across the fixed-N fixture family.
-TEST_CASE("sqp_alloc_gate_filter_nw", "[alloc-gate]")
-{
-    const auto opts = sqp_gate_opts();
-
-    // HS071 converges in six iterations, so its armed window holds the three steps after the two warm-up steps.
-    check_steady_zero(sensor::measure_steady(
-        argmin::filter_nw_sqp_policy<double, argmin::hs071<>::problem_dimension>{},
-        argmin::hs071<>{}, opts, 3));
-    check_steady_zero(sensor::measure_steady(
-        argmin::filter_nw_sqp_policy<double, argmin::sd012<>::problem_dimension>{},
-        argmin::sd012<>{}, opts, 10));
-    check_steady_zero(sensor::measure_steady(
-        argmin::filter_nw_sqp_policy<double, argmin::sd024<>::problem_dimension>{},
-        argmin::sd024<>{}, opts, 10));
-
-    check_at_solution_zero<argmin::filter_nw_sqp_policy, double>();
-    check_at_solution_zero<argmin::filter_nw_sqp_policy, float>();
 }
 
 // kraft_slsqp at fixed N: a steady-state step window plus a warm reset() held
