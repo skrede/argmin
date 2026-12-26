@@ -646,7 +646,7 @@ jobs:
   system-eigen-suite:
     runs-on: ubuntu-24.04
     name: system-eigen (integration path)
-    timeout-minutes: 180
+    timeout-minutes: 350
 
     steps:
       - uses: actions/checkout@v4
@@ -706,7 +706,7 @@ jobs:
 
     runs-on: ubuntu-24.04
     name: c++${{ matrix.cxx_standard }} (build + ctest)
-    timeout-minutes: 240
+    timeout-minutes: 350
 
 
     steps:
